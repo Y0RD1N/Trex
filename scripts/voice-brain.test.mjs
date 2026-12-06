@@ -4,6 +4,7 @@ import { load } from './ts-loader.mjs';
 const {
   BRAIN_SCHEMA, brainPrompt, describeSessions, isGoodbye, matchProject, parseBrainReply, runBrainActions, spokenReply, summaryPrompt,
 } = await load('voiceBrain');
+const { chatVoiceDetail, inspectVoiceWork } = await load('voiceContext');
 
 const projects = [
   { id: 'p1', name: 'mangi', path: 'D:/projects/mangi' },
@@ -35,7 +36,7 @@ function deps(overrides = {}) {
 
 test('the schema names every tool the reply parser accepts', () => {
   const tools = JSON.parse(BRAIN_SCHEMA).properties.actions.items.properties.tool.enum;
-  assert.deepEqual(tools, ['select_project', 'open_session', 'send_message', 'interrupt', 'summarize']);
+  assert.deepEqual(tools, ['select_project', 'open_session', 'send_message', 'interrupt', 'inspect_work', 'summarize']);
 });
 
 test('a reply is validated and anything malformed is dropped', () => {
@@ -112,21 +113,59 @@ test('a session that never becomes ready does not receive the message', async ()
   assert.equal(outcome.problems.length, 1);
 });
 
-test('sessions are described with short refs, newest first', () => {
-  const detail = { tasks: { done: 2, total: 5, current: 'Escribir tests' }, items: [{ kind: 'text', id: 'a', text: 'Ya casi termino el lector.', final: true }] };
+test('the voice directory puts the active chat first and omits tool and permission details', () => {
   const { sessions, ids } = describeSessions(
     [session('tab-old', { updatedAt: 400_000, status: 'idle', activity: null }), session('tab-new', { need: { kind: 'permission', item: 'x', label: 'Permiso para ejecutar npm test' }, status: 'needs' })],
-    id => (id === 'tab-new' ? detail : null),
-    1_600_000,
+    1_600_000, 'tab-old',
   );
-  assert.deepEqual([...ids], [['s1', 'tab-new'], ['s2', 'tab-old']]);
-  assert.deepEqual(sessions[0], {
-    ref: 's1', project: 'mangi', title: 'Arreglar el lector', agent: 'Claude Code · Opus', status: 'esperando tu respuesta',
-    needs: 'Permiso para ejecutar npm test', doing: 'Editando reader.ts', tasks: '2 de 5 tareas; ahora: Escribir tests',
-    lastReply: 'Ya casi termino el lector.', minutesAgo: 10,
+  assert.deepEqual([...ids], [['s1', 'tab-old'], ['s2', 'tab-new']]);
+  assert.deepEqual(sessions[1], {
+    ref: 's2', projectId: 'p1', project: 'mangi', title: 'Arreglar el lector', provider: 'claude', agent: 'Claude Code · Opus', status: 'esperando tu respuesta',
+    needs: 'permission', minutesAgo: 10,
   });
-  assert.equal(sessions[1].status, 'en reposo');
-  assert.equal(sessions[1].tasks, null);
+  assert.equal(sessions[0].status, 'en reposo');
+});
+
+test('work reads only the selected chat or project and follows the same chat with fresh details', () => {
+  const read = [];
+  const other = session('tab-other', { project: { id: 'p2', name: 'trex' } });
+  const data = {
+    projects, sessions: [session('tab-active'), other], ids: new Map([['s2', 'tab-other']]),
+    focus: null, activeSessionId: 'tab-active', activeProjectId: 'p1',
+    detailOf: id => { read.push(id); return { instruction: 'Revisa el visor' }; },
+  };
+  const unnamed = { session: null, project: null };
+  assert.equal(inspectVoiceWork(unnamed, data).result.chats[0].project, 'mangi');
+  const requested = inspectVoiceWork({ ...unnamed, session: 's2' }, data);
+  assert.deepEqual(requested.focus, { sessionId: 'tab-other' });
+  const follow = inspectVoiceWork(unnamed, { ...data, focus: requested.focus });
+  assert.equal(follow.result.chats[0].project, 'trex');
+  assert.equal(inspectVoiceWork(unnamed, { ...data, focus: requested.focus, sessions: [data.sessions[0]] }).error,
+    'Ese chat ya no está abierto. Indícame cuál quieres consultar.');
+  assert.equal(inspectVoiceWork({ ...unnamed, project: 'mangi' }, { ...data, focus: requested.focus }).result.openChats, 1);
+  assert.deepEqual(read, ['tab-active', 'tab-other', 'tab-other', 'tab-active']);
+});
+
+test('the spoken work detail separates a current turn and its previous Git observation', () => {
+  const state = {
+    pendingTurns: 1, turnItemStart: 2, lastCompletion: { status: 'completed' },
+    items: [
+      { kind: 'turn', id: 'previous' },
+      { kind: 'user', text: 'Comprueba el visor' },
+      { kind: 'tool', name: 'Bash', input: { command: 'npm test -- password=secret-test' }, status: 'running', output: 'private tool output' },
+      { kind: 'text', text: 'Todavía estoy verificando.', final: false },
+    ],
+  };
+  const detail = chatVoiceDetail(state, 'D:/projects/trex', [{ title: 'Pruebas', status: 'in_progress', owner: 'Codex' }],
+    { previous: ['src/visor.ts'] }, []);
+  assert.equal(detail.instruction, 'Comprueba el visor');
+  assert.equal(detail.outcome, null);
+  assert.equal(detail.agentReport, null);
+  assert.equal(detail.partialReport, 'Todavía estoy verificando.');
+  assert.deepEqual(detail.observedFilesLastCompletedTurn, ['visor.ts']);
+  assert.equal(detail.tools[0].status, 'running');
+  assert.equal(detail.tools[0].action, 'Pruebas');
+  assert.doesNotMatch(JSON.stringify(detail), /secret-test|private tool output/);
 });
 
 test('the prompt carries the state, the recent turns and the spoken command', () => {

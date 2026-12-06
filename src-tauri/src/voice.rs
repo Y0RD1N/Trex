@@ -17,7 +17,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const CONFIG_FILE: &str = "voice.json";
@@ -29,7 +29,6 @@ const EVENT_STATUS: &str = "voice://status";
 const EVENT_UTTERANCE: &str = "voice://utterance";
 #[cfg(windows)]
 const EVENT_LEVEL: &str = "voice://level";
-#[cfg(windows)]
 const EVENT_DICTATION: &str = "voice://dictation";
 /// Tras llamar a trex, cuánto tiempo se sigue escuchando sin repetir su nombre.
 #[cfg(windows)]
@@ -227,8 +226,8 @@ pub struct Inner {
     error: Mutex<Option<String>>,
     /// Último fallo de la voz de nube; se borra cuando vuelve a sonar bien.
     speech_error: Mutex<Option<String>>,
-    /// Chat al que se está dictando (su id). Mientras hay uno, todo lo que se oye se escribe allí.
-    dictation: Mutex<Option<String>>,
+    /// Una captura por vez, ligada tanto al chat como al intento que la abrió.
+    dictation: Mutex<Option<Arc<DictationRequest>>>,
     downloading: AtomicBool,
     downloaded: AtomicU64,
     /// Bytes de la descarga en curso (lo que faltaba al empezarla).
@@ -239,6 +238,7 @@ pub struct Inner {
     speech: AtomicU64,
     /// Generación del motor: al apagar o reconfigurar, el hilo anterior se retira solo.
     generation: AtomicU64,
+    engine_control: Mutex<()>,
     /// Hasta cuándo se aceptan frases sin «oye trex» (la ventana de conversación).
     conversation: Mutex<Option<std::time::Instant>>,
     /// Respuestas que Claude está preparando ahora mismo (`voice_think`).
@@ -256,7 +256,7 @@ impl Default for VoiceState {
             app: Mutex::new(None), config: Mutex::new(VoiceConfig::default()), phase: Mutex::new("off"),
             error: Mutex::new(None), speech_error: Mutex::new(None), dictation: Mutex::new(None), downloading: AtomicBool::new(false), downloaded: AtomicU64::new(0),
             download_total: AtomicU64::new(0), speaking: AtomicBool::new(false), speech: AtomicU64::new(0),
-            generation: AtomicU64::new(0), conversation: Mutex::new(None), thinking: AtomicU32::new(0),
+            generation: AtomicU64::new(0), engine_control: Mutex::new(()), conversation: Mutex::new(None), thinking: AtomicU32::new(0),
             orb: crate::voice_orb::Orb::default(),
         }))
     }
@@ -284,6 +284,56 @@ impl VoiceState {
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+struct DictationRequest {
+    target: String,
+    id: String,
+    started_at: Instant,
+    finish_at: Mutex<Option<Instant>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DictationEvent<'a> {
+    target: &'a str,
+    id: &'a str,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    segment: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl DictationRequest {
+    fn finish_at(&self) -> Option<Instant> { *lock(&self.finish_at) }
+
+    fn current(&self, inner: &Inner) -> bool {
+        lock(&inner.dictation).as_deref().is_some_and(|current| std::ptr::eq(current, self))
+    }
+
+    fn emit(&self, inner: &Inner, kind: &'static str, segment: Option<u32>, text: Option<String>) {
+        if self.current(inner) {
+            inner.emit(EVENT_DICTATION, DictationEvent { target: &self.target, id: &self.id, kind, segment, text, error: None });
+        }
+    }
+
+    fn end(&self, inner: &Inner, error: Option<String>) {
+        let mut current = lock(&inner.dictation);
+        if current.as_deref().is_none_or(|entry| !std::ptr::eq(entry, self)) { return; }
+        *current = None;
+        drop(current);
+        inner.emit(EVENT_DICTATION, DictationEvent {
+            target: &self.target, id: &self.id, kind: "ended", segment: None, text: None, error,
+        });
+    }
+}
+
+fn interrupt_dictation(inner: &Inner, reason: String) {
+    let request = lock(&inner.dictation).clone();
+    if let Some(request) = request { request.end(inner, Some(reason)); }
 }
 
 impl Inner {
@@ -352,12 +402,17 @@ fn runtime_ready(inner: &Inner) -> bool {
 /// `onnxruntime.dll` del sistema ni un archivo cambiado después de instalarlo.
 #[cfg(windows)]
 fn load_runtime(inner: &Inner) -> bool {
+    runtime_beside_exe() || inner.runtime_dir().as_deref().is_some_and(load_runtime_from)
+}
+
+#[cfg(windows)]
+fn load_runtime_from(dir: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
     static LOADED: AtomicBool = AtomicBool::new(false);
-    if runtime_beside_exe() || LOADED.load(Ordering::SeqCst) { return true; }
-    let Some(dir) = inner.runtime_dir().filter(|dir| runtime_installed(dir)) else { return false };
+    if LOADED.load(Ordering::SeqCst) { return true; }
+    if !runtime_installed(dir) { return false; }
     if !RUNTIME_FILES.iter().all(|file| digest_file(&dir.join(file.name)).is_ok_and(|digest| digest == file.sha256)) { return false; }
     // Primero onnxruntime: la otra biblioteca la importa por nombre y encuentra la ya cargada.
     for name in ["onnxruntime.dll", "sherpa-onnx-c-api.dll"] {
@@ -412,6 +467,11 @@ fn summon(inner: &Arc<Inner>) {
 
 /// Arranca el motor con la configuración actual (o deja anotado por qué no).
 fn start(state: &VoiceState) {
+    let _control = lock(&state.0.engine_control);
+    start_locked(state);
+}
+
+fn start_locked(state: &VoiceState) {
     let inner = state.0.clone();
     stop(&inner);
     *lock(&inner.error) = None;
@@ -437,14 +497,23 @@ fn start(state: &VoiceState) {
         let spawned = std::thread::Builder::new().name("trex-voice".into()).spawn({
             let inner = inner.clone();
             move || {
-                let dictation_models = inner.dictation_dir().filter(|dir| dictation_installed(dir));
-                let result = engine::run(&inner, generation, &models, dictation_models.as_deref(), &config);
+                let result = engine::run(&inner, generation, &models, &config);
                 if cfg!(debug_assertions) { eprintln!("[voz] el motor terminó: {result:?}"); }
                 // Un motor reemplazado no toca el estado del que lo sustituyó.
+                let _control = lock(&inner.engine_control);
                 if inner.generation.load(Ordering::SeqCst) != generation { return; }
-                if let Err(error) = result { *lock(&inner.error) = Some(error); }
+                if let Err(error) = result {
+                    // El intento recibe el fallo incluso si todavía estaba abriendo el micrófono.
+                    inner.set_phase("off");
+                    interrupt_dictation(&inner, error.clone());
+                    *lock(&inner.error) = Some(error);
+                }
                 inner.set_phase("off");
                 inner.emit(EVENT_STATUS, serde_json::json!({ "phase": "off" }));
+                // Una solicitud puede llegar justo cuando se está cerrando el micrófono.
+                if lock(&inner.dictation).as_ref().is_some_and(|request| request.finish_at().is_none()) {
+                    start_locked(&VoiceState(inner.clone()));
+                }
             }
         });
         if let Err(error) = spawned {
@@ -467,7 +536,7 @@ pub fn init(app: &AppHandle) {
 
 #[cfg(windows)]
 mod engine {
-    use super::{Inner, VoiceConfig, CONVERSATION_WINDOW, EVENT_DICTATION, EVENT_LEVEL, EVENT_UTTERANCE};
+    use super::{Inner, VoiceConfig, CONVERSATION_WINDOW, EVENT_LEVEL, EVENT_UTTERANCE};
     use crate::voice_live::{self, LiveLink, LiveOptions};
     use crate::{voice_capture, voice_keys, voice_wake};
     use tauri::Manager;
@@ -553,31 +622,8 @@ mod engine {
         Ok(recognizer)
     }
 
-    fn transcribe(recognizer: &OfflineRecognizer, speech: &[f32]) -> String {
-        let stream = recognizer.create_stream();
-        stream.accept_waveform(RATE, speech);
-        recognizer.decode(&stream);
-        stream.get_result().map(|result| result.text.trim().to_string()).unwrap_or_default()
-    }
-
-    #[derive(Clone, Serialize)]
-    struct Dictated { target: String, text: String }
-
-    pub fn run(inner: &Arc<Inner>, generation: u64, models: &Path, dictation_models: Option<&Path>, settings: &VoiceConfig) -> Result<(), String> {
-        let (raw, device) = (settings.raw_capture, settings.device.clone());
-        // Los modelos se cargan al oír voz y se liberan cuando ya no hacen falta: en silencio
-        // el motor solo tiene el detector de voz (~2 MB) y el micrófono abiertos.
-        let mut recognizer: Option<OfflineRecognizer> = None;
-        let mut used_at = Instant::now();
-        // El modelo del dictado es más pesado: vive solo mientras se dicta.
-        let mut dictation_recognizer: Option<OfflineRecognizer> = None;
-        // Si no carga, no se reintenta en cada tramo de audio: se dicta con el base.
-        let mut dictation_failed = false;
-        // Con una llamada en tiempo real abierta, el micrófono va directo a ella.
-        let mut live: Option<LiveLink> = None;
-        let alive = || inner.generation.load(Ordering::SeqCst) == generation;
-
-        let vad = VoiceActivityDetector::create(
+    fn speech_detector(models: &Path) -> Result<VoiceActivityDetector, String> {
+        VoiceActivityDetector::create(
             &VadModelConfig {
                 silero_vad: SileroVadModelConfig {
                     model: path(models, "silero_vad.onnx"),
@@ -593,7 +639,146 @@ mod engine {
             },
             30.0,
         )
-        .ok_or("No se pudo cargar el detector de voz.")?;
+        .ok_or_else(|| "No se pudo cargar el detector de voz.".into())
+    }
+
+    fn transcribe(recognizer: &OfflineRecognizer, speech: &[f32]) -> String {
+        let stream = recognizer.create_stream();
+        stream.accept_waveform(RATE, speech);
+        recognizer.decode(&stream);
+        stream.get_result().map(|result| result.text.trim().to_string()).unwrap_or_default()
+    }
+
+    enum Decode {
+        Partial(u32, Vec<f32>),
+        Final(u32, Vec<f32>),
+        End,
+    }
+
+    struct DictationDecoder {
+        jobs: std::sync::mpsc::SyncSender<Decode>,
+        pending: Arc<std::sync::atomic::AtomicUsize>,
+        finalized: Arc<std::sync::atomic::AtomicU32>,
+    }
+
+    impl DictationDecoder {
+        fn start(inner: &Arc<Inner>, request: &Arc<super::DictationRequest>, models: &Path,
+                 mut base: Option<OfflineRecognizer>) -> Result<Self, String> {
+            let (jobs, receiver) = std::sync::mpsc::sync_channel(8);
+            let pending = Arc::new(std::sync::atomic::AtomicUsize::new(1));
+            let finalized = Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let load = models.to_path_buf();
+            let small = inner.dictation_dir().filter(|dir| super::dictation_installed(dir));
+            if small.is_some() { base = None; }
+            let inner = inner.clone();
+            let request = request.clone();
+            let queued = pending.clone();
+            let done = finalized.clone();
+            std::thread::Builder::new().name("trex-dictation".into()).spawn(move || {
+                if !request.current(&inner) { return; }
+                let model = small.as_deref().and_then(|dir| whisper(dir, "small"))
+                    .or(base).map_or_else(|| load_base(&load), Ok);
+                queued.fetch_sub(1, Ordering::AcqRel);
+                let model = match model {
+                    Ok(model) => model,
+                    Err(error) => { request.end(&inner, Some(error)); return; }
+                };
+                while let Ok(job) = receiver.recv() {
+                    if !request.current(&inner) { return; }
+                    match job {
+                        Decode::End => { request.end(&inner, None); return; }
+                        Decode::Partial(segment, speech) => {
+                            let relevant = || segment >= done.load(Ordering::Acquire) && request.finish_at().is_none();
+                            if relevant() {
+                                let text = crate::voice_dictation::clean(&transcribe(&model, &speech));
+                                if let Some(text) = text.filter(|_| relevant()) {
+                                    request.emit(&inner, "partial", Some(segment), Some(text));
+                                }
+                            }
+                        }
+                        Decode::Final(segment, speech) => {
+                            let text = crate::voice_dictation::clean(&transcribe(&model, &speech)).unwrap_or_default();
+                            request.emit(&inner, "final", Some(segment), Some(text));
+                        }
+                    }
+                    queued.fetch_sub(1, Ordering::AcqRel);
+                }
+            }).map_err(|error| format!("No se pudo iniciar el reconocimiento del dictado: {error}"))?;
+            Ok(Self { jobs, pending, finalized })
+        }
+
+        fn send_required(&self, job: Decode) -> Result<(), String> {
+            self.pending.fetch_add(1, Ordering::AcqRel);
+            if self.jobs.try_send(job).is_err() {
+                self.pending.fetch_sub(1, Ordering::AcqRel);
+                return Err("El reconocimiento de voz no pudo procesar el audio pendiente.".into());
+            }
+            Ok(())
+        }
+
+        fn preview(&self, segment: u32, audio: &mut crate::voice_dictation::PreviewAudio) {
+            // Una inferencia a la vez, sin acumular parciales que van a quedar viejos.
+            if self.pending.load(Ordering::Acquire) == 0 {
+                if let Some(samples) = audio.take_preview() {
+                    let _ = self.send_required(Decode::Partial(segment, samples));
+                }
+            }
+        }
+
+        fn final_segment(&self, segment: u32, speech: Vec<f32>) -> Result<(), String> {
+            self.finalized.store(segment.saturating_add(1), Ordering::Release);
+            self.send_required(Decode::Final(segment, speech))
+        }
+    }
+
+    struct DictationCapture {
+        request: Arc<super::DictationRequest>,
+        decoder: DictationDecoder,
+        preview: crate::voice_dictation::PreviewAudio,
+        segment: u32,
+    }
+
+    impl DictationCapture {
+        fn drain(&mut self, vad: &VoiceActivityDetector) -> Result<(), String> {
+            while let Some(segment) = vad.front() {
+                let speech = segment.samples().to_vec();
+                drop(segment);
+                vad.pop();
+                self.decoder.final_segment(self.segment, speech)?;
+                self.segment = self.segment.saturating_add(1);
+                self.preview.reset();
+            }
+            Ok(())
+        }
+
+        fn feed(&mut self, vad: &VoiceActivityDetector, window: &[f32]) -> Result<(), String> {
+            vad.accept_waveform(window);
+            self.preview.push(window, vad.detected());
+            self.drain(vad)
+        }
+
+        fn feed_samples(&mut self, vad: &VoiceActivityDetector, pending: &mut Vec<f32>, samples: &[f32]) -> Result<(), String> {
+            pending.extend_from_slice(samples);
+            let whole = pending.len() / VAD_WINDOW * VAD_WINDOW;
+            for window in pending[..whole].chunks_exact(VAD_WINDOW) { self.feed(vad, window)?; }
+            pending.drain(..whole);
+            Ok(())
+        }
+    }
+
+    pub fn run(inner: &Arc<Inner>, generation: u64, models: &Path, settings: &VoiceConfig) -> Result<(), String> {
+        let (raw, device) = (settings.raw_capture, settings.device.clone());
+        // Los modelos se cargan al oír voz y se liberan cuando ya no hacen falta: en silencio
+        // el motor solo tiene el detector de voz (~2 MB) y el micrófono abiertos.
+        let mut recognizer: Option<OfflineRecognizer> = None;
+        let mut used_at = Instant::now();
+        let mut dictation: Option<DictationCapture> = None;
+        let mut closing: Option<Arc<super::DictationRequest>> = None;
+        // Con una llamada en tiempo real abierta, el micrófono va directo a ella.
+        let mut live: Option<LiveLink> = None;
+        let alive = || inner.generation.load(Ordering::SeqCst) == generation;
+
+        let vad = speech_detector(models)?;
 
         if !alive() { return Ok(()); }
         let (mic_rate, audio) = voice_capture::start(raw, Some(device).filter(|id| !id.is_empty()))?;
@@ -616,12 +801,61 @@ mod engine {
         let mut deaf_until = Instant::now();
         loop {
             if !alive() { return Ok(()); }
-            let dictating = super::lock(&inner.dictation).clone();
-            // Arrancado solo para dictar: al terminar el dictado, el micrófono se cierra.
-            if !settings.enabled && dictating.is_none() { return Ok(()); }
-            if dictating.is_none() {
-                dictation_failed = false;
-                if dictation_recognizer.take().is_some() && cfg!(debug_assertions) { eprintln!("[voz] modelo del dictado liberado"); }
+            let request = super::lock(&inner.dictation).clone();
+            if !settings.enabled && request.is_none() { return Ok(()); }
+            if dictation.as_ref().is_some_and(|capture| !capture.request.current(inner)) {
+                dictation = None;
+                pending.clear();
+                vad.reset();
+                if let Some(resampler) = &resampler { resampler.reset(); }
+            }
+            if closing.as_ref().is_some_and(|entry| !entry.current(inner)) { closing = None; }
+            if let Some(request) = &request {
+                if live.as_ref().is_some_and(|call| call.alive()) {
+                    request.end(inner, Some("Hay una llamada en curso.".into()));
+                    continue;
+                }
+                if let Some(stopped_at) = request.finish_at().filter(|_| closing.is_none()) {
+                    if !settings.enabled { inner.set_phase("off"); }
+                    if let Some(mut capture) = dictation.take() {
+                        // Incluye los bloques ya capturados al parar, aunque aún esperen en el canal.
+                        for packet in audio.try_iter().take_while(|packet| packet.captured_at <= stopped_at) {
+                            if packet.captured_at < request.started_at || packet.captured_at < deaf_until { continue; }
+                            let samples = match &resampler {
+                                Some(resampler) => resampler.resample(&packet.samples, false),
+                                None => packet.samples,
+                            };
+                            capture.feed_samples(&vad, &mut pending, &samples)?;
+                        }
+                        if let Some(resampler) = &resampler { pending.extend(resampler.resample(&[], true)); }
+                        for window in pending.chunks(VAD_WINDOW) {
+                            if window.len() < VAD_WINDOW {
+                                let mut padded = [0.; VAD_WINDOW];
+                                padded[..window.len()].copy_from_slice(window);
+                                capture.feed(&vad, &padded)?;
+                            } else { capture.feed(&vad, window)?; }
+                        }
+                        vad.flush();
+                        capture.drain(&vad)?;
+                        capture.decoder.send_required(Decode::End)?;
+                    } else { request.end(inner, None); }
+                    pending.clear();
+                    vad.reset();
+                    if let Some(resampler) = &resampler { resampler.reset(); }
+                    // El decodificador termina sus resultados aunque ya se haya cerrado el micrófono.
+                    if !settings.enabled { return Ok(()); }
+                    closing = Some(request.clone());
+                } else if dictation.is_none() && closing.is_none() {
+                    pending.clear();
+                    vad.reset();
+                    if let Some(resampler) = &resampler { resampler.reset(); }
+                    *super::lock(&inner.conversation) = None;
+                    let decoder = DictationDecoder::start(inner, request, models, recognizer.take())?;
+                    dictation = Some(DictationCapture { request: request.clone(), decoder,
+                        preview: crate::voice_dictation::PreviewAudio::new(RATE as usize), segment: 0 });
+                    inner.set_phase("dictating");
+                    request.emit(inner, "started", None, None);
+                }
             }
             let quiet = !conversing();
             if recognizer.is_some() && quiet && !vad.detected() && used_at.elapsed() >= WHISPER_IDLE {
@@ -633,6 +867,11 @@ mod engine {
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return Err("El micrófono dejó de responder.".into()),
             };
+            if let Some(capture) = &dictation {
+                if chunk.captured_at < capture.request.started_at
+                    || capture.request.finish_at().is_some_and(|time| chunk.captured_at > time) { continue; }
+            }
+            let chunk = chunk.samples;
             if inner.speaking.load(Ordering::SeqCst) {
                 deaf_until = Instant::now() + Duration::from_millis(400);
                 // Después de responder, la persona puede seguir hablando sin repetir "oye trex".
@@ -658,7 +897,13 @@ mod engine {
                 peak = 0.0;
                 level_at = Instant::now();
             }
+            if closing.is_some() { continue; }
             if deaf {
+                if let Some(capture) = &mut dictation {
+                    vad.flush();
+                    capture.drain(&vad)?;
+                    capture.preview.reset();
+                }
                 pending.clear();
                 vad.reset();
                 continue;
@@ -679,6 +924,14 @@ mod engine {
                 *super::lock(&inner.conversation) = None;
                 inner.set_phase("idle");
             }
+            if let Some(capture) = &mut dictation {
+                if !capture.request.current(inner) { pending.clear(); continue; }
+                capture.feed_samples(&vad, &mut pending, &samples)?;
+                if vad.detected() && capture.request.finish_at().is_none() {
+                    capture.decoder.preview(capture.segment, &mut capture.preview);
+                }
+                continue;
+            }
             pending.extend_from_slice(&samples);
             while pending.len() >= VAD_WINDOW {
                 vad.accept_waveform(&pending[..VAD_WINDOW]);
@@ -687,20 +940,13 @@ mod engine {
             // Alguien habla: el modelo se carga ya, mientras la frase sigue, para que la
             // transcripción no tenga que esperarlo cuando termine.
             if vad.detected() || !vad.is_empty() {
-                if dictating.is_some() && dictation_recognizer.is_none() && !dictation_failed {
-                    dictation_recognizer = dictation_models.and_then(|dir| whisper(dir, "small"));
-                    dictation_failed = dictation_recognizer.is_none();
-                }
-                // Sin el modelo del dictado se dicta con el base.
-                let needs_base = dictating.is_none() || dictation_recognizer.is_none();
-                if needs_base && recognizer.is_none() { recognizer = Some(load_base(models)?); }
+                if recognizer.is_none() { recognizer = Some(load_base(models)?); }
                 used_at = Instant::now();
                 // Puede que le llamen: la esfera se prepara oculta para aparecer sin esperar.
-                if dictating.is_none() && super::lock(&inner.config).orb { inner.orb.prewarm(); }
+                if super::lock(&inner.config).orb { inner.orb.prewarm(); }
             }
-            let resting = if dictating.is_some() { "dictating" } else { "idle" };
             if vad.is_empty() {
-                inner.set_phase(if vad.detected() { "hearing" } else { resting });
+                inner.set_phase(if vad.detected() { "hearing" } else { "idle" });
                 continue;
             }
 
@@ -711,16 +957,6 @@ mod engine {
                 if !alive() { return Ok(()); }
 
                 inner.set_phase("transcribing");
-                if let Some(target) = &dictating {
-                    // Dictado: todo se escribe en el chat, sin "oye trex" y sin abrir llamadas.
-                    let Some(model) = dictation_recognizer.as_ref().or(recognizer.as_ref()) else { continue };
-                    let text = transcribe(model, &speech);
-                    if cfg!(debug_assertions) { eprintln!("[voz] dictado ({:.1} s): «{text}»", speech.len() as f32 / RATE as f32); }
-                    if let Some(text) = crate::voice_dictation::clean(&text) {
-                        inner.emit(EVENT_DICTATION, Dictated { target: target.clone(), text });
-                    }
-                    continue;
-                }
                 let Some(model) = recognizer.as_ref() else { continue };
                 let in_conversation = conversing();
                 // Fuera de una conversación solo importa si la frase empieza llamando a trex: se
@@ -754,7 +990,7 @@ mod engine {
                 // La conversación sigue (o empieza): la esfera está a la vista. Si ya se había ido
                 // mientras se transcribía la frase, vuelve.
                 super::summon(inner);
-                if wake && settings.mode == "live" {
+                if wake && settings.mode == "live" && super::lock(&inner.dictation).is_none() {
                     // Sin clave se sigue por el camino local: trex contesta igual, solo que más despacio.
                     if let Some(call) = start_live(inner, settings, &command) {
                         if cfg!(debug_assertions) { eprintln!("[voz] llamada en tiempo real abierta"); }
@@ -767,7 +1003,50 @@ mod engine {
                 let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
                 inner.emit(EVENT_UTTERANCE, Utterance { text, command, wake, at });
             }
-            if live.is_none() { inner.set_phase(resting); }
+            if live.is_none() { inner.set_phase("idle"); }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        #[ignore = "requiere modelos Whisper locales y un WAV español de 16 kHz"]
+        fn spanish_dictation_partial_and_stop() {
+            let models = std::path::PathBuf::from(std::env::var_os("TREX_TEST_VOICE_MODELS").unwrap());
+            let fixture = std::env::var("TREX_TEST_DICTATION_WAV").unwrap();
+            assert!(super::super::load_runtime_from(&models.parent().unwrap().join(super::super::RUNTIME_DIR)));
+            let wave = sherpa_onnx::Wave::read(&fixture).expect("WAV reproducible");
+            assert_eq!(wave.sample_rate(), RATE);
+            let loaded_at = Instant::now();
+            let model = load_base(&models).unwrap();
+            let load_ms = loaded_at.elapsed().as_millis();
+            let vad = speech_detector(&models).unwrap();
+            let mut preview = crate::voice_dictation::PreviewAudio::new(RATE as usize);
+            let mut timings = Vec::new();
+
+            for (index, window) in wave.samples().chunks_exact(VAD_WINDOW).enumerate() {
+                vad.accept_waveform(window);
+                if !vad.is_empty() { vad.clear(); preview.reset(); }
+                preview.push(window, vad.detected());
+                if let Some(samples) = preview.take_preview().filter(|_| vad.detected()) {
+                    let started = Instant::now();
+                    let text = crate::voice_dictation::clean(&transcribe(&model, &samples));
+                    if text.is_some() {
+                        timings.push(((index + 1) * VAD_WINDOW * 1000 / RATE as usize, started.elapsed().as_millis()));
+                    }
+                    if timings.len() == 3 { break; }
+                }
+            }
+            assert!(!timings.is_empty(), "debe aparecer un parcial antes de terminar de hablar");
+            assert!(vad.detected(), "se detiene en plena frase");
+            vad.flush();
+            let tail = vad.front().expect("el cierre entrega el audio pendiente");
+            let started = Instant::now();
+            let final_text = crate::voice_dictation::clean(&transcribe(&model, tail.samples()));
+            assert!(final_text.is_some());
+            println!("Whisper Base: inicio {load_ms} ms, parciales (audio, CPU) {timings:?} ms, cierre {} ms", started.elapsed().as_millis());
         }
     }
 }
@@ -1027,7 +1306,7 @@ fn status_of(state: &VoiceState) -> VoiceStatus {
         speech_installed: inner.speech_dir().is_some_and(|dir| speech_installed(&dir)),
         dictation_installed: inner.dictation_dir().is_some_and(|dir| dictation_installed(&dir)),
         dictation_bytes: dictation_bytes(),
-        dictating: lock(&inner.dictation).clone(),
+        dictating: lock(&inner.dictation).as_ref().map(|request| request.target.clone()),
         downloading,
         downloaded_bytes: inner.downloaded.load(Ordering::SeqCst),
         // Durante la descarga, lo que faltaba al empezar; si no, lo que falta ahora.
@@ -1125,15 +1404,22 @@ pub fn voice_configure(app: AppHandle, state: State<'_, VoiceState>, settings: V
     save_config(&app, &snapshot)?;
     // Cambiar solo la voz de las respuestas o la esfera no reinicia la escucha.
     let same_engine = !engine_changed(&previous, &snapshot);
+    let _control = lock(&state.0.engine_control);
     if previous.orb && !snapshot.orb { state.0.orb.disable(); }
     if !snapshot.enabled {
-        stop(&state.0);
+        if previous.enabled || !same_engine {
+            interrupt_dictation(&state.0, "Cambió la configuración del micrófono durante el dictado.".into());
+            stop(&state.0);
+        }
         *lock(&state.0.error) = None;
         // Apagada la voz, su modelo neuronal tampoco tiene por qué seguir en memoria.
         #[cfg(windows)]
         crate::voice_speech::release();
     }
-    else if !same_engine || *lock(&state.0.phase) == "off" { start(&state); }
+    else if !same_engine || *lock(&state.0.phase) == "off" {
+        interrupt_dictation(&state.0, "Se reinició el motor de voz.".into());
+        start_locked(&state);
+    }
     if snapshot.speech != previous.speech || snapshot.cloud_voice != previous.cloud_voice { *lock(&state.0.speech_error) = None; }
     Ok(status_of(&state))
 }
@@ -1265,18 +1551,26 @@ pub fn voice_hush(state: State<'_, VoiceState>) {
 
 /// Empieza a dictar en un chat: desde ahora, lo que se oiga se escribe allí.
 #[tauri::command]
-pub fn voice_dictation_start(state: State<'_, VoiceState>, live: State<'_, crate::voice_live::LiveState>, target: String) -> Result<VoiceStatus, String> {
+pub fn voice_dictation_start(state: State<'_, VoiceState>, live: State<'_, crate::voice_live::LiveState>, target: String, id: String) -> Result<VoiceStatus, String> {
     let state = state.inner().clone();
     if !cfg!(windows) { return Err("El dictado solo funciona en Windows por ahora.".into()); }
     if target.is_empty() || target.len() > 128 { return Err("Chat no válido para dictar.".into()); }
+    if id.is_empty() || id.len() > 128 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return Err("Identificador de dictado no válido.".into());
+    }
     if live.active() { return Err("Hay una llamada en curso: cuelga para poder dictar.".into()); }
     if !state.0.models_dir().is_some_and(|dir| models_installed(&dir)) || !runtime_ready(&state.0) {
         return Err("Para dictar hacen falta los modelos de voz: descárgalos en Ajustes › Voz.".into());
     }
-    *lock(&state.0.dictation) = Some(target);
+    let _control = lock(&state.0.engine_control);
+    {
+        let mut current = lock(&state.0.dictation);
+        if current.is_some() { return Err("Espera a que termine el dictado anterior.".into()); }
+        *current = Some(Arc::new(DictationRequest { target, id, started_at: Instant::now(), finish_at: Mutex::new(None) }));
+    }
     // Con el modo llamada apagado el motor no está corriendo: se enciende solo para dictar.
     if *lock(&state.0.phase) == "off" {
-        start(&state);
+        start_locked(&state);
         if let Some(error) = lock(&state.0.error).clone() {
             *lock(&state.0.dictation) = None;
             return Err(error);
@@ -1287,9 +1581,12 @@ pub fn voice_dictation_start(state: State<'_, VoiceState>, live: State<'_, crate
 
 /// Deja de dictar. Si el motor solo estaba encendido para eso, se apaga solo.
 #[tauri::command]
-pub fn voice_dictation_stop(state: State<'_, VoiceState>) -> VoiceStatus {
-    *lock(&state.inner().0.dictation) = None;
-    status_of(state.inner())
+pub fn voice_dictation_stop(state: State<'_, VoiceState>, id: String, flush: bool) -> bool {
+    let mut current = lock(&state.0.dictation);
+    let Some(request) = current.as_ref().filter(|request| request.id == id) else { return false };
+    if flush { lock(&request.finish_at).get_or_insert_with(Instant::now); }
+    else { *current = None; }
+    true
 }
 
 /// Descarga el modelo del dictado (Whisper small). Solo se llama tras un clic explícito en Ajustes.
@@ -1312,8 +1609,6 @@ pub async fn voice_download_dictation(state: State<'_, VoiceState>) -> Result<Vo
     })
     .await
     .map_err(|e| e.to_string())??;
-    // El motor en marcha no conoce el modelo nuevo: se reinicia para que el próximo dictado lo use.
-    if *lock(&state.0.phase) != "off" { start(&state); }
     Ok(status_of(&state))
 }
 

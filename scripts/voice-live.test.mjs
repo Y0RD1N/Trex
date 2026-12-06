@@ -16,10 +16,15 @@ const session = (id, patch = {}) => ({
 function setup(overrides = {}) {
   const calls = [];
   const refs = new SessionRefs();
+  let reading = false;
   let open = [session('tab-1')];
   const deps = {
-    projects, activeProject: 'trex', refs,
-    sessions: () => liveSessions(open, () => null, refs, 1_600_000),
+    projects, activeProject: 'trex', activeSession: 's1', refs,
+    sessions: () => liveSessions(open, refs, 1_600_000),
+    inspect: target => { calls.push(['inspect', target]); return { chats: [{ title: 'Lector' }] }; },
+    summaryDetail: () => null,
+    reading: () => reading,
+    markReading: () => { reading = true; },
     selectProject: id => calls.push(['select', id]),
     openSession: id => { calls.push(['open', id]); open = [...open, session('tab-new', { updatedAt: 2_000_000 })]; return 'tab-new'; },
     sessionReady: async () => true,
@@ -33,10 +38,10 @@ function setup(overrides = {}) {
 
 test('session refs stay put while the list is reordered', () => {
   const refs = new SessionRefs();
-  const first = liveSessions([session('tab-a', { updatedAt: 10 }), session('tab-b', { updatedAt: 20 })], () => null, refs, 100);
+  const first = liveSessions([session('tab-a', { updatedAt: 10 }), session('tab-b', { updatedAt: 20 })], refs, 100);
   assert.deepEqual(first.map(s => s.ref), ['s1', 's2']);
   // tab-a pasa a ser la más reciente y aparece una nueva: los alias anteriores no cambian.
-  const later = liveSessions([session('tab-a', { updatedAt: 99 }), session('tab-b', { updatedAt: 20 }), session('tab-c', { updatedAt: 50 })], () => null, refs, 100);
+  const later = liveSessions([session('tab-a', { updatedAt: 99 }), session('tab-b', { updatedAt: 20 }), session('tab-c', { updatedAt: 50 })], refs, 100);
   assert.deepEqual(later.map(s => s.ref), ['s2', 's3', 's1']);
   assert.deepEqual([...refs.ids()], [['s1', 'tab-b'], ['s2', 'tab-a'], ['s3', 'tab-c']]);
 });
@@ -46,8 +51,17 @@ test('get_status reports projects, the visible one and open sessions', async () 
   const result = await runLiveTool('get_status', {}, deps);
   assert.deepEqual(result.proyectos, ['mangi', 'trex']);
   assert.equal(result.proyecto_a_la_vista, 'trex');
+  assert.equal(result.sesion_a_la_vista, 's1');
   assert.equal(result.sesiones_abiertas[0].ref, 's1');
   assert.equal(result.sesiones_abiertas[0].status, 'trabajando');
+});
+
+test('live work inspection cannot send a message within the same response', async () => {
+  const { calls, deps } = setup();
+  assert.deepEqual(await runLiveTool('inspect_work', {}, deps), { chats: [{ title: 'Lector' }] });
+  const blocked = await runLiveTool('send_message', { session: 's1', text: 'otra orden' }, deps);
+  assert.match(blocked.error, /turno es de consulta/);
+  assert.deepEqual(calls, [['inspect', { session: null, project: null }]]);
 });
 
 test('actions run through the same validation as the local brain', async () => {

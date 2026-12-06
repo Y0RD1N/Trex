@@ -24,8 +24,8 @@ export const voiceConversationEnd = (): Promise<void> => invoke("voice_conversat
 export const voiceOrbTest = (): Promise<void> => invoke("voice_orb_test");
 
 /** Empieza a dictar en un chat (por su id de sesión) o deja de dictar. */
-export const voiceDictationStart = (target: string): Promise<VoiceStatus> => invoke("voice_dictation_start", { target });
-export const voiceDictationStop = (): Promise<VoiceStatus> => invoke("voice_dictation_stop");
+export const voiceDictationStart = (target: string, id: string): Promise<VoiceStatus> => invoke("voice_dictation_start", { target, id });
+export const voiceDictationStop = (id: string, flush: boolean): Promise<boolean> => invoke("voice_dictation_stop", { id, flush });
 /** Descarga el modelo del dictado (~360 MB). Solo tras un clic explícito. */
 export const voiceDownloadDictation = (): Promise<VoiceStatus> => invoke("voice_download_dictation");
 

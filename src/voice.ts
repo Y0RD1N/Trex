@@ -123,8 +123,12 @@ export function voiceIndicator(
   return { kind: "idle", label: "En espera: di «oye trex»" };
 }
 
-/** Una frase dictada para un chat concreto. */
-export type VoiceDictated = { target: string; text: string };
+/** Transcripción de un intento de dictado ligado a su chat. */
+export type VoiceDictated = { target: string; id: string } & (
+  | { kind: "started" }
+  | { kind: "partial" | "final"; segment: number; text: string }
+  | { kind: "ended"; error?: string }
+);
 
 /**
  * Inserta una frase dictada donde está el cursor (o sustituye la selección). Añade el

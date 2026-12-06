@@ -6,14 +6,14 @@
 //! Por eso no se usa una biblioteca de audio genérica: ninguna lo expone.
 
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::core::{HSTRING, PWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
     eCapture, eConsole, AudioCategory_Other, AudioClientProperties, IAudioCaptureClient,
     IAudioClient2, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
-    AUDCLNT_STREAMOPTIONS_NONE, AUDCLNT_STREAMOPTIONS_RAW, DEVICE_STATE_ACTIVE,
+    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_STREAMOPTIONS_NONE, AUDCLNT_STREAMOPTIONS_RAW, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
@@ -64,12 +64,15 @@ unsafe fn list_devices() -> windows::core::Result<Vec<Microphone>> {
     Ok(list)
 }
 
-/// Abre un micrófono en un hilo propio: el de `device` si sigue conectado y, si
-/// no (o sin elegir), el predeterminado. Devuelve la frecuencia de muestreo y un
-/// canal por el que llegan trozos de audio mono. El hilo termina solo cuando se
-/// suelta el receptor.
-pub fn start(raw: bool, device: Option<String>) -> Result<(u32, mpsc::Receiver<Vec<f32>>), String> {
-    let (tx, rx) = mpsc::channel::<Vec<f32>>();
+pub struct AudioChunk {
+    pub captured_at: Instant,
+    pub samples: Vec<f32>,
+}
+
+/// Abre el micrófono elegido en un hilo propio. Devuelve la frecuencia de
+/// muestreo y los bloques mono. El hilo cierra al soltar el receptor.
+pub fn start(raw: bool, device: Option<String>) -> Result<(u32, mpsc::Receiver<AudioChunk>), String> {
+    let (tx, rx) = mpsc::channel::<AudioChunk>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
     std::thread::Builder::new()
         .name("trex-voice-mic".into())
@@ -88,7 +91,7 @@ pub fn start(raw: bool, device: Option<String>) -> Result<(u32, mpsc::Receiver<V
 unsafe fn run(
     raw: bool,
     wanted: Option<&str>,
-    tx: &mpsc::Sender<Vec<f32>>,
+    tx: &mpsc::Sender<AudioChunk>,
     ready: &mpsc::Sender<Result<u32, String>>,
 ) -> windows::core::Result<()> {
     CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -140,6 +143,11 @@ unsafe fn run(
             let mut frames = 0u32;
             let mut flags = 0u32;
             capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
+            if data.is_null() || flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                mono.resize(mono.len() + frames as usize, 0.0);
+                capture.ReleaseBuffer(frames)?;
+                continue;
+            }
             for frame in 0..frames as usize {
                 let mut sum = 0f32;
                 for channel in 0..channels {
@@ -160,7 +168,7 @@ unsafe fn run(
             }
             capture.ReleaseBuffer(frames)?;
         }
-        if tx.send(mono).is_err() {
+        if tx.send(AudioChunk { captured_at: Instant::now(), samples: mono }).is_err() {
             let _ = client.Stop();
             return Ok(());
         }

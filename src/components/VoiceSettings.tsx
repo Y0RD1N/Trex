@@ -261,7 +261,7 @@ export default function VoiceSettings() {
     </div>}
 
     {status.supported && <div className="browser-settings-card">
-      <div className="browser-settings-heading"><div><h4>Dictado<SettingInfo text="El micrófono del campo de texto de cada chat escribe lo que dices. Funciona aunque el modo llamada esté apagado y todo se transcribe en este equipo. El modelo de dictado acierta más con nombres y palabras técnicas que el básico." /></h4>
+      <div className="browser-settings-heading"><div><h4>Dictado<SettingInfo text="El micrófono del chat muestra las palabras mientras hablas. Puedes corregirlas en el mismo campo y seguir dictando. Se transcribe en este equipo, con el modo llamada activado o apagado. El modelo mejorado ayuda con nombres y términos técnicos." /></h4>
         {!status.dictationInstalled && <p>Modelo mejorado · {megabytes(status.dictationBytes)}</p>}</div>
         {!status.dictationInstalled && !status.downloading && <button type="button" className="btn btn-small btn-primary" disabled={!status.modelsInstalled}
           onClick={() => void downloadDictation()}>Descargar</button>}

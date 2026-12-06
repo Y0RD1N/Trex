@@ -1,17 +1,17 @@
 /**
  * Esfera de voz: el dibujo, en WebGL2 y sin librerías.
  *
- * Unos 9.900 puntos con mezcla aditiva y un cuadro para el núcleo:
+ * Partículas con mezcla aditiva y un cuadro para el núcleo:
  * - una lente ahumada detrás, para que se lea sobre ventanas claras;
  * - el núcleo incandescente con su halo;
  * - la corteza (partículas sobre la esfera) y marcas de circuito que parpadean;
  * - siete anillos inclinados con trazos discontinuos y un remolino en el centro;
  * - arcos de instrumento en el plano de la pantalla;
- * - chispas en los picos de voz y el anillo del ecuador con la onda de la voz de trex.
+ * - los pulsos del audio recorren las partículas y los anillos de esa geometría.
  *
  * Todo el movimiento lo calcula la GPU a partir de los valores de `animation.ts`.
  */
-import type { OrbUniforms } from "./animation";
+import { ORB_PULSE_COUNT, type OrbUniforms } from "./animation";
 
 /** Ámbar: el color propio de la esfera. */
 const HOT: [number, number, number] = [1, 0.945, 0.839];
@@ -25,9 +25,10 @@ precision highp float;
 layout(location = 0) in vec4 aA;
 layout(location = 1) in vec4 aSeed;
 layout(location = 2) in float aKind;
-uniform float uTime, uScale, uPx, uLevel, uRipple, uGather, uCollapse, uThink, uSpeak, uSpark, uAlpha;
+uniform float uTime, uScale, uPx, uLevel, uGather, uCollapse, uThink, uSpeak, uSpark, uAlpha;
+uniform float uListen, uMic, uVoice;
 uniform vec3 uPhase;
-uniform float uWave[64];
+uniform vec3 uPulses[${ORB_PULSE_COUNT}];
 uniform vec3 uHot, uMain, uDeep;
 out vec3 vColor; out float vAlpha; out float vHard;
 const float TAU = 6.2831853;
@@ -36,6 +37,28 @@ mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c
 mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0., -s, c, 0., 0., 0., 1.); }
 float easeOut(float x) { x = clamp(x, 0., 1.); return 1. - pow(1. - x, 3.); }
+vec2 audioFlow(vec3 direction, float radius) {
+  // El mismo impulso recorre el núcleo, la corteza y los anillos con un retardo
+  // según su radio. La latitud se mide en el espacio de la esfera.
+  const vec3 axis = vec3(0.30, 0.88, -0.36);
+  float latitude = abs(dot(direction, axis));
+  vec2 flow = vec2(0.);
+  for (int i = 0; i < ${ORB_PULSE_COUNT}; i++) {
+    vec3 pulse = uPulses[i];
+    if (pulse.y <= 0.) continue;
+    bool outward = pulse.z > 0.;
+    float delay = max(0., outward ? radius - 0.42 : 1.55 - radius) * 0.29;
+    float t = (pulse.x - delay) / 0.69;
+    if (t <= 0. || t >= 1.) continue;
+    float front = outward ? mix(0.02, 1.05, t) : mix(1.05, 0.02, t);
+    float distance = (latitude - front) * 3.55;
+    float fade = smoothstep(0., 0.11, t) * (1. - smoothstep(0.68, 1., t));
+    float strength = exp(-distance * distance) * fade * (0.16 + pulse.y * 1.25);
+    if (outward) flow.y += strength * uSpeak;
+    else flow.x += strength * uListen;
+  }
+  return min(flow, vec2(1.));
+}
 void place(vec3 p, float size, vec3 color, float alpha) {
   float k = CAM / (CAM - p.z);
   gl_Position = vec4(p.xy * k * uScale, 0., 1.);
@@ -57,7 +80,11 @@ void main() {
     dir = rotY(uPhase.y * (0.6 + 1.1 * (1. - abs(dir.y))) * side * 0.5) * dir;
     float n = sin(dir.x * 3.1 + t * 1.7) * sin(dir.y * 2.6 - t * 1.3) * sin(dir.z * 2.9 + t * 1.1)
             + 0.5 * sin(dir.x * 6.3 - t * 2.3 + dir.z * 4.1);
-    float r = 1. + 0.014 * sin(t * 1.4 + aSeed.y * TAU) + uRipple * uLevel * (0.06 + 0.17 * n) + uSpeak * uLevel * 0.04;
+    vec2 flow = audioFlow(dir, 1.);
+    float light = max(flow.x, flow.y);
+    float r = 1. + 0.014 * sin(t * 1.4 + aSeed.y * TAU)
+              - uMic * (0.08 + 0.05 * n) + uVoice * (0.12 + 0.07 * n)
+              - 0.16 * flow.x + 0.22 * flow.y;
     float g = easeOut((uGather - aSeed.w * 0.45) / 0.55);
     vec3 scatter = normalize(dir + (aSeed.xyz - 0.5) * 1.4) * (2.1 + aSeed.z * 1.6);
     vec3 p = mix(scatter, dir * r, g);
@@ -67,8 +94,9 @@ void main() {
     bool hot = aSeed.x > 0.9;
     float tw = 0.65 + 0.35 * sin(t * (1.5 + aSeed.z * 2.5) + aSeed.y * 40.);
     vec3 col = hot ? mix(uMain, uHot, 0.55) : mix(uDeep, uMain, depth);
+    col = mix(col, mix(uMain, uHot, 0.2 + flow.y * 0.55), light);
     float a = (0.18 + 0.82 * depth * depth) * tw * (0.35 + 0.65 * g) * (1. - c) * (0.9 + 0.6 * uLevel);
-    place(p, (hot ? 3.4 : 2.1) * (0.6 + 0.6 * depth), col, a);
+    place(p, (hot ? 3.4 : 2.1) * (0.6 + 0.6 * depth) * (1. + 0.38 * light), col, a * (1. + 0.9 * light));
     vHard = hot ? 0.2 : 0.55;
   } else if (kind == 1) {
     // Anillos inclinados: círculos máximos con trazos discontinuos.
@@ -82,35 +110,39 @@ void main() {
     else if (id == 5) { R = 1.04; tilt = rotX(-1.35) * rotZ(0.6); speed = 0.26; count = 5.; duty = 0.3; bright = 0.8; }
     else { R = 0.80; tilt = rotZ(2.0) * rotX(-0.3); speed = 0.7; count = 1.; duty = 0.38; bright = 1.0; }
     float f = fract(th / TAU * count + float(id) * 0.37);
-    float dash = smoothstep(0., 0.015, f) * smoothstep(duty, duty - 0.015, f);
+    float dash = smoothstep(0., 0.015, f) * (1. - smoothstep(duty - 0.015, duty, f));
     float g = easeOut((uGather - 0.15 - float(id) * 0.08) / 0.6);
-    float rr = R * (0.2 + 0.8 * g) * (1. + uSpeak * uLevel * 0.06) * (1. - uCollapse * 0.85);
     float a = th + uPhase.x * speed;
-    vec3 p = vec3(cos(a), 0., sin(a)) * rr;
-    p = world * (rotY(t * 0.05 * float(id + 1)) * tilt * p);
+    vec3 dir = rotY(t * 0.05 * float(id + 1)) * tilt * vec3(cos(a), 0., sin(a));
+    vec2 flow = audioFlow(dir, R);
+    float light = max(flow.x, flow.y);
+    float rr = R * (0.2 + 0.8 * g) * (1. - uMic * 0.075 + uVoice * 0.10 - flow.x * 0.08 + flow.y * 0.14)
+                   * (1. - uCollapse * 0.85);
+    vec3 p = world * dir * rr;
     float depth = clamp((p.z + 1.3) / 2.6, 0., 1.);
-    vec3 col = mix(uMain, uHot, 0.25 + 0.35 * uThink);
+    vec3 col = mix(uMain, uHot, 0.25 + 0.35 * uThink + 0.28 * light);
     float al = dash * bright * (0.25 + 0.75 * depth) * g * (1. - uCollapse) * (0.8 + 0.5 * uThink + 0.6 * uSpeak * uLevel);
-    place(p, 2.4 * (0.7 + 0.5 * depth), col, al * 0.75);
+    place(p, 2.4 * (0.7 + 0.5 * depth) * (1. + 0.22 * light), col, al * (0.75 + 0.5 * light));
   } else if (kind == 2) {
     // Arcos de instrumento en el plano de la pantalla.
     float th = aA.x; int id = int(aA.y + 0.5); float tick = aA.z;
     float R, span, speed, phase, bright;
-    if (id == 0) { R = 1.50; span = 0.95 + 0.9 * uThink; speed = 0.22; phase = 0.4; bright = 0.7; }
+    if (id == 0) { R = 1.50; span = 0.95 + 0.9 * uThink + 0.56 * uMic; speed = 0.22; phase = 0.4; bright = 0.7; }
     else if (id == 1) { R = 1.58; span = 2.3; speed = -0.11; phase = 2.2; bright = 0.45; }
     else if (id == 2) { R = 1.66; span = 0.42 + 0.35 * uThink; speed = 0.55; phase = 4.1; bright = 0.9 + 0.5 * uThink; }
     else { R = 1.73; span = TAU; speed = 0.; phase = 0.; bright = 0.24; }
     float g = easeOut((uGather - 0.35) / 0.65);
     float s = span * g;
     float rel = mod(th - phase - uPhase.x * speed, TAU);
-    float vis = id == 3 ? 1. : step(rel, s) * smoothstep(0., 0.06, rel) * smoothstep(s, s - 0.12, rel);
+    float vis = id == 3 ? 1. : smoothstep(0., 0.06, rel) * (1. - smoothstep(s - 0.12, s, rel));
     float rr = (R + tick * 0.045) * (0.85 + 0.15 * g) * (1. - 0.4 * uCollapse);
+    rr *= 1. - 0.045 * uMic + 0.012 * uListen * sin(t * 2.4 + th);
     vec3 p = vec3(cos(th), sin(th), 0.) * rr;
-    float al = vis * bright * g * (1. - uCollapse) * (0.85 + 0.3 * uThink);
+    float al = vis * bright * g * (1. - uCollapse) * (0.85 + 0.3 * uThink + 0.45 * uMic);
     place(p, id == 3 ? 1.6 : 1.9, mix(uMain, uHot, 0.2 + 0.3 * tick), al * 0.7);
     vHard = 0.7;
   } else if (kind == 3) {
-    // Chispas que salen en los picos de voz y al despertar.
+    // Chispas del despertar y del estado de espera.
     vec3 dir = aA.xyz;
     float life = fract(t * (0.28 + aSeed.x * 0.5) + aSeed.y);
     float r = 1.03 + life * (0.55 + aSeed.z * 0.9);
@@ -122,13 +154,15 @@ void main() {
     // Remolino del núcleo: dos brazos en espiral.
     float u = aA.x; float arm = aA.y;
     float ang = u * 3.4 * 3.14159 + arm * 3.14159 + uPhase.z;
-    float rad = (0.07 + u * 0.52) * (1. + uLevel * 0.22);
+    vec3 dir = vec3(cos(ang), 0., sin(ang));
+    vec2 flow = audioFlow(rotZ(0.35) * rotX(1.02) * dir, 0.45 + 0.14 * u);
+    float rad = (0.07 + u * 0.52) * (1. - uMic * 0.15 + uVoice * 0.25 - 0.13 * flow.x + 0.2 * flow.y);
     float g = easeOut((uGather - 0.05) / 0.5);
-    vec3 p = vec3(cos(ang) * rad, (aSeed.x - 0.5) * 0.04, sin(ang) * rad) + (aSeed.yzw - 0.5) * 0.035 * (0.4 + u);
+    vec3 p = dir * rad + vec3(0., (aSeed.x - 0.5) * 0.04, 0.) + (aSeed.yzw - 0.5) * 0.035 * (0.4 + u);
     p = world * (rotZ(0.35) * rotX(1.02) * p) * g * (1. - uCollapse);
     float depth = clamp((p.z + 1.) / 2., 0., 1.);
     float al = pow(1. - u, 1.3) * (0.4 + 0.6 * depth) * g * (1. - uCollapse) * (0.7 + 0.6 * uLevel + 0.4 * uThink);
-    place(p, 2.4 * (1.2 - u * 0.6), mix(uHot, uMain, smoothstep(0., 0.8, u)), al * 0.7);
+    place(p, 2.4 * (1.2 - u * 0.6), mix(uHot, uMain, smoothstep(0., 0.8, u)), al * (0.7 + 0.45 * max(flow.x, flow.y)));
     vHard = 0.35;
   } else if (kind == 6) {
     // Marcas de circuito: trazos cortos sobre la corteza que se encienden y apagan.
@@ -136,28 +170,18 @@ void main() {
     float h = fract(sin(dot(dir, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     vec3 east = normalize(cross(vec3(0., 1., 0.), dir) + vec3(1e-4));
     vec3 q = normalize(dir + east * (k - 2.) * (0.014 + h * 0.01));
-    float r = 1.02 + h * 0.05 + uRipple * uLevel * 0.08;
+    vec2 flow = audioFlow(q, 1.);
+    float light = max(flow.x, flow.y);
+    float r = 1.02 + h * 0.05 - uMic * 0.08 + uVoice * 0.12 - 0.16 * flow.x + 0.22 * flow.y;
     float g = easeOut((uGather - h * 0.4) / 0.6);
     vec3 p = mix(q * (2.4 + h * 1.4), q * r, g);
     float c = clamp((uCollapse - h * 0.3) / 0.7, 0., 1.);
     p = world * (p * (1. - c * c));
     float depth = clamp((p.z + 1.2) / 2.4, 0., 1.);
     float blink = step(0.28, fract(t * (0.25 + h * 0.6) + h * 7.));
-    float al = blink * (0.1 + 0.9 * depth * depth) * g * (1. - c) * (0.8 + 0.5 * uThink + 0.5 * uLevel);
+    float al = max(blink, light) * (0.1 + 0.9 * depth * depth) * g * (1. - c)
+               * (0.8 + 0.5 * uThink + 0.5 * uLevel + 0.7 * light);
     place(p, 1.9, mix(uMain, uHot, 0.35 + 0.3 * h), al * 0.8);
-    vHard = 0.6;
-  } else {
-    // Anillo del ecuador: la onda reciente de la voz de trex.
-    float th = aA.x;
-    float fi = th / TAU * 64.;
-    int i0 = int(floor(fi)) & 63;
-    int i1 = (i0 + 1) & 63;
-    float w = mix(uWave[i0], uWave[i1], fract(fi));
-    float rr = 1.38 + aA.y * w * 0.30;
-    vec3 p = world * (vec3(cos(th), 0., sin(th)) * rr * (1. - uCollapse));
-    float depth = clamp((p.z + 1.4) / 2.8, 0., 1.);
-    float al = uSpeak * (0.12 + w * 1.4) * (0.35 + 0.65 * depth);
-    place(p, 1.9, mix(uMain, uHot, w), al * 0.55);
     vHard = 0.6;
   }
 }`;
@@ -186,6 +210,7 @@ precision highp float;
 in vec2 vUv; out vec4 frag;
 uniform int uPass;
 uniform float uEnergy, uAlpha, uLevel, uThink;
+uniform float uMic, uVoice;
 uniform vec3 uHot, uMain, uDeep;
 void main() {
   float d = length(vUv);
@@ -195,6 +220,7 @@ void main() {
     frag = vec4(mix(vec3(0.02), uDeep * 0.07, 0.5) * a, a);
     return;
   }
+  d /= 1. - uMic * 0.09 + uVoice * 0.15;
   float e = uEnergy;
   float core = exp(-d * d * 55.) * 1.4 * e;
   float body = exp(-d * d * 7.) * 0.42 * e;
@@ -242,7 +268,6 @@ function geometry(): Float32Array {
     push(Math.cos(phi) * r, z, Math.sin(phi) * r, 0, 3);
   }
   for (let arm = 0; arm < 2; arm++) for (let k = 0; k < 280; k++) push(k / 280, arm, 0, 0, 4);
-  for (const side of [1, -1]) for (let k = 0; k < 480; k++) push((k / 480) * TAU, side, 0, 0, 5);
   return new Float32Array(data);
 }
 
@@ -298,8 +323,9 @@ export function createRenderer(canvas: HTMLCanvasElement): OrbRenderer | null {
 
   const locate = (program: WebGLProgram, names: string[]) =>
     Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)])) as Record<string, WebGLUniformLocation | null>;
-  const pu = locate(points, ["uTime", "uScale", "uPx", "uLevel", "uRipple", "uGather", "uCollapse", "uThink", "uSpeak", "uSpark", "uAlpha", "uPhase", "uWave", "uHot", "uMain", "uDeep"]);
-  const qu = locate(quad, ["uScale", "uPass", "uEnergy", "uAlpha", "uLevel", "uThink", "uHot", "uMain", "uDeep"]);
+  const pu = locate(points, ["uTime", "uScale", "uPx", "uLevel", "uGather", "uCollapse", "uListen", "uThink", "uSpeak",
+    "uMic", "uVoice", "uSpark", "uAlpha", "uPhase", "uPulses", "uHot", "uMain", "uDeep"]);
+  const qu = locate(quad, ["uScale", "uPass", "uEnergy", "uAlpha", "uLevel", "uThink", "uMic", "uVoice", "uHot", "uMain", "uDeep"]);
 
   const clear = (): void => {
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -318,6 +344,8 @@ export function createRenderer(canvas: HTMLCanvasElement): OrbRenderer | null {
     gl.uniform1f(qu.uAlpha, u.alpha * (1 - u.collapse * u.collapse));
     gl.uniform1f(qu.uLevel, u.level);
     gl.uniform1f(qu.uThink, u.think);
+    gl.uniform1f(qu.uMic, u.mic);
+    gl.uniform1f(qu.uVoice, u.voice);
     gl.uniform3fv(qu.uHot, HOT); gl.uniform3fv(qu.uMain, MAIN); gl.uniform3fv(qu.uDeep, DEEP);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1i(qu.uPass, 0);
@@ -332,16 +360,18 @@ export function createRenderer(canvas: HTMLCanvasElement): OrbRenderer | null {
     gl.uniform1f(pu.uTime, u.time);
     gl.uniform1f(pu.uScale, SCALE);
     gl.uniform1f(pu.uPx, canvas.width);
-    gl.uniform1f(pu.uLevel, u.level);
-    gl.uniform1f(pu.uRipple, u.ripple);
+    gl.uniform1f(pu.uLevel, u.level * u.ripple);
     gl.uniform1f(pu.uGather, u.gather);
     gl.uniform1f(pu.uCollapse, u.collapse);
+    gl.uniform1f(pu.uListen, u.listen);
     gl.uniform1f(pu.uThink, u.think);
     gl.uniform1f(pu.uSpeak, u.speak);
+    gl.uniform1f(pu.uMic, u.mic);
+    gl.uniform1f(pu.uVoice, u.voice);
     gl.uniform1f(pu.uSpark, u.spark);
     gl.uniform1f(pu.uAlpha, u.alpha);
     gl.uniform3f(pu.uPhase, u.phase[0], u.phase[1], u.phase[2]);
-    gl.uniform1fv(pu.uWave, u.wave);
+    gl.uniform3fv(pu.uPulses, u.pulses);
     gl.uniform3fv(pu.uHot, HOT); gl.uniform3fv(pu.uMain, MAIN); gl.uniform3fv(pu.uDeep, DEEP);
     gl.drawArrays(gl.POINTS, 0, count);
     gl.bindVertexArray(null);

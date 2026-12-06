@@ -502,6 +502,18 @@ perfiles con un `TREX_HOME` personalizado siguen funcionando en el chat, pero su
 gestión se realiza desde el CLI con esa misma carpeta. El visor de uso muestra
 tokens y el coste que informe la API, en lugar de cuotas de cinco horas o semana.
 
+## Dictado en el chat
+
+En Windows, pulsa el micrófono de la caja del chat. El audio se transcribe
+en este equipo con los modelos de **Ajustes → Voz**. El tramo subrayado se
+actualiza mientras hablas. Puedes editarlo en el mismo campo y seguir dictando.
+Trex conserva la corrección y continúa con las palabras siguientes.
+
+Pulsa el micrófono de nuevo para terminar y conservar la frase pendiente.
+Si pulsas **Enviar** mientras dictas, Trex termina de transcribirla antes de
+enviar tu mensaje. Si activas el micrófono en otro chat, Trex termina el
+dictado anterior y empieza el nuevo en su propio borrador.
+
 ## Cursor de texto
 
 El cursor se previsualiza antes de guardar y se aplica a todas las terminales

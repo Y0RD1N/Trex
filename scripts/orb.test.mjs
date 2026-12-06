@@ -10,6 +10,16 @@ function run(animation, seconds) {
   return visible;
 }
 
+function pulsesOf(orb) {
+  const values = orb.uniforms().pulses;
+  const pulses = [];
+  for (let index = 0; index < values.length; index += 3) {
+    const [age, strength, direction] = values.subarray(index, index + 3);
+    if (strength > 0) pulses.push({ age, strength, direction });
+  }
+  return pulses;
+}
+
 test('a hidden orb draws nothing until it is shown', () => {
   const orb = new OrbAnimation();
   assert.equal(orb.step(1 / 60), false);
@@ -42,7 +52,7 @@ test('listening follows the microphone and speaking follows the voice of trex', 
   const speaking = orb.uniforms();
   assert.ok(Math.abs(speaking.level - levelOf(0.36)) < 0.02, 'hablando: la voz de trex');
   assert.ok(speaking.speak > 0.95);
-  assert.ok(speaking.wave[0] > 0.4, 'el anillo del ecuador recoge la onda');
+  assert.ok(pulsesOf(orb).some(pulse => pulse.direction === 1), 'la respuesta activa las partículas del orbe');
   orb.frame({ mood: 'thinking', mic: 0.9, voice: 0.9 });
   run(orb, 1.5);
   const thinking = orb.uniforms();
@@ -61,6 +71,50 @@ test('closing collapses into the core and then stops drawing', () => {
   assert.equal(orb.visible, false);
 });
 
+test('mic and voice peaks send waves in opposite directions', () => {
+  const orb = new OrbAnimation();
+  orb.show(false);
+  orb.frame({ mood: 'listening', mic: 0, voice: 0.8 });
+  run(orb, 1);
+  assert.deepEqual(pulsesOf(orb), [], 'la salida no dispara ondas de escucha');
+  orb.frame({ mood: 'listening', mic: 0.24, voice: 0 });
+  run(orb, 0.07);
+  assert.equal(pulsesOf(orb).length, 1);
+  assert.equal(pulsesOf(orb)[0].direction, -1);
+  const initialAge = pulsesOf(orb)[0].age;
+  orb.frame({ mood: 'listening', mic: 0, voice: 0 });
+  run(orb, 0.2);
+  assert.ok(pulsesOf(orb)[0].age > initialAge, 'la onda sigue después de una sílaba');
+  run(orb, 0.65);
+  assert.deepEqual(pulsesOf(orb), []);
+
+  orb.frame({ mood: 'speaking', mic: 0.8, voice: 0 });
+  run(orb, 0.3);
+  assert.deepEqual(pulsesOf(orb), [], 'el micrófono no controla la respuesta');
+  orb.frame({ mood: 'speaking', mic: 0, voice: 0.36 });
+  run(orb, 0.3);
+  assert.ok(pulsesOf(orb).length > 0);
+  assert.ok(pulsesOf(orb).every(pulse => pulse.direction === 1));
+  assert.ok(orb.uniforms().voice > orb.uniforms().mic);
+});
+
+test('silence and thinking do not create waves and reopening clears them', () => {
+  const orb = new OrbAnimation();
+  orb.show(false);
+  orb.frame({ mood: 'listening', mic: 0.004, voice: 0 });
+  run(orb, 1.5);
+  assert.deepEqual(pulsesOf(orb), []);
+  orb.frame({ mood: 'thinking', mic: 0.5, voice: 0.5 });
+  run(orb, 0.5);
+  assert.deepEqual(pulsesOf(orb), []);
+  orb.frame({ mood: 'speaking', mic: 0, voice: 0.5 });
+  run(orb, 0.2);
+  assert.ok(pulsesOf(orb).length > 0);
+  orb.show(false);
+  assert.deepEqual(pulsesOf(orb), []);
+  assert.deepEqual(orb.uniforms().phase, [0, 0, 0]);
+});
+
 test('reduced motion fades in and out and never moves', () => {
   const orb = new OrbAnimation();
   orb.show(true);
@@ -75,6 +129,10 @@ test('reduced motion fades in and out and never moves', () => {
   assert.deepEqual(shown.phase, [0, 0, 0]);
   assert.equal(shown.ripple, 0);
   assert.equal(shown.spark, 0);
+  assert.equal(shown.speak, 0, 'sin movimiento de las partículas al hablar');
+  assert.equal(shown.mic, 0);
+  assert.equal(shown.voice, 0);
+  assert.deepEqual(pulsesOf(orb), []);
   assert.ok(shown.energy > 0.82, 'la voz solo cambia el brillo del núcleo');
   orb.frame({ mood: 'closing', mic: 0, voice: 0 });
   assert.equal(run(orb, 0.4), false);

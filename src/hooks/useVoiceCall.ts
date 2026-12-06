@@ -16,9 +16,10 @@ import type { VoiceUtterance } from "../voice";
 import { VOICE_LIVE_EVENT, VOICE_TOOL_EVENT, VOICE_UTTERANCE_EVENT, voiceConversationEnd, voiceLiveToolResult } from "../voiceApi";
 import { SessionRefs, liveCaption, liveEndMessage, liveSessions, runLiveTool, type LiveToolDeps, type VoiceLiveEvent, type VoiceToolRequest } from "../voiceLive";
 import {
-  BRAIN_SCHEMA, BRAIN_SYSTEM, SUMMARY_SCHEMA, SUMMARY_SYSTEM, brainPrompt, describeSessions, isGoodbye, parseBrainReply, runBrainActions,
-  spokenReply, summaryPrompt, type BrainExchange, type BrainProject, type SummaryProject,
+  BRAIN_SCHEMA, BRAIN_SYSTEM, SUMMARY_SCHEMA, SUMMARY_SYSTEM, WORK_SYSTEM, brainPrompt, isGoodbye, parseBrainReply, runBrainActions,
+  spokenReply, summaryPrompt, summarySessions, workPrompt, type BrainExchange, type BrainProject, type SummaryProject,
 } from "../voiceBrain";
+import { inspectVoiceWork, type VoiceWorkFocus, type VoiceWorkTarget } from "../voiceContext";
 
 /** Lo que el indicador enseña de la conversación en curso. */
 export type VoiceCallState = {
@@ -40,6 +41,7 @@ export const useVoiceCallState = (): VoiceCallState => useSyncExternalStore(subs
 type Options = {
   projects: Project[];
   activeProjectId: string | null;
+  activeSessionId: string | null;
   selectProject: (projectId: string) => void;
   /** Abre una sesión con el asistente predeterminado y devuelve su id. */
   openSession: (projectId: string) => string | null;
@@ -48,6 +50,11 @@ type Options = {
 const think = (system: string, prompt: string, schema: string): Promise<unknown> => invoke("voice_think", { system, prompt, schema });
 const speak = (text: string): Promise<void> => invoke<void>("voice_speak", { text }).catch(() => undefined);
 const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
+
+function detailFromRef(refs: SessionRefs, ref: string) {
+  const id = refs.idOf(ref);
+  return id ? remoteBridge.voiceDetailOf(id) : null;
+}
 
 /** Una sesión recién abierta tarda un momento en montarse y apuntarse al puente. */
 async function sessionReady(id: string): Promise<boolean> {
@@ -67,8 +74,33 @@ export function useVoiceCall(options: Options): void {
   useEffect(() => {
     if (!isTauri()) return;
 
-    const say = async (command: string, reply: string): Promise<void> => {
-      history.current = [...history.current, { you: command, trex: reply }].slice(-4);
+    let localRefs = new SessionRefs();
+    let localFocus: VoiceWorkFocus | null = null;
+    let refs = new SessionRefs();
+    let liveFocus: VoiceWorkFocus | null = null;
+    let liveReading = false;
+    let liveTurnEnded = false;
+
+    function directory(references: SessionRefs) {
+      const { activeSessionId } = latest.current;
+      const sessions = liveSessions(remoteBridge.sessions(), references, Date.now(), activeSessionId);
+      const activeSession = activeSessionId && remoteBridge.has(activeSessionId) ? references.refOf(activeSessionId) : null;
+      return { sessions, activeSession };
+    }
+
+    function inspect(target: VoiceWorkTarget, references: SessionRefs, focus: VoiceWorkFocus | null, remember: (scope: VoiceWorkFocus) => void) {
+      const { projects, activeProjectId, activeSessionId } = latest.current;
+      const result = inspectVoiceWork(target, {
+        projects, activeProjectId, activeSessionId, focus,
+        ids: references.ids(), sessions: remoteBridge.sessions(), detailOf: id => remoteBridge.voiceDetailOf(id),
+      });
+      if (!result.focus) return { error: result.error };
+      remember(result.focus);
+      return { datos_de_la_consulta: result.result };
+    }
+
+    const say = async (command: string, reply: string, consulted = false): Promise<void> => {
+      history.current = [...history.current, { you: command, trex: consulted ? "Consulté el trabajo." : reply }].slice(-4);
       const shown: VoiceCallState = { thinking: false, reply, live: null };
       setCallState(shown);
       await speak(reply);
@@ -77,11 +109,11 @@ export function useVoiceCall(options: Options): void {
     };
 
     const summarize = async (hours: number, only: BrainProject | null, projects: BrainProject[]): Promise<string> => {
-      const { sessions } = describeSessions(remoteBridge.sessions(), id => remoteBridge.detailOf(id), Date.now());
+      const { sessions } = directory(localRefs);
       const data: SummaryProject[] = await Promise.all((only ? [only] : projects).map(async project => ({
         name: project.name,
         commits: await invoke<string[]>("voice_recent_commits", { cwd: project.path, hours }).catch(() => []),
-        sessions: sessions.filter(session => session.project === project.name),
+        sessions: summarySessions(sessions, project.id, ref => detailFromRef(localRefs, ref)),
       })));
       const reply = await think(SUMMARY_SYSTEM, summaryPrompt(hours, data), SUMMARY_SCHEMA);
       const text = reply && typeof reply === "object" ? (reply as { say?: unknown }).say : null;
@@ -89,10 +121,17 @@ export function useVoiceCall(options: Options): void {
     };
 
     const attend = async (utterance: VoiceUtterance): Promise<void> => {
+      if (utterance.wake) {
+        localRefs = new SessionRefs();
+        localFocus = null;
+        history.current = [];
+      }
       const command = utterance.command.trim();
       if (!command) { await say("", "Dime."); return; }
       if (isGoodbye(command)) {
         await say(command, "Vale.");
+        localFocus = null;
+        history.current = [];
         // Despedida: lo siguiente vuelve a necesitar «oye trex» y la esfera se va.
         await voiceConversationEnd().catch(() => undefined);
         return;
@@ -101,32 +140,47 @@ export function useVoiceCall(options: Options): void {
       try {
         const { projects, activeProjectId, selectProject, openSession } = latest.current;
         const brainProjects: BrainProject[] = projects.map(({ id, name, path }) => ({ id, name, path }));
-        const { sessions, ids } = describeSessions(remoteBridge.sessions(), id => remoteBridge.detailOf(id), Date.now());
+        const { sessions, activeSession } = directory(localRefs);
         const reply = parseBrainReply(await think(BRAIN_SYSTEM, brainPrompt({
-          now: new Date(), projects: brainProjects, sessions, history: history.current, command,
+          now: new Date(), projects: brainProjects, sessions, activeSession, history: history.current, command,
           activeProject: projects.find(project => project.id === activeProjectId)?.name ?? null,
         }), BRAIN_SCHEMA));
-        const outcome = await runBrainActions(reply.actions, {
-          projects: brainProjects, sessionIds: ids, selectProject, openSession, sessionReady,
+        const inspection = reply.actions.find(action => action.tool === "inspect_work");
+        if (inspection) {
+          const work = inspect(inspection, localRefs, localFocus, scope => { localFocus = scope; });
+          if (work.error) { await say(command, work.error, true); return; }
+          const answer = await think(WORK_SYSTEM, workPrompt(command, work.datos_de_la_consulta), SUMMARY_SCHEMA) as { say?: unknown } | null;
+          await say(command, typeof answer?.say === "string" && answer.say.trim() ? answer.say.trim()
+            : "No pude preparar el estado del trabajo.", true);
+          return;
+        }
+        const summaryAction = reply.actions.find(action => action.tool === "summarize");
+        const actions = summaryAction ? [summaryAction] : reply.actions.filter(action => action.tool !== "inspect_work");
+        const outcome = await runBrainActions(actions, {
+          projects: brainProjects, sessionIds: localRefs.ids(), selectProject, openSession, sessionReady,
           send: (session, text) => remoteBridge.run(session, { kind: "send", text, files: [] }),
           interrupt: session => remoteBridge.run(session, { kind: "interrupt" }),
         });
         const summary = outcome.summarize ? await summarize(outcome.summarize.hours, outcome.summarize.project, brainProjects) : "";
-        await say(command, spokenReply(summary || reply.say, outcome.problems) || "Hecho.");
+        await say(command, spokenReply(summary || reply.say, outcome.problems) || "Hecho.", Boolean(summaryAction));
       } catch (failure) {
         await say(command, `No pude hacerlo. ${formatError(failure)}`);
       }
     };
 
     // --- Modo en tiempo real: Gemini pide herramientas y la app las ejecuta ---
-    let refs = new SessionRefs();
     const liveDeps = (): LiveToolDeps => {
       const { projects, activeProjectId, selectProject, openSession } = latest.current;
       return {
         projects: projects.map(({ id, name, path }) => ({ id, name, path })),
         activeProject: projects.find(project => project.id === activeProjectId)?.name ?? null,
+        activeSession: directory(refs).activeSession,
         refs,
-        sessions: () => liveSessions(remoteBridge.sessions(), id => remoteBridge.detailOf(id), refs, Date.now()),
+        sessions: () => directory(refs).sessions,
+        inspect: target => inspect(target, refs, liveFocus, scope => { liveFocus = scope; }),
+        summaryDetail: ref => detailFromRef(refs, ref),
+        reading: () => liveReading,
+        markReading: () => { liveReading = true; },
         selectProject, openSession, sessionReady,
         send: (session, text) => remoteBridge.run(session, { kind: "send", text, files: [] }),
         interrupt: session => remoteBridge.run(session, { kind: "interrupt" }),
@@ -145,17 +199,27 @@ export function useVoiceCall(options: Options): void {
           return;
         }
         // Cada llamada empieza con alias de sesión nuevos.
-        if (event.state === "connecting") refs = new SessionRefs();
+        if (event.state === "connecting") {
+          refs = new SessionRefs();
+          liveFocus = null;
+          liveReading = false;
+          liveTurnEnded = false;
+        }
         setCallState({ thinking: false, reply: null, live: { state: event.state, heard: live?.heard ?? "", said: live?.said ?? "" } });
       } else if (!live) {
         return;
       } else if (event.kind === "heard") {
+        if (liveTurnEnded) {
+          liveReading = false;
+          liveTurnEnded = false;
+        }
         // Al empezar a hablar la persona, lo que decía trex deja de estar a la vista.
         setCallState({ ...callState, live: { ...live, heard: liveCaption(live.said ? "" : live.heard, event.text), said: "" } });
       } else if (event.kind === "said") {
         setCallState({ ...callState, live: { ...live, said: liveCaption(live.said, event.text) } });
-      } else if (event.kind === "turn") {
-        setCallState({ ...callState, live: { ...live, heard: "" } });
+      } else if (event.kind === "turn" || event.kind === "interrupted") {
+        liveTurnEnded = true;
+        if (event.kind === "turn") setCallState({ ...callState, live: { ...live, heard: "" } });
       }
     };
 

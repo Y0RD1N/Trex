@@ -47,7 +47,8 @@ import { createHandoffContext, type HandoffContext, type HandoffReference } from
 import AgentIcon from "./AgentIcon";
 import Select, { type SelectOption } from "./Select";
 import { useDictation } from "../hooks/useDictation";
-import { insertDictated } from "../voice";
+import type { VoiceDictated } from "../voice";
+import { applyLiveDraft, editLiveDraft, startLiveDraft, type LiveDraft } from "../dictationDraft";
 import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, StopIcon } from "./Icons";
 import { AssistantText, Notice, PermissionCard, Thinking, ToolRow, UserMessage } from "./chat/ChatItems";
 import { ModelMenu } from "./chat/ModelMenu";
@@ -59,6 +60,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { syncMemorySoon } from "../memory";
 import QuestionPanel from "./chat/QuestionPanel";
 import { useRemoteSession } from "../remoteBridge";
+import { chatVoiceDetail } from "../voiceContext";
 import { currentActivity, lastActivityAt, pendingItem, remoteDetail, remoteNeed, remoteStatus, type RemoteFile } from "../remoteProtocol";
 import Suggestions from "./chat/Suggestions";
 import WorkSummary from "./chat/WorkSummary";
@@ -245,9 +247,18 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // no deben reutilizar un número ni sobrescribir las imágenes del otro.
   const [draft, updateDraft] = useState("");
   const draftRef = useRef(draft);
-  const setDraft = (value: string | ((previous: string) => string)): void => {
-    draftRef.current = typeof value === "function" ? value(draftRef.current) : value;
-    updateDraft(draftRef.current);
+  const [liveDraft, updateLiveDraft] = useState<LiveDraft | null>(null);
+  const liveDraftRef = useRef<LiveDraft | null>(null);
+  const setLiveDraft = (value: LiveDraft | null): void => {
+    if (liveDraftRef.current === value) return;
+    liveDraftRef.current = value;
+    updateLiveDraft(value);
+  };
+  const setDraft = (value: string | ((previous: string) => string), dictated = false): void => {
+    const next = typeof value === "function" ? value(draftRef.current) : value;
+    if (!dictated) setLiveDraft(editLiveDraft(liveDraftRef.current, draftRef.current, next));
+    draftRef.current = next;
+    updateDraft(next);
   };
   const [atBottom, setAtBottom] = useState(true);
   // Un solo panel lateral con pestañas; null es el panel contraído.
@@ -742,6 +753,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   }, [threadItems]);
   const cancelEdit = (): void => {
     if (!editing || editSendingRef.current) return;
+    cancelDictation();
     setDraft(editing.draft);
     setAttachments(editing.attachments);
     setDocs(editing.docs);
@@ -755,6 +767,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     try {
       const images = messageAttachments(item);
       const message = splitAttachedFiles(item.text);
+      cancelDictation();
       setEditing(previous => ({ id, draft: previous?.draft ?? draft, attachments: previous?.attachments ?? attachments,
         docs: previous?.docs ?? docsRef.current }));
       setDraft(message.text);
@@ -855,12 +868,40 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const insertionPoint = () => ({ text: draftRef.current,
     start: nextSelectionRef.current?.start ?? inputRef.current?.selectionStart ?? draftRef.current.length,
     end: nextSelectionRef.current?.end ?? inputRef.current?.selectionEnd ?? draftRef.current.length });
-  // Dictado por voz: cada frase se escribe donde está el cursor.
-  const dictation = useDictation(sessionId, text => {
-    const next = insertDictated(draftRef.current, insertionPoint(), text);
-    nextSelectionRef.current = next.selection;
-    setDraft(next.text);
+  const composingVoice = useRef(false);
+  const pendingVoice = useRef<VoiceDictated[]>([]);
+  const applyDictation = useStableCallback((event: VoiceDictated) => {
+    if (event.kind === "ended") { setLiveDraft(null); return; }
+    if (event.kind === "started") return;
+    const point = insertionPoint();
+    const next = applyLiveDraft(point.text, liveDraftRef.current, point, event);
+    setLiveDraft(next.live);
+    if (next.text !== point.text) {
+      nextSelectionRef.current = next.selection;
+      setDraft(next.text, true);
+    }
   });
+  const dictation = useDictation(sessionId, event => {
+    if (!composingVoice.current) { applyDictation(event); return; }
+    const pending = pendingVoice.current;
+    const last = pending[pending.length - 1];
+    if (last?.kind === "partial" && (event.kind === "partial" || event.kind === "final") && last.segment === event.segment) {
+      pending[pending.length - 1] = event;
+    } else pending.push(event);
+  });
+  const cancelDictation = (): void => {
+    dictation.cancel();
+    pendingVoice.current = [];
+    nextSelectionRef.current = null;
+    setLiveDraft(null);
+  };
+  const toggleDictation = (): void => {
+    if (!dictation.active && !dictation.starting) {
+      setLiveDraft(startLiveDraft(insertionPoint()));
+      inputRef.current?.focus({ preventScroll: true });
+    }
+    dictation.toggle();
+  };
   const removeImage = (id: string): void => {
     const current = attachmentsRef.current;
     const index = current.findIndex(image => image.id === id);
@@ -1050,6 +1091,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         if (!session.queue.ready) { session.notice("info", "Espera a que termine de cargar la cola antes de empezar otra conversación."); return true; }
         if (hasQueued) { session.notice("info", "Lee o cancela los mensajes en cola antes de empezar otra conversación."); return true; }
         if (props.workflow) props.onWorkflowStatus?.(sessionId, props.workflow.id, "paused", "Flujo pausado al empezar otra conversación.");
+        cancelDictation();
         session.reset();
         titledRef.current = false;
         return true;
@@ -1082,16 +1124,26 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     }
   };
 
+  const flushingSend = useRef(false);
   const send = (override?: string): void => {
-    if (workflowLocked || handoffPending || queueSavingRef.current) return;
+    if (workflowLocked || handoffPending || queueSavingRef.current || flushingSend.current || composingVoice.current) return;
+    if (editSendingRef.current || attachmentsRef.current.some(image => image.preparing) || docsRef.current.some(file => file.preparing)) return;
+    const finishing = dictation.stop();
+    if (finishing) {
+      flushingSend.current = true;
+      const generation = queueActionRef.current.generation;
+      void finishing.then(ok => {
+        flushingSend.current = false;
+        if (ok && queueActionRef.current.mounted && generation === queueActionRef.current.generation) sendCurrent(override);
+      });
+      return;
+    }
     const text = (override ?? draftRef.current).trim();
     const images = attachmentsRef.current;
     const attached = docsRef.current;
     if ((!text && !images.length && !attached.length) || images.some(image => image.preparing)
       || attached.some(file => file.preparing) || editSendingRef.current) return;
     const message = withAttachedFiles(text, attached.map(file => file.path));
-    // Al enviar se deja de dictar: lo siguiente que se diga no es para este mensaje.
-    dictation.stop();
     if (editing) {
       if (running) return;
       editSendingRef.current = true;
@@ -1173,6 +1225,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       else if (notes.length) coordination?.delivered(notes.map(note => note.id));
     })().catch(error => { restoreUnsent(); callbacks.current.onMessage(formatError(error)); });
   };
+
+  const sendCurrent = useStableCallback(send);
 
   // --- Sugerencias ------------------------------------------------------------
   const trigger = findTrigger(draft, caret, "@/$");
@@ -1331,6 +1385,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     },
     detail: () => remoteDetail({ id: sessionId, state, cwd, tasks, queues: remoteQueues, queued: session.queue.snapshot.messages.length,
       dormant: state.process === "starting" && state.items.length === 0 && !!conversationId, locked: remoteLock }),
+    voiceDetail: () => state.process === "starting" && !state.items.length && conversationId ? null
+      : chatVoiceDetail(state, cwd, tasks, gitChanges.turns, sessionRequests),
     run: async action => {
       if (action.kind === "send") return remoteSend(action.text, action.files);
       if (action.kind === "interrupt") {
@@ -1676,13 +1732,26 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
               disabled={submittingEdit} onClick={() => removeDoc(file.id)}><CloseIcon size={11} strokeWidth={2.2} /></button>
           </div>)}
         </div>}
+        {(dictation.starting || dictation.active || dictation.error) && <div
+          className={`chat-dictation-status${dictation.error ? " is-error" : ""}`} role={dictation.error ? "alert" : "status"}>
+          {dictation.error ?? (dictation.finishing ? "Finalizando dictado…" : dictation.starting ? "Abriendo micrófono…" : "Dictando")}
+        </div>}
         <div className="chat-input-row">
         <div className="chat-input-field">
-        {/* Detrás de la caja, el mismo texto con las citas de imágenes y archivos resaltadas. */}
+        {/* El campo sigue siendo un textarea editable. El espejo colorea sus tramos. */}
         <div ref={mirrorRef} className="chat-input-mirror" aria-hidden="true">
-          {referenceParts(draft, { Imagen: attachments.length, Archivo: docs.length }).map((part, index) => "kind" in part
-            ? <mark key={index} className="chat-ref" data-kind={part.kind}><span>[</span>{part.text.slice(1, -1)}<span>]</span></mark>
-            : part.text)}
+          {(() => {
+            let offset = 0;
+            return referenceParts(draft, { Imagen: attachments.length, Archivo: docs.length }).map((part, index) => {
+              const start = offset;
+              offset += part.text.length;
+              if ("kind" in part) return <mark key={index} className="chat-ref" data-kind={part.kind}><span>[</span>{part.text.slice(1, -1)}<span>]</span></mark>;
+              if (!liveDraft?.preview || liveDraft.start >= offset || liveDraft.end <= start) return part.text;
+              const from = Math.max(0, liveDraft.start - start);
+              const to = Math.min(part.text.length, liveDraft.end - start);
+              return <span key={index}>{part.text.slice(0, from)}<mark className="chat-dictated-preview">{part.text.slice(from, to)}</mark>{part.text.slice(to)}</span>;
+            });
+          })()}
           {draft.endsWith("\n") ? "​" : ""}
         </div>
         <textarea ref={inputRef} rows={1} value={draft} readOnly={workflowLocked || submittingEdit || queueSaving || handoffPending} aria-label={`Mensaje para ${agent.name}`}
@@ -1692,7 +1761,20 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           placeholder={running
             ? sendDuringWork === "queue" ? "Añade un mensaje a la cola…" : "Envía una indicación…"
             : props.composerPlaceholder??"Escribe un mensaje…"}
-          onChange={event => { setDraft(event.target.value); setCaret(event.target.selectionStart); if (!event.target.value) setDismissed(null); }}
+          onChange={event => {
+            nextSelectionRef.current = null;
+            setDraft(event.target.value);
+            setCaret(event.target.selectionStart);
+            if (!event.target.value) setDismissed(null);
+          }}
+          onCompositionStart={() => { composingVoice.current = true; }}
+          onCompositionEnd={() => {
+            composingVoice.current = false;
+            queueMicrotask(() => {
+              if (composingVoice.current) return;
+              for (const event of pendingVoice.current.splice(0)) applyDictation(event);
+            });
+          }}
           onSelect={event => setCaret(event.currentTarget.selectionStart)}
           onScroll={event => { if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop; }}
           onPaste={event => {
@@ -1756,19 +1838,18 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
             onClick={() => void attachFiles()}><PaperclipIcon size={17} /></button>
           <button type="button" className={`chat-icon-btn chat-dictate tip${dictation.active ? " is-active" : ""}`} aria-pressed={dictation.active}
             data-tip={dictation.error ?? (dictation.active ? "Dejar de dictar" : "Dictar por voz")} aria-label={dictation.active ? "Dejar de dictar" : "Dictar por voz"}
-            disabled={dictation.starting || workflowLocked || submittingEdit || queueSaving || handoffPending}
-            onClick={dictation.toggle}><MicIcon size={17} /></button>
-          {dictation.error && <span className="sr-only" role="alert">{dictation.error}</span>}
+            disabled={dictation.starting || dictation.finishing || workflowLocked || submittingEdit || queueSaving || handoffPending}
+            onClick={toggleDictation}><MicIcon size={17} /></button>
           {(running || hasQueued) && !editing && (provider === "trex" || provider === "antigravity" ? <span className="chat-tray-chip chat-message-delivery" title={provider === "antigravity" ? "Los mensajes en cola se entregan con sus adjuntos al terminar la respuesta" : "El agente consulta tus mensajes en cola cuando llega a un punto adecuado"}>En cola</span> : <Select className="chat-tray-chip chat-tray-select chat-message-delivery" menuClassName="chat-glass-menu" value={sendDuringWork}
             options={[{ value: "queue", label: "En cola", description: "El agente decide cuándo leer el mensaje" },
               { value: "now", label: "Enviar ahora", description: "Entrega el mensaje durante el trabajo en curso" }]}
             align="end" onChange={setSendDuringWork} aria-label="Entrega de mensajes durante el trabajo" />)}
-          {running && !draft.trim() && !attachments.length && !docs.length
+          {running && !dictation.active && !dictation.starting && !draft.trim() && !attachments.length && !docs.length
             ? <button type="button" className="chat-send stop tip" aria-label="Detener" data-tip="Detener (Esc)" onClick={stopResponse}><StopIcon /></button>
             : <button type="submit" className="chat-send tip" aria-label={editing ? "Guardar y regenerar" : (running || hasQueued) && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar"}
               data-tip={editing ? "Guardar y regenerar" : (running || hasQueued) && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar"}
-              disabled={workflowLocked || handoffPending || !session.queue.ready || queueSaving || (!draft.trim() && !attachments.length && !docs.length) || preparing > 0 || submittingEdit || (!!editing && running)}>
-                {submittingEdit || queueSaving ? <span className="chat-spinner" /> : <ArrowUpIcon />}</button>}
+              disabled={workflowLocked || handoffPending || !session.queue.ready || queueSaving || (!dictation.active && !dictation.starting && !draft.trim() && !attachments.length && !docs.length) || preparing > 0 || submittingEdit || (!!editing && running)}>
+                {submittingEdit || queueSaving || dictation.finishing ? <span className="chat-spinner" /> : <ArrowUpIcon />}</button>}
         </div>
         </div>
       </form>

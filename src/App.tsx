@@ -901,7 +901,9 @@ function AppShell() {
     if (!settings) return null;
     return openTab(projectId, defaultProfile({ ...settings, profiles: profilesForInstallation(settings, trexInstalledRef.current) }).id) ?? null;
   }, [openTab]);
-  useVoiceCall({ projects: config?.projects ?? NO_PROJECTS, activeProjectId, selectProject, openSession: openVoiceSession });
+  const activeVoiceChat = projectTabs.some(tab => tab.id === activeTabId && usesChatView(tab)) ? activeTabId : null;
+  useVoiceCall({ projects: config?.projects ?? NO_PROJECTS, activeProjectId, activeSessionId: activeVoiceChat,
+    selectProject, openSession: openVoiceSession });
 
   // --- Lanzador de proyectos ------------------------------------------------------
 

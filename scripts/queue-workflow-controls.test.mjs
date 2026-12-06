@@ -8,7 +8,7 @@ import { load } from "./ts-loader.mjs";
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
-  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "chatWorkspace"];
+  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all(names.map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
@@ -17,7 +17,7 @@ dependencies["../hooks/useSessionRequests"] = { useSessionRequests: () => [], us
 dependencies["../hooks/useIncomingChanges"] = { useIncomingChanges: () => ({ requests: [], sending: () => false }) };
 dependencies["../hooks/useChatGitChanges"] = { useChatGitChanges: () => ({ prepare: async () => {}, turns: {} }) };
 // Voice dictation stays off: the microphone button is idle and never opens the microphone.
-dependencies["../hooks/useDictation"] = { useDictation: () => ({ active: false, starting: false, error: null, toggle: () => {}, stop: () => {} }) };
+dependencies["../hooks/useDictation"] = { useDictation: () => ({ active: false, starting: false, finishing: false, error: null, toggle: () => {}, stop: () => null, cancel: () => {} }) };
 dependencies["../browserConnection"] = { syncChromeMode: () => {}, chromeAvailable: () => false, connectChromeStdio: async () => null, connectChrome: async () => null };
 // Trex memory stays off (MEMORY_OFF): no native call, no wait before spawning and no sync after turns.
 dependencies["../memory"] = (memory => ({ ...memory, loadMemory: async () => memory.MEMORY_OFF, loadedMemory: () => memory.MEMORY_OFF, syncMemorySoon: () => {} }))(await load("memory"));
@@ -453,6 +453,47 @@ function roomHarness(t, scenario = {}) {
     get draft() { return find(tree, node => node.type === "textarea").props.value; },
   };
 }
+
+test("the composer keeps manual dictation edits and sends only after the last phrase arrives", async t => {
+  const env = environment(), panel = host(t), sends = [];
+  let notify, done, active = true;
+  const finishing = new Promise(resolve => { done = resolve; });
+  const { ChatPanel } = panelModule(env, {
+    "../hooks/useDictation": { useDictation: (_id, listener) => {
+      notify = listener;
+      return { active, starting: false, finishing: false, error: null,
+        toggle: noop, cancel: noop, stop: () => active ? finishing : null };
+    } },
+  });
+  const session = {
+    provider: "codex",
+    state: { ...dependencies["../chatState"].initialChatState(), process: "ready" },
+    queue: queueStore(),
+    send: async text => { sends.push(text); return true; },
+  };
+  const render = () => panel.render(() => ChatPanel({ ...baseProps(), provider: "codex", session }));
+  const field = tree => find(tree, node => node.type === "textarea").props;
+  const event = (kind, text) => notify({ target: "offline-tab", id: "example", segment: 0, kind, text });
+  render();
+  event("partial", "abre kit hub");
+  let tree = render();
+  assert.equal(field(tree).value, "abre kit hub");
+  field(tree).onChange({ target: { value: "abre GitHub", selectionStart: 11 } });
+  event("partial", "abre GitHub y revisa");
+  tree = render();
+  assert.equal(field(tree).value, "abre GitHub y revisa");
+  const submit = find(tree, node => node.type === "form").props.onSubmit;
+  submit({ preventDefault: noop });
+  submit({ preventDefault: noop });
+  await flush();
+  assert.deepEqual(sends, []);
+  event("final", "abre GitHub y revisa las pruebas.");
+  notify({ target: "offline-tab", id: "example", kind: "ended" });
+  active = false;
+  done(true);
+  await flush();
+  assert.deepEqual(sends, ["abre GitHub y revisa las pruebas."]);
+});
 
 test("planning room participants bind distinct queues accepted by the native inbox", t => {
   const h = roomHarness(t);

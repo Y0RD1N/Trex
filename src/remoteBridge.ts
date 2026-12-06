@@ -14,10 +14,13 @@ import { useEffect, useRef } from "react";
 import { buildRemoteTheme } from "./remoteTheme";
 import { parseRemoteCommand, parseRemoteRequest, type RemoteAction, type RemoteCatalog, type RemoteDetail, type RemoteRequestAction, type RemoteSession } from "./remoteProtocol";
 import { formatError } from "./api";
+import type { VoiceChatDetail } from "./voiceContext";
 
 export type RemoteEntry = {
   summary: () => RemoteSession;
   detail: () => RemoteDetail;
+  /** Consulta de voz en el escritorio. No forma parte del protocolo remoto. */
+  voiceDetail: () => VoiceChatDetail | null;
   /** Ejecuta una orden del móvil; un error se le muestra tal cual. */
   run: (action: RemoteAction) => Promise<void>;
 };
@@ -185,8 +188,8 @@ class RemoteBridge {
     return list;
   }
 
-  detailOf(id: string): RemoteDetail | null {
-    try { return this.entries.get(id)?.detail() ?? null; } catch { return null; }
+  voiceDetailOf(id: string): VoiceChatDetail | null {
+    try { return this.entries.get(id)?.voiceDetail() ?? null; } catch { return null; }
   }
 
   has(id: string): boolean { return this.entries.has(id); }
@@ -241,6 +244,7 @@ export function useRemoteSession(id: string, entry: RemoteEntry, version: unknow
     return remoteBridge.register(id, {
       summary: () => latest.current.summary(),
       detail: () => latest.current.detail(),
+      voiceDetail: () => latest.current.voiceDetail(),
       run: action => latest.current.run(action),
     });
   }, [id]);
