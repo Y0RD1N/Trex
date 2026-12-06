@@ -3,13 +3,6 @@
 .memory-panel { height: 100%; }
 .memory-toolbar { flex-shrink: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); }
 .memory-search { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 var(--sp-2-5); font-size: var(--fs-sm); }
-.memory-switch { display: flex; flex-shrink: 0; align-items: center; gap: var(--sp-1-5); color: var(--text-muted); font-size: var(--fs-xs); cursor: pointer; }
-.memory-switch input { appearance: none; -webkit-appearance: none; box-sizing: border-box; position: relative; width: 30px; height: 18px; margin: 0; flex-shrink: 0;
-  border: 1px solid var(--border-strong); border-radius: var(--radius-2xl); background: var(--bg-inset); cursor: pointer; transition: background-color 140ms, border-color 140ms; }
-.memory-switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-dim); transition: transform 140ms, background-color 140ms; }
-.memory-switch input:checked { background: var(--accent-strong); border-color: var(--accent-strong); }
-.memory-switch input:checked::before { background: var(--strong-ink, #fff); transform: translateX(12px); }
-.memory-switch input:disabled { opacity: .5; cursor: default; }
 
 .memory-off, .memory-error { flex-shrink: 0; margin: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-xs); line-height: var(--lh-normal, 1.5); }
 .memory-off { padding: var(--sp-2) var(--sp-2-5); border: 1px solid var(--warn-border); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn-text); }

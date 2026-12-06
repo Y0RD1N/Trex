@@ -32,8 +32,38 @@ const { visibleSplit, clampSplitRatio, normalizeSplitLayout, createSplitLayout, 
 const { canResume, resumedLaunch, validConversationId } =
   await module("conversations");
 const { normalizeConfig } = await module("api");
+const { moveWithinGroup } = await module("sidebarOrder");
 const { filterCommands } = await module("commandPalette");
 const { shouldNotify } = await module("desktopNotifications");
+
+test("sidebar reordering keeps favorite groups and preserves slots for other projects", () => {
+  const projects = [{ id: "favorite-a", favorite: true }, { id: "a" }, { id: "b" }, { id: "favorite-b", favorite: true }, { id: "c" }];
+  const byFavorite = project => !!project.favorite;
+  const move = { kind: "project", sourceId: "c", targetId: "a", placement: "before" };
+  assert.deepEqual(moveWithinGroup(projects, move, byFavorite).map(project => project.id), ["favorite-a", "c", "a", "favorite-b", "b"]);
+  assert.strictEqual(moveWithinGroup(projects, { ...move, targetId: "favorite-a" }, byFavorite), projects);
+  assert.strictEqual(moveWithinGroup(projects, { ...move, sourceId: "b", placement: "after" }, byFavorite), projects);
+});
+
+test("chats and terminals can move within one project and retain that order when saved", () => {
+  const config = normalizeConfig({
+    projects: [{ id: "a", name: "a", path: "X:/a" }, { id: "b", name: "b", path: "X:/b" }],
+    ui: { lastTabs: [
+      { id: "t-shell", projectId: "a", kind: "shell", subtitle: "Terminal" },
+      { id: "t-other", projectId: "b", kind: "codex", subtitle: "Otro chat" },
+      { id: "t-one", projectId: "a", kind: "codex", subtitle: "Chat 1" },
+      { id: "t-two", projectId: "a", kind: "claude", subtitle: "Chat 2" },
+    ] },
+  });
+  const tabs = config.ui.lastTabs;
+  const move = { kind: "session", sourceId: "t-shell", targetId: "t-two", placement: "after" };
+  const sorted = moveWithinGroup(tabs, move, tab => tab.projectId);
+  assert.strictEqual(sorted[1], tabs[1]);
+  assert.strictEqual(sorted[3], tabs[0]);
+  assert.strictEqual(moveWithinGroup(tabs, { ...move, targetId: "t-other" }, tab => tab.projectId), tabs);
+  const saved = normalizeConfig(JSON.parse(JSON.stringify({ ...config, ui: { ...config.ui, lastTabs: sorted } })));
+  assert.deepEqual(saved.ui.lastTabs.map(tab => tab.id), ["t-one", "t-other", "t-two", "t-shell"]);
+});
 const key = (value, code, extra = {}) => ({
   key: value,
   code,

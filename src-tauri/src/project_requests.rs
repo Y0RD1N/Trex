@@ -191,7 +191,7 @@ pub fn publish_directory(root: &Path, config: &AppConfig) -> Result<(), String> 
     write_atomic(&path, &bytes).map_err(|e| format!("No se pudo publicar la lista de proyectos: {e}"))
 }
 
-fn load_directory(root: &Path) -> Option<Directory> {
+pub(crate) fn load_directory(root: &Path) -> Option<Directory> {
     let path = root.join(DIR).join(DIRECTORY);
     regular(&path).ok()?;
     let mut bytes = Vec::new();
@@ -1430,7 +1430,7 @@ pub async fn project_request_sent(app: AppHandle, id: String, session: String) -
 
 /// Prepara y registra la carpeta Git del encargo antes de entregar el turno.
 #[tauri::command]
-pub async fn project_request_workspace(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn project_request_workspace(app: AppHandle, id: String, worktree_root: Option<String>) -> Result<String, String> {
     let root = data_dir(&app)?;
     blocking(move || {
         let request = with_journal(&root, |journal, _| {
@@ -1438,7 +1438,7 @@ pub async fn project_request_workspace(app: AppHandle, id: String) -> Result<Str
                 && request.chat_title.is_some() && request.status == APPROVED).cloned(), false)
         })?.ok_or("El encargo no está esperando un espacio Git.")?;
         if let Some(workspace) = request.workspace { return Ok(workspace); }
-        let workspace = crate::git::chat_worktree(&request.to_project, &id)?;
+        let workspace = crate::git::chat_worktree(&request.to_project, &id, worktree_root.as_deref())?;
         with_journal(&root, |journal, now| {
             let result = journal.requests.iter_mut().find(|entry| entry.id == id && entry.status == APPROVED)
                 .ok_or_else(|| "Se canceló el encargo mientras se preparaba su carpeta.".to_string()).map(|entry| {
@@ -1450,6 +1450,22 @@ pub async fn project_request_workspace(app: AppHandle, id: String) -> Result<Str
             (result, changed)
         })?
     }).await
+}
+
+pub(crate) fn active_worktree_requests(root: &Path) -> Result<std::collections::HashSet<String>, String> {
+    with_journal(root, |journal, _| (
+        journal.requests.iter().filter(|entry| entry.isolated && entry.open()).map(|entry| entry.id.clone()).collect(), false
+    ))
+}
+
+pub(crate) fn clear_worktree_paths(root: &Path, removed: &[String]) -> Result<(), String> {
+    with_journal(root, |journal, _| {
+        let mut changed = false;
+        for entry in journal.requests.iter_mut().filter(|entry| removed.contains(&entry.id) && !entry.open()) {
+            changed |= entry.workspace.take().is_some();
+        }
+        ((), changed)
+    })
 }
 
 /// El chat del otro proyecto empieza el encargo que le toca; `None` si ya no le toca.

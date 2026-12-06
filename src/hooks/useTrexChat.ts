@@ -158,7 +158,7 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       // El navegador de la persona (extensión de trex): el CLI se conecta él mismo por HTTP, con la dirección
       // y el token que recibe en su entorno (TREX_CHROME_URL y TREX_CHROME_TOKEN), nunca en un mensaje.
       // Con la función apagada no se pide nada y el CLI arranca sin ellas.
-      const chrome = chromeAvailable() ? await connectChrome(current.sessionId, planningOnly ? "plan" : choices.current.mode, planningOnly, current.shell ?? "",
+      const chrome = !current.peerReply && chromeAvailable() ? await connectChrome(current.sessionId, planningOnly ? "plan" : choices.current.mode, planningOnly, current.shell ?? "",
         { label: current.chatLabel, cwd: current.cwd }) : null;
       // El acento de Ajustes, para el aura que se ve mientras el CLI controla el equipo.
       const accent = globalThis.document?.documentElement?.dataset?.accent;
@@ -196,8 +196,8 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
           ...(windowScope ? { windowScope } : {}) } : true;
       assertStartup(procId);
       // Without it the chat works as before; a failure is only a notice.
-      const coordination = await coordinationServer(current.queueId ?? current.sessionId, current.cwd, current.projectRequests === true).catch(() => null);
-      if (!coordination) startupNotices.push("La coordinación con las otras sesiones del proyecto no está disponible en este chat.");
+      const coordination = current.peerReply ? null : await coordinationServer(current.queueId ?? current.sessionId, current.cwd, current.projectRequests === true).catch(() => null);
+      if (!coordination && !current.peerReply) startupNotices.push("La coordinación con las otras sesiones del proyecto no está disponible en este chat.");
       assertStartup(procId);
       // Announce only installed applications; restrictions below still follow the preferences.
       const integrations = integrationContext(current, { available, a11y: !!accessibility });
@@ -207,7 +207,7 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
         instructions: [FILE_SHARING_INSTRUCTIONS, TREX_INBOX_INSTRUCTIONS, taskInstructions("trex"), integrationInstructions("trex", integrations),
           memoryInstructions(coordination ? await loadMemory(current.cwd) : null)].filter(Boolean).join(" "),
         ...(current.planningInstruction ? { roleInstructions: current.planningInstruction } : {}),
-        settings: { ...integrationRestrictions(current.integrations), ...trexAutoCompactSettings(autoCompactAt.current = autoCompactTokens(current.autoCompact, "trex")) }, desktopEnabled: current.desktopEnabled === true, ...(accessibility ? { accessibility } : {}), ...(team ? { team: { command: team.command, args: team.callArgs } } : {}),
+        settings: { ...integrationRestrictions(current.integrations), ...trexAutoCompactSettings(autoCompactAt.current = autoCompactTokens(current.autoCompact, "trex")), ...(current.peerReply ? { mcpServers: [] } : {}) }, desktopEnabled: current.desktopEnabled === true, ...(accessibility ? { accessibility } : {}), ...(team ? { team: { command: team.command, args: team.callArgs } } : {}),
         ...(coordination ? { coordination } : {}) });
       if (!agent.isCurrent(procId) || !mounted.current || startupGeneration.current !== token) throw new Error("La sesión se sustituyó durante el arranque.");
       assertIntegrationRestrictions(result, current.integrations);

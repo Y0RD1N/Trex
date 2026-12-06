@@ -1,0 +1,8 @@
+.chat-patch-conflict { margin-block: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-inset); }
+.chat-patch-conflict header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
+.chat-patch-conflict header span, .chat-patch-conflict p, .chat-patch-conflict small { font-size: var(--fs-xs); color: var(--text-muted); }
+.chat-patch-conflict p { margin: var(--sp-1) 0 var(--sp-2); }
+.chat-patch-conflict details { min-width: 0; border-top: 1px solid var(--border); }
+.chat-patch-conflict summary { padding: var(--sp-2) 0; overflow-wrap: anywhere; cursor: pointer; font: var(--fs-xs) var(--font-mono); }
+.chat-patch-conflict pre { max-height: 260px; margin: 0 0 var(--sp-2); padding: var(--sp-2); overflow: auto; border-radius: var(--radius-sm); background: var(--code-bg); color: var(--code-text); font: var(--fs-xs)/1.6 var(--font-mono); }
+.chat-patch-conflict button { margin-top: var(--sp-2); }

@@ -3,24 +3,35 @@ import { formatError, gitProjectAction, gitProjectDiff, gitProjectStatus, listGi
 import { gitDiffRows, gitFileLabel, type GitProjectDiff, type GitProjectStatus } from "../../gitPanel";
 import { formatClock } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
+import type { ChatPullRequests } from "../../hooks/useChatPullRequests";
+import type { ProjectWorktrees } from "../../hooks/useWorktrees";
 import { ArrowDownIcon, ArrowUpIcon, BranchIcon, CheckIcon, CloseIcon, FileIcon, RefreshIcon } from "../Icons";
 import Select from "../Select";
 import BranchMenu, { GIT_BRANCH_CHANGED } from "./BranchMenu";
+import GitPullRequests from "./GitPullRequests";
+import GitWorktrees from "./GitWorktrees";
 import "./TaskPanel.css";
 import "./GitPanel.css";
 
-function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, onBranch, onMessage }: {
-  cwd: string; branch: string; busy: boolean; visible: boolean; open?: boolean; panelId: string; onClose: () => void;
+type GitTab = "changes" | "compare" | "pulls" | "worktrees";
+
+function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullRequests, projectRoot, projectWorktrees, onClose, onBranch, onMessage }: {
+  cwd: string; branch: string | null; busy: boolean; visible: boolean; open?: boolean; panelId: string; pullRequests: ChatPullRequests; onClose: () => void;
   onBranch: (branch: string | null) => void; onMessage: (text: string) => void;
+  projectRoot?: string; projectWorktrees?: ProjectWorktrees;
 }) {
   const id = useId(), timeFormat = useTimeFormat();
   const [state, setState] = useState<GitProjectStatus | null>(null), [branches, setBranches] = useState<GitBranches | null>(null);
   const [loading, setLoading] = useState(false), [pending, setPending] = useState<string | null>(null), [error, setError] = useState("");
   const [message, setMessage] = useState(""), [notice, setNotice] = useState(""), [selected, setSelected] = useState<string[]>([]);
-  const [mode, setMode] = useState<"changes" | "compare">("changes"), [base, setBase] = useState("incoming"), [remote, setRemote] = useState<string | null>(null);
+  const [selectedTab, setMode] = useState<GitTab>("changes"), [base, setBase] = useState("incoming"), [remote, setRemote] = useState<string | null>(null);
   const [path, setPath] = useState<string | null>(null), [comparison, setComparison] = useState<GitProjectDiff | null>(null);
   const [patch, setPatch] = useState<GitProjectDiff | null>(null), [diffLoading, setDiffLoading] = useState(false), [diffError, setDiffError] = useState("");
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  const hasBranch = branch !== null;
+  const hasWorktrees = !!(hasBranch && projectRoot && projectWorktrees);
+  const mode = (selectedTab === "pulls" && !pullRequests.enabled || selectedTab === "worktrees" && !hasWorktrees) ? "changes"
+    : !branch && pullRequests.enabled ? "pulls" : selectedTab;
   const current = useRef(state), active = useRef(true), inflight = useRef(false), writing = useRef(false), generation = useRef(0);
   const viewMode = useRef(mode); viewMode.current = mode;
   const callbacks = useRef({ onBranch, onMessage }); callbacks.current = { onBranch, onMessage }; current.current = state;
@@ -51,7 +62,7 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, o
     return () => { active.current = false; generation.current++; };
   }, [cwd]);
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !hasBranch) return;
     void refresh(true);
     let lastRemote = Date.now();
     const tick = () => { if (document.visibilityState === "hidden") return; const fetch = Date.now() - lastRemote >= 60000; if (fetch) lastRemote = Date.now(); void refresh(fetch); };
@@ -59,7 +70,7 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, o
     const changed = (event: Event) => { if ((event as CustomEvent<{ cwd: string }>).detail?.cwd === cwd) void refresh(); };
     window.addEventListener("focus", tick); window.addEventListener(GIT_BRANCH_CHANGED, changed);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", tick); window.removeEventListener(GIT_BRANCH_CHANGED, changed); };
-  }, [visible, cwd, refresh]);
+  }, [visible, cwd, refresh, hasBranch]);
   useEffect(() => {
     if (!state || mode !== "compare") return;
     let disposed = false; setComparison(null); setDiffError(""); setPath(null);
@@ -92,14 +103,23 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, o
   const added = rows.filter(row => row.kind === "add").length, removed = rows.filter(row => row.kind === "del").length;
   const disabled = busy || !!pending || loading || !state || !!state.operation || state.files.some(file => file.conflicted);
   const diverged = !!state && state.ahead > 0 && state.behind > 0;
+  const prCount = pullRequests.links.length;
+  const tabs = [
+    ...(branch ? [{ value: "changes", label: "Cambios", count: state?.totalFiles }, { value: "compare", label: "Comparar" }] as const : []),
+    ...(pullRequests.enabled ? [{ value: "pulls", label: "PRs", count: prCount || undefined }] as const : []),
+    ...(hasWorktrees ? [{ value: "worktrees", label: "Espacios" }] as const : []),
+  ];
+  const select = (tab: GitTab) => { setMode(tab); setPath(null); setDiffError(""); };
+  const remotePrefix = `refs/remotes/${state?.remote}/`;
+  const pullBranch = state?.upstream?.startsWith(remotePrefix) ? state.upstream.slice(remotePrefix.length) : state?.branch ?? null;
   return <aside id={panelId} className="chat-task-panel chat-git-panel" aria-labelledby={id} hidden={!open} inert={!open}
     onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
     <header><div><h2 id={id}><BranchIcon size={16} />Git</h2><p>Repositorio del proyecto</p></div>
-      <div className="git-heading-actions"><button type="button" className="icon-btn" aria-label="Comprobar cambios remotos" title="Actualizar archivos y consultar el remoto" disabled={loading || !!pending} onClick={() => void refresh(true)}>
-        {loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>
+      <div className="git-heading-actions">{branch && (mode === "changes" || mode === "compare") && <button type="button" className="icon-btn" aria-label="Comprobar cambios remotos" title="Actualizar archivos y consultar el remoto" disabled={loading || !!pending} onClick={() => void refresh(true)}>
+        {loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>}
       <button type="button" className="icon-btn" aria-label="Cerrar panel de Git" onClick={onClose}><CloseIcon size={14} /></button></div></header>
     <div className="git-panel-scroll">
-      <section className="git-branch-card" aria-label="Rama y sincronización">
+      {branch && <section className="git-branch-card" aria-label="Rama y sincronización">
         <BranchMenu cwd={cwd} branch={state?.branch ?? state?.head?.slice(0, 7) ?? branch} busy={busy || !!pending} visible={visible} onChange={onBranch} onMessage={onMessage} />
         {state && state.remotes.length > 1 && <Select aria-label="Remoto de Git" value={remote ?? state.remote ?? ""} options={state.remotes.map(name => ({ value: name, label: name }))} disabled={!!pending || loading} onChange={setRemote} />}
         <small title={state?.upstream ?? state?.remote ?? undefined}>{state?.remote ? `${state.remote}${state.upstream ? ` · ${state.upstream.replace(/^refs\/remotes\//, "")}` : " · Sin seguimiento configurado"}` : "Sin remoto configurado"}</small>
@@ -112,14 +132,31 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, o
         {state?.detached && <p className="git-hint">HEAD separado. Elige una rama para confirmar o sincronizar.</p>}
         {state?.operation && <p className="git-hint">Git tiene una operación pendiente: {state.operation}. Resuélvela antes de continuar.</p>}
         {state?.remoteError && <p className="git-error" role="status">No se pudo comprobar el remoto: {state.remoteError}</p>}
-      </section>
+      </section>}
       {busy && <p className="git-hint git-banner">El agente está trabajando. Puedes revisar los cambios y sincronizar cuando termine.</p>}
       {error && <div className="git-error git-banner" role="alert">{error}<button type="button" onClick={() => void refresh()}>Actualizar estado</button></div>}
       {notice && <p className="git-success git-banner" role="status"><CheckIcon size={13} />{notice}</p>}
-      {!state && loading && <p className="git-empty" role="status">Consultando el repositorio…</p>}
-      {state && <>
-        <div className="git-sections" role="tablist" aria-label="Vista de cambios"><button type="button" role="tab" aria-selected={mode === "changes"} onClick={() => { setMode("changes"); setPath(null); setDiffError(""); }}>Cambios <small>{state.totalFiles}</small></button>
-          <button type="button" role="tab" aria-selected={mode === "compare"} onClick={() => { setMode("compare"); setPath(null); }}>Comparar</button></div>
+      <div className="git-sections" role="tablist" aria-label="Vista de Git" onKeyDown={event => {
+        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        const index = tabs.findIndex(tab => tab.value === mode);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : step ? (index + step + tabs.length) % tabs.length : -1;
+        const tab = tabs[next];
+        if (!tab) return;
+        event.preventDefault(); select(tab.value);
+        event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+      }}>
+        {tabs.map(tab => <button key={tab.value} id={`${id}-${tab.value}-tab`} type="button" role="tab" aria-controls={`${id}-${tab.value}`}
+          aria-selected={mode === tab.value} tabIndex={mode === tab.value ? 0 : -1} onClick={() => select(tab.value)}>
+          {tab.label}{"count" in tab && typeof tab.count === "number" && <small>{tab.count}</small>}
+        </button>)}
+      </div>
+      {pullRequests.enabled && <GitPullRequests key={pullRequests.key} scope={pullRequests} cwd={cwd} branch={pullBranch} remote={state?.remote ?? null}
+        visible={visible} selected={mode === "pulls"} panelId={`${id}-pulls`} labelledBy={`${id}-pulls-tab`} />}
+      {mode === "worktrees" && projectRoot && projectWorktrees && <GitWorktrees key={projectRoot} project={projectRoot} manager={projectWorktrees}
+        visible={visible} panelId={`${id}-worktrees`} labelledBy={`${id}-worktrees-tab`} />}
+      {branch && (mode === "changes" || mode === "compare") && <div id={`${id}-${mode}`} role="tabpanel" aria-labelledby={`${id}-${mode}-tab`}>
+        {!state && loading && <p className="git-empty" role="status">Consultando el repositorio…</p>}
+        {state && <>
         {mode === "compare" && <div className="git-comparison"><Select aria-label="Comparar con una rama" value={base} onChange={setBase} options={[
           ...(state.upstream ? [{ value: "incoming", label: "Cambios remotos por traer" }] : []),
           ...(branches?.branches ?? []).filter(b => !b.current).map(b => ({ value: b.reference, label: `Mi rama frente a ${b.name}`, group: b.remote ? "Remotas" : "Locales" })),
@@ -142,7 +179,8 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, onClose, o
           <label htmlFor={`${id}-message`}>Commit</label><textarea id={`${id}-message`} rows={2} maxLength={8192} placeholder="Describe los cambios…" value={message} disabled={!!pending} onChange={event => setMessage(event.target.value)} />
           <button type="submit" className="btn btn-primary btn-small" disabled={disabled || !selected.length || !message.trim() || diffLoading}>{pending === "commit" ? "Creando commit…" : `Crear commit${selected.length ? ` · ${selected.length}` : ""}`}</button>
           <small>Incluye la versión actual de los archivos que selecciones.</small></form>}
-      </>}
+        </>}
+      </div>}
     </div><footer>{checkedAt ? `Remoto comprobado a las ${formatClock(checkedAt, timeFormat)}` : "Los cambios locales se actualizan mientras este panel está abierto."}</footer>
   </aside>;
 }

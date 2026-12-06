@@ -73,6 +73,7 @@ export type ApplicationIntegrations = { github: boolean; blender: boolean; hyper
 
 export type Settings = {
   timeFormat: import("./timeFormat").TimeFormat;
+  worktreeRoot: string;
   integrations: ApplicationIntegrations;
   /** Resumen automático del contexto por asistente; apagado salvo que la persona lo active. */
   autoCompact: import("./autoCompact").AutoCompactSettings;

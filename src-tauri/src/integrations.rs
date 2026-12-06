@@ -41,7 +41,7 @@ fn home_bin(names: &[&str]) -> bool {
         .is_some_and(|home| file_in(&home.join(".local").join("bin"), names))
 }
 
-fn find_github() -> Option<PathBuf> {
+pub(crate) fn find_github() -> Option<PathBuf> {
     let name = if cfg!(windows) { "gh.exe" } else { "gh" };
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from).filter(|path| path.is_absolute()).map(|path| path.join(".local/bin"));

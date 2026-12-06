@@ -52,7 +52,7 @@ export const claudeAppendsInstructions = (profileArgs: string | null): boolean =
 
 /** Opciones que convierten el CLI en un proceso de chat por stdin/stdout. */
 export function claudeChatFlags(profileArgs: string | null, conversationId: string | null,
-  choices: { model?: string | null; effort?: string | null; mode?: string | null; integrations?: IntegrationContext; rolePolicy?: string | null; memory?: SessionMemory | null } = {}): string[] {
+  choices: { model?: string | null; effort?: string | null; mode?: string | null; integrations?: IntegrationContext; rolePolicy?: string | null; memory?: SessionMemory | null; shell?: string } = {}): string[] {
   const flags = [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--include-partial-messages",
@@ -75,7 +75,7 @@ export function claudeChatFlags(profileArgs: string | null, conversationId: stri
   }
   // Memoria de Trex: la memoria automática del proyecto es la carpeta compartida con los demás
   // agentes, salvo que el perfil ya traiga sus propios ajustes.
-  const memorySettings = claudeMemorySettings(choices.memory ?? null);
+  const memorySettings = claudeMemorySettings(choices.memory ?? null, choices.shell);
   if (memorySettings && !/(^|\s)--settings(\s|=|$)/.test(profileArgs ?? "")) flags.push("--settings", memorySettings);
   const choosesConversation = /(^|\s)(--resume|-r|--continue|-c|--session-id)(\s|=|$)/.test(profileArgs ?? "");
   if (conversationId && !choosesConversation) flags.push("--resume", conversationId);

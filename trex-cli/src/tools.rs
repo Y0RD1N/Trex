@@ -154,7 +154,7 @@ impl ToolProvider for NativeToolProvider {
                     crate::changes::undo(cwd, string(obj, "id")?, &self.settings.privacy)
                 }
                 _ => {
-                    let snapshot = if self.settings.tools.checkpoints {
+                    let snapshot = if self.settings.tools.checkpoints && name != "apply_patch" {
                         Some(preview_file_changes(
                             cwd,
                             name,
@@ -381,7 +381,7 @@ pub fn definitions() -> Vec<Value> {
         ("checkpoint_restore","Restore a checkpoint only if every affected file still matches its recorded result; never overwrites newer changes.",json!({"id":{"type":"string"}}),vec!["id"]),
         ("git_status","Show Git status (no locks, no fsmonitor).",json!({}),vec![]),
         ("git_diff","Show tracked Git changes (no external diff/textconv), optionally for one workspace path or staged.",json!({"path":{"type":"string"},"staged":{"type":"boolean"}}),vec![]),
-        ("apply_patch", "Apply a strict JSON patch string: {\"files\":[{\"path\":\"relative/path\",\"before\":\"exact entire current text\",\"after\":\"entire replacement text\"}]}. before:null creates a file; no deletes or directories. Preconditions are checked first; max 32 files, 1 MiB/file. Atomic per file: an OS failure may partially apply a multi-file patch.", json!({"patch":{"type":"string"}}), vec!["patch"]),
+        ("apply_patch", "Apply a JSON patch string: {\"files\":[{\"path\":\"relative/path\",\"before\":\"exact entire text you edited from\",\"after\":\"entire replacement text\"}]}. Concurrent non-overlapping edits are combined. If sections overlap the patch writes nothing and returns the conflict. before:null creates a file; no deletes or directories. Max 32 files, 1 MiB/file. Replacements are atomic per file.", json!({"patch":{"type":"string"}}), vec!["patch"]),
         ("shell", "Run an authorized shell command. Foreground timeoutMs defaults to 60000 (max 600000); an interrupted command may need recovery. background:true for servers/watches (no timeoutMs); interactive:true to send stdin, pty:true for a terminal. Keep the returned id for process_output/process_write/process_stop. Long output keeps its head and tail.", json!({"command":{"type":"string"},"background":{"type":"boolean"},"interactive":{"type":"boolean"},"pty":{"type":"boolean"},"rows":{"type":"integer","minimum":10,"maximum":500},"cols":{"type":"integer","minimum":10,"maximum":500},"timeoutMs":{"type":"integer","minimum":1,"maximum":600000}}), vec!["command"]),
         ("process_list", "List this session's background terminals and their status.", json!({}), vec![]),
         ("process_output", "Read the latest output (up to 64 KiB). Pass the previous nextOffset as after for new output only; truncated means older bytes were lost.", json!({"id":{"type":"string"},"after":{"type":"integer","minimum":0}}), vec!["id"]),
@@ -521,12 +521,13 @@ async fn execute_configured(
             "list_files" => list_files(&ws, &input, &cancel),
             "search" => search(&ws, &input, &cancel),
             "write_file" => write_file(&ws, &input, &cancel),
-            "apply_patch" => apply_patch(&ws, &input, &cancel),
+            "apply_patch" => apply_patch(&ws, &input, &cancel, settings.tools.checkpoints),
             "edit_file"=>edit_file(&ws,&input,&cancel),
             "make_directory"=>{let obj=fields(&input,&["path"],&["path"])?;let path=ws.resolve(string(obj,"path")?,true)?;ws.policy.require(&path)?;fs::create_dir(&path)?;Ok(json!({"created":true,"path":ws.display(&path)}))},
             "rename_file"=>{
                 let obj=fields(&input,&["path","destination"],&["path","destination"])?;
                 let from=ws.resolve(string(obj,"path")?,false)?;let to=ws.resolve(string(obj,"destination")?,true)?;
+                let _guard = crate::edit_coordination::lock([from.as_path(), to.as_path()], &cancel)?;
                 ws.policy.require(&from)?;ws.policy.require(&to)?;ensure!(!to.exists(),"destination already exists");
                 let _refresh=ws.refresh_policy_after([from.as_path(),to.as_path()].into_iter());
                 let before=ws.before(&from,&cancel)?;ensure!(existing_text(&from,&cancel)?==before,"rename source changed since the checkpoint");
@@ -536,7 +537,7 @@ async fn execute_configured(
                 fs::remove_file(&from).map_err(|e|anyhow::Error::new(e).context(ToolExecutionUncertain("Rename published its destination but could not remove the original; inspect both files".into())))?;
                 Ok(json!({"renamed":true}))
             },
-            "remove_file"=>{let obj=fields(&input,&["path"],&["path"])?;let path=ws.resolve(string(obj,"path")?,false)?;ws.policy.require(&path)?;let _refresh=ws.refresh_policy_after(std::iter::once(path.as_path()));let before=ws.before(&path,&cancel)?;ensure!(existing_text(&path,&cancel)?==before,"remove target changed since the checkpoint");fs::remove_file(path)?;Ok(json!({"removed":true}))},
+            "remove_file"=>{let obj=fields(&input,&["path"],&["path"])?;let path=ws.resolve(string(obj,"path")?,false)?;ws.policy.require(&path)?;let _guard = crate::edit_coordination::lock([path.as_path()], &cancel)?;let _refresh=ws.refresh_policy_after(std::iter::once(path.as_path()));let before=ws.before(&path,&cancel)?;ensure!(existing_text(&path,&cancel)?==before,"remove target changed since the checkpoint");fs::remove_file(path)?;Ok(json!({"removed":true}))},
             _ => unreachable!(),
         }
     })
@@ -1400,6 +1401,7 @@ fn write_file(ws: &Workspace, input: &Value, cancel: &CancellationToken) -> Resu
     );
     let path = ws.resolve(string(obj, "path")?, true)?;
     ws.policy.require(&path)?;
+    let _guard = crate::edit_coordination::lock([path.as_path()], cancel)?;
     let change = Change {
         before: ws.before(&path, cancel)?,
         path,
@@ -1437,6 +1439,7 @@ fn edited_text(before: &str, input: &Value) -> Result<String> {
 fn edit_file(ws: &Workspace, input: &Value, cancel: &CancellationToken) -> Result<Value> {
     let path = ws.resolve(input["path"].as_str().context("path is required")?, false)?;
     ws.policy.require(&path)?;
+    let _guard = crate::edit_coordination::lock([path.as_path()], cancel)?;
     let before = ws.before(&path, cancel)?.context("edit target missing")?;
     let after = edited_text(&before, input)?;
     commit(
@@ -1453,18 +1456,13 @@ fn edit_file(ws: &Workspace, input: &Value, cancel: &CancellationToken) -> Resul
     )
 }
 pub(crate) fn execute_sync_restore(
-    cwd: &Path,
-    path: &str,
+    ws: &Workspace,
+    path: &Path,
+    expected: Option<String>,
     text: &str,
-    privacy: &crate::settings::PrivacySettings,
 ) -> Result<()> {
-    let ws = Workspace::configured(cwd, privacy.clone())?;
-    write_file(
-        &ws,
-        &json!({"path":path,"content":text}),
-        &CancellationToken::new(),
-    )?;
-    Ok(())
+    ws.require(path)?;
+    commit(ws, &[Change { path: path.into(), before: expected, after: text.into() }], &CancellationToken::new())
 }
 fn preview_file_changes(
     cwd: &Path,
@@ -1475,7 +1473,7 @@ fn preview_file_changes(
     use crate::changes::FileChange;
     if !matches!(
         name,
-        "write_file" | "apply_patch" | "edit_file" | "rename_file" | "remove_file"
+        "write_file" | "edit_file" | "rename_file" | "remove_file"
     ) {
         return Ok(vec![]);
     }
@@ -1487,31 +1485,7 @@ fn preview_file_changes(
         let content = existing_text(&path, &cancel)?;
         Ok((ws.display(&path), content))
     };
-    match name {
-        "apply_patch" => {
-            let patch: Value =
-                serde_json::from_str(input["patch"].as_str().context("patch required")?)?;
-            let files = patch["files"].as_array().context("patch files required")?;
-            ensure!(files.len() <= MAX_PATCH_FILES, "too many patch files");
-            files
-                .iter()
-                .map(|file| {
-                    let (path, before) =
-                        read(file["path"].as_str().context("patch path required")?)?;
-                    Ok(FileChange {
-                        path,
-                        before,
-                        after: Some(
-                            file["after"]
-                                .as_str()
-                                .context("patch after text required")?
-                                .into(),
-                        ),
-                    })
-                })
-                .collect()
-        }
-        _ => {
+    {
             let (path, before) = read(input["path"].as_str().context("path required")?)?;
             if name == "rename_file" {
                 let (destination, other) = read(
@@ -1552,7 +1526,6 @@ fn preview_file_changes(
                     after,
                 }])
             }
-        }
     }
 }
 pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
@@ -1676,7 +1649,7 @@ async fn git_read(
         json!({"output":String::from_utf8_lossy(&bytes),"truncated":truncated,"privacyFiltered":true}),
     )
 }
-fn apply_patch(ws: &Workspace, input: &Value, cancel: &CancellationToken) -> Result<Value> {
+fn apply_patch(ws: &Workspace, input: &Value, cancel: &CancellationToken, checkpoints: bool) -> Result<Value> {
     let obj = fields(input, &["patch"], &["patch"])?;
     let patch = string(obj, "patch")?;
     ensure!(patch.len() <= MAX_PATCH_BYTES, "patch exceeds 4 MiB limit");
@@ -1734,9 +1707,33 @@ fn apply_patch(ws: &Workspace, input: &Value, cancel: &CancellationToken) -> Res
             after: after.to_owned(),
         });
     }
-    commit(ws, &changes, cancel)?;
+    let _guard = crate::edit_coordination::lock(changes.iter().map(|c| c.path.as_path()), cancel)?;
+    let mut conflicts = Vec::new();
+    let mut combined = 0;
+    for change in &mut changes {
+        ws.resolve(&ws.display(&change.path), true)?;
+        let current = existing_text(&change.path, cancel)?;
+        if current == change.before { continue; }
+        match crate::edit_coordination::merge(&ws.display(&change.path), change.before.as_deref(), current.as_deref(), &change.after, MAX_FILE_BYTES) {
+            Ok(after) => { change.before = current; change.after = after; combined += 1; }
+            Err(conflict) => conflicts.push(conflict),
+        }
+    }
+    if !conflicts.is_empty() { return Err(crate::edit_coordination::PatchConflict(conflicts).into()); }
+    let checkpoint = if checkpoints {
+        let files = changes.iter().map(|change| crate::changes::FileChange {
+            path: ws.display(&change.path), before: change.before.clone(), after: Some(change.after.clone()),
+        }).collect();
+        crate::changes::prepare(&ws.root, files)?
+    } else { None };
+    let result = commit(ws, &changes, cancel);
+    if let Some(id) = &checkpoint {
+        crate::changes::finish(id, result.is_ok())
+            .map_err(|e| e.context(ToolExecutionUncertain("Cannot finalize the native checkpoint; inspect files before continuing".into())))?;
+    }
+    result?;
     Ok(
-        json!({"files":changes.iter().map(|c| json!({"path":ws.display(&c.path),"bytesWritten":c.after.len()})).collect::<Vec<_>>()}),
+        json!({"files":changes.iter().map(|c| json!({"path":ws.display(&c.path),"bytesWritten":c.after.len()})).collect::<Vec<_>>(),"combined":combined,"checkpointId":checkpoint}),
     )
 }
 
@@ -2231,19 +2228,64 @@ mod tests {
         fs::write(dir.path().join("a"), "old a").unwrap();
         fs::write(dir.path().join("b"), "old b").unwrap();
         let patch = json!({"files":[{"path":"a","before":"old a","after":"new a"},{"path":"b","before":"wrong","after":"new b"}]}).to_string();
-        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel).is_err());
+        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel, false).is_err());
         assert_eq!(fs::read_to_string(dir.path().join("a")).unwrap(), "old a");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         let patch = json!({"files":[{"path":"a","before":"old a","after":"new a"},{"path":"new","before":null,"after":"created"}]}).to_string();
-        apply_patch(&ws, &json!({"patch":patch}), &cancel).unwrap();
+        apply_patch(&ws, &json!({"patch":patch}), &cancel, false).unwrap();
         assert_eq!(fs::read_to_string(dir.path().join("a")).unwrap(), "new a");
         assert_eq!(
             fs::read_to_string(dir.path().join("new")).unwrap(),
             "created"
         );
-        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel).is_err());
+        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel, false).is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
     }
+    #[test]
+    fn parallel_native_patches_preserve_changes_to_separate_sections_of_one_file() {
+        let (dir, _) = workspace();
+        let root = dir.path();
+        let base = (1..=12).map(|n| format!("line {n}\n")).collect::<String>();
+        fs::write(root.join("shared.txt"), &base).unwrap();
+        let a = base.replace("line 2\n", "change by A\n");
+        let b = base.replace("line 11\n", "change by B\n");
+        let barrier = std::sync::Barrier::new(2);
+        let combined = std::thread::scope(|scope| {
+            let run = |text| {
+                let ws = Workspace::new(root).unwrap();
+                let patch = json!({"files":[{"path":"shared.txt","before":base,"after":text}]}).to_string();
+                barrier.wait();
+                let result = apply_patch(&ws, &json!({"patch":patch}), &CancellationToken::new(), false).unwrap();
+                result["combined"].as_u64().unwrap()
+            };
+            let first = scope.spawn(move || run(a));
+            let second = scope.spawn(move || run(b));
+            first.join().unwrap() + second.join().unwrap()
+        });
+        assert_eq!(combined, 1);
+        let saved = fs::read_to_string(root.join("shared.txt")).unwrap();
+        assert!(saved.contains("change by A\n") && saved.contains("change by B\n"));
+    }
+
+    #[test]
+    fn a_conflicting_patch_keeps_all_files_unmodified_and_supplies_three_versions() {
+        let (dir, ws) = workspace();
+        fs::write(dir.path().join("overlap.txt"), "actual\n").unwrap();
+        fs::write(dir.path().join("other.txt"), "untouched\n").unwrap();
+        let patch = json!({"files":[
+            {"path":"other.txt","before":"untouched\n","after":"change\n"},
+            {"path":"overlap.txt","before":"base\n","after":"proposed\n"},
+        ]}).to_string();
+        let error = apply_patch(&ws, &json!({"patch":patch}), &CancellationToken::new(), false).unwrap_err();
+        let conflict = error.downcast_ref::<crate::edit_coordination::PatchConflict>().unwrap();
+        let report = serde_json::to_value(&conflict.0).unwrap();
+        assert_eq!(report[0]["path"], "overlap.txt");
+        let preview = report[0]["preview"].as_str().unwrap();
+        assert!(preview.contains("actual\n") && preview.contains("base\n") && preview.contains("proposed\n"));
+        assert_eq!(fs::read_to_string(dir.path().join("overlap.txt")).unwrap(), "actual\n");
+        assert_eq!(fs::read_to_string(dir.path().join("other.txt")).unwrap(), "untouched\n");
+    }
+
     #[test]
     fn read_only_limits_and_strict_validation() {
         let (dir, ws) = workspace();
@@ -2369,7 +2411,7 @@ mod tests {
         assert_eq!(result["entries"].as_array().unwrap().len(), MAX_RESULTS);
         assert_eq!(result["truncated"], true);
         let patch = json!({"files":[{"path":"file-0","before":"x","after":"a"},{"path":"./file-0","before":"x","after":"b"}]}).to_string();
-        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel).is_err());
+        assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel, false).is_err());
         assert_eq!(fs::read_to_string(dir.path().join("file-0")).unwrap(), "x");
         let (_deep_dir, deep_ws) = workspace();
         let mut parent = deep_ws.root.clone();
@@ -2415,7 +2457,7 @@ mod tests {
             if short.file_name() != path.file_name() {
                 let alias = ws.display(&parent.join(short.file_name().unwrap()));
                 let patch = json!({"files":[{"path":rel,"before":"second","after":"a"},{"path":alias,"before":"second","after":"b"}]}).to_string();
-                assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel).is_err());
+                assert!(apply_patch(&ws, &json!({"patch":patch}), &cancel, false).is_err());
                 assert_eq!(fs::read_to_string(&path).unwrap(), "second");
             }
         }

@@ -84,6 +84,7 @@ impl Default for ProjectLauncherSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub time_format: String,
+    pub worktree_root: String,
     pub integrations: ApplicationIntegrations,
     pub auto_compact: AutoCompactSettings,
     pub project_launcher: ProjectLauncherSettings,
@@ -142,6 +143,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             time_format: "24h".into(),
+            worktree_root: String::new(),
             integrations: ApplicationIntegrations::default(),
             auto_compact: AutoCompactSettings::default(),
             project_launcher: ProjectLauncherSettings::default(),

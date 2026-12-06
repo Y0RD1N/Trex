@@ -7,6 +7,7 @@ pub mod blender;
 pub mod blender_bridge;
 pub mod blender_live;
 pub mod changes;
+mod edit_coordination;
 pub mod console;
 pub mod context;
 pub mod chrome;

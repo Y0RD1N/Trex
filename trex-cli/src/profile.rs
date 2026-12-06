@@ -155,6 +155,22 @@ pub(crate) fn global_control_lock() -> Result<File> {
     Ok(file)
 }
 
+pub(crate) fn edit_lock_file(slot: u8) -> Result<File> {
+    #[cfg(not(test))]
+    let directory = dirs::data_local_dir().ok_or_else(|| anyhow!("local user directory unavailable"))?.join("trex-agent-system");
+    #[cfg(test)]
+    let directory = std::env::temp_dir().join("trex-agent-test-edit-locks");
+    private_directory(&directory)?;
+    let path = directory.join(format!("edit-{slot:02x}.lock"));
+    reject_link(&path)?;
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).read(true).write(true);
+    private_options(&mut options);
+    let file = options.open(path)?;
+    secure_file(&file, true)?;
+    Ok(file)
+}
+
 fn native_store() -> Result<ProfileStore<platform::Credentials>> {
     let directory = home()?;
     let credentials = platform::Credentials::new(&directory);

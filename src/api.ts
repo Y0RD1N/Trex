@@ -196,6 +196,8 @@ export const listGitBranches = (cwd: string): Promise<GitBranches> => invoke("gi
 export const switchGitBranch = (cwd: string, reference: string): Promise<GitBranches> => invoke("git_switch_branch", { cwd, reference });
 export const createGitBranch = (cwd: string, name: string): Promise<GitBranches> => invoke("git_create_branch", { cwd, name });
 export const gitProjectStatus = (cwd: string, fetch = false, remote: string | null = null): Promise<import("./gitPanel").GitProjectStatus> => invoke("git_project_status", { cwd, fetch, remote });
+export const githubPullRequest = ({ repo, number }: import("./githubPullRequests").PullRequestRef): Promise<import("./githubPullRequests").PullRequestSnapshot> => invoke("github_pull_request", { repo, number });
+export const githubBranchPullRequests = (cwd: string, remote: string, branch: string): Promise<import("./githubPullRequests").BranchPullRequests | null> => invoke("github_branch_pull_requests", { cwd, remote, branch });
 export const gitProjectDiff = (cwd: string, path: string | null = null, base: string | null = null, remote: string | null = null): Promise<import("./gitPanel").GitProjectDiff> => invoke("git_project_diff", { cwd, path, base, remote });
 export const gitProjectAction = (cwd: string, token: string, action: "commit" | "push" | "pull", paths: string[] = [], message = "", remote: string | null = null): Promise<import("./gitPanel").GitProjectStatus> => invoke("git_project_action", { cwd, token, action, paths, message, remote });
 
@@ -237,6 +239,7 @@ const DESIGN_REV = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
   timeFormat: "24h",
+  worktreeRoot: "",
   integrations: { ...DEFAULT_INTEGRATIONS },
   autoCompact: normalizeAutoCompact(null),
   // Sin carpetas raíz: el atajo del lanzador no hace nada hasta que la persona elija una.
@@ -485,6 +488,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
 
   const settings: Settings = {
     timeFormat: settingsRaw.timeFormat === "12h" ? "12h" : "24h",
+    worktreeRoot: asString(settingsRaw.worktreeRoot, ""),
     integrations: normalizeIntegrations(settingsRaw.integrations),
     autoCompact: normalizeAutoCompact(settingsRaw.autoCompact),
     projectLauncher: normalizeProjectLauncher(settingsRaw.projectLauncher),

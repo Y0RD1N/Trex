@@ -18,9 +18,13 @@ import type { ChatItem, Json } from "./chatState";
 
 export type PeerSession = { id: string; label: string; agent: string; task: string | null; working: boolean; seen: number };
 export type PeerClaim = { id: string; session: string; holder: string; kind: "path" | "resource"; name: string; reason: string; at: number; expires: number };
-export type PeerNote = { id: string; to: string; from: string; fromLabel: string; kind: "conflict" | "message"; path: string | null; text: string; at: number };
+export type PeerNote = { id: string; to: string; from: string; fromLabel: string; kind: "conflict" | "message"; path: string | null; text: string; at: number; canDelegate?: boolean };
 export type PeerBoard = { sessions: PeerSession[]; claims: PeerClaim[]; notes: PeerNote[] };
 export type Presence = { id: string; label: string; agent: string; task: string | null; working: boolean };
+export type PeerReplyContext = { note: PeerNote; recentEdits: string[] };
+
+/** Oculta la nota de instantáneas locales anteriores a la reserva nativa. */
+export const peerRepliesInFlight = new Set<string>();
 
 export const COORDINATION_TOOLS = ["trex_peers", "trex_claim", "trex_release", "trex_message"] as const;
 export const isCoordinationTool = (name: unknown): boolean => (COORDINATION_TOOLS as readonly unknown[]).includes(name);
@@ -30,8 +34,7 @@ export const isCoordinationTool = (name: unknown): boolean => (COORDINATION_TOOL
  * comillas dobles ni `\`: viaja como argumento del CLI. Breve: las
  * instrucciones de Codex tienen un presupuesto y cada herramienta explica su uso.
  */
-export const PEER_INSTRUCTIONS = "Other Trex sessions may share this project: check trex_peers, reserve what you change with trex_claim, "
-  + "free it with trex_release, agree via trex_message; never wait for a peer.";
+export const PEER_INSTRUCTIONS = "Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.";
 
 /** El turno con el que trex despierta a una sesión libre que recibió un mensaje (va detrás de los avisos). */
 export const PEER_WAKE = "Trex: another session in this project wrote to you (notes above). Reply with trex_message only if it needs an answer "
@@ -153,7 +156,7 @@ export function peerNotice(note: string): PeerNoticeView | null {
 
 /** Avisos para una sesión, del más antiguo al más reciente. */
 export const notesFor = (board: PeerBoard | null, session: string): PeerNote[] =>
-  (board?.notes ?? []).filter(note => note.to === session).sort((a, b) => a.at - b.at);
+  (board?.notes ?? []).filter(note => note.to === session && !peerRepliesInFlight.has(note.id)).sort((a, b) => a.at - b.at);
 
 /** Las otras sesiones vivas del proyecto. */
 export const peersOf = (board: PeerBoard | null, session: string): PeerSession[] =>
@@ -167,17 +170,16 @@ export const coordinationRecordEdits = (project: string, session: string, paths:
   invoke("coordination_record_edits", { project, session, paths });
 export const coordinationAckNotes = (project: string, session: string, ids: string[]): Promise<void> =>
   invoke("coordination_ack_notes", { project, session, ids });
+export const coordinationClaimReply = (project: string, session: string, id: string): Promise<PeerReplyContext | null> =>
+  invoke("coordination_claim_reply", { project, session, id });
+export const coordinationFinishReply = (project: string, session: string, id: string, answer: string | null): Promise<boolean> =>
+  invoke("coordination_finish_reply", { project, session, id, answer });
 export const coordinationRelease = (project: string, claim: string): Promise<void> => invoke("coordination_release", { project, claim });
 export const coordinationCall = (project: string, session: string, name: string, args: unknown): Promise<Json> =>
   invoke("coordination_call", { project, session, name, arguments: args ?? {} });
 
-let toolsList: Promise<Json[]> | null = null;
 /** Definiciones MCP de las herramientas (las mismas que lista el servidor de Codex). */
-export const coordinationTools = (): Promise<Json[]> => {
-  const pending = toolsList ??= invoke<Json[]>("coordination_tools");
-  pending.catch(() => { toolsList = null; });
-  return pending;
-};
+export const coordinationTools = (): Promise<Json[]> => invoke("coordination_tools");
 
 // --- Latido compartido ---------------------------------------------------------------
 

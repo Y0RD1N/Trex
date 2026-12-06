@@ -65,7 +65,7 @@ export function claudeProfilePermissionMode(profileArgs: string | null, windows:
 }
 
 /** Quita todos los modos/permisos del perfil, manteniendo los demás argumentos y sus comillas originales. */
-export function claudePlanningArgs(profileArgs: string | null, windows: boolean, newConversation = false): string | null {
+export function claudePlanningArgs(profileArgs: string | null, windows: boolean, newConversation = false, isolatedTools = false): string | null {
   if (profileArgs === null) return null;
   const tokens = argumentsOf(profileArgs, windows);
   const removed: Argument[] = [];
@@ -74,14 +74,15 @@ export function claudePlanningArgs(profileArgs: string | null, windows: boolean,
     const equals = token.value.indexOf("=");
     const name = equals < 0 ? token.value : token.value.slice(0, equals);
     if (name === "--") throw new Error("El perfil de planificación no admite argumentos después de --.");
-    if (CLAUDE_PERMISSION_FLAGS.has(name) || (newConversation && (CLAUDE_CONVERSATION_VALUES.has(name) || CLAUDE_CONVERSATION_FLAGS.has(name)))) {
+    const externalTools = isolatedTools && name === "--mcp-config";
+    if (externalTools || CLAUDE_PERMISSION_FLAGS.has(name) || (newConversation && (CLAUDE_CONVERSATION_VALUES.has(name) || CLAUDE_CONVERSATION_FLAGS.has(name)))) {
       removed.push(token);
-      if ((name === "--permission-mode" || CLAUDE_CONVERSATION_VALUES.has(name)) && equals < 0) {
+      if ((externalTools || name === "--permission-mode" || CLAUDE_CONVERSATION_VALUES.has(name)) && equals < 0) {
         const value = tokens[++index];
         if (!value || value.value.startsWith("--")) throw new Error(`Falta el valor de ${name} en el perfil de planificación.`);
         removed.push(value);
       }
-    } else if (equals < 0 && CLAUDE_VALUE_FLAGS.has(name) && index + 1 < tokens.length) index++;
+    } else if (equals < 0 && (CLAUDE_VALUE_FLAGS.has(name) || name === "--mcp-config") && index + 1 < tokens.length) index++;
   }
   let result = "", previous = 0;
   for (const token of removed) {

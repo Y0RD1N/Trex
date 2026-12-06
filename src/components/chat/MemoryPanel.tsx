@@ -8,14 +8,14 @@ import { openPath } from "@tauri-apps/plugin-opener";
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, MemoryIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
 import {
   MEMORY_CHANGED, MEMORY_KINDS, memoryApprove, memoryForget, memoryKindLabel, memoryMove, memoryName, memoryOverview, memoryRead,
-  memoryRestore, memorySetEnabled, memoryWrite, type MemoryKind, type MemoryOverview, type MemoryScope, type MemorySummary,
+  memoryRestore, memoryWrite, type MemoryKind, type MemoryOverview, type MemoryScope, type MemorySummary,
 } from "../../memory";
 import { formatDateTime } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
 import "./TaskPanel.css";
 import "./MemoryPanel.css";
 
-type Draft = { scope: MemoryScope; title: string; kind: MemoryKind; description: string; body: string; version: string | null; name: string | null };
+type Draft = { scope: MemoryScope; title: string; kind: MemoryKind; description: string; body: string; version: string | null; name: string | null; projectOverview?: string | null };
 const emptyDraft = (scope: MemoryScope): Draft => ({ scope, title: "", kind: scope === "global" ? "user" : "project", description: "", body: "", version: null, name: null });
 
 const normalize = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -38,7 +38,10 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   useEffect(() => { refresh(); }, [refresh]);
   // Los agentes guardan durante sus turnos: el panel se pone al día solo.
   useEffect(() => {
-    const listener = (event: Event): void => { if ((event as CustomEvent<{ project?: string }>).detail?.project === project) refresh(); };
+    const listener = (event: Event): void => {
+      const changed = (event as CustomEvent<{ project?: string }>).detail?.project;
+      if (!changed || changed === project) refresh();
+    };
     window.addEventListener(MEMORY_CHANGED, listener);
     return () => window.removeEventListener(MEMORY_CHANGED, listener);
   }, [project, refresh]);
@@ -58,7 +61,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
       reason => setError(`No se pudo leer «${entry.name}»: ${String(reason)}`));
   };
   const edit = (entry: MemorySummary): void => setDraft({ scope: entry.scope, title: entry.name, kind: entry.kind, description: entry.description,
-    body: bodies[key(entry)] ?? "", version: entry.version, name: entry.name });
+    body: bodies[key(entry)] ?? "", version: entry.version, name: entry.name, projectOverview: entry.projectOverview });
   const save = (): void => {
     if (!draft) return;
     const name = draft.name ?? memoryName(draft.title);
@@ -70,7 +73,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   const memories = useMemo(() => {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     return (overview?.memories ?? []).filter(entry => {
-      const text = normalize(`${entry.name} ${entry.description} ${bodies[key(entry)] ?? ""}`);
+      const text = normalize(`${entry.projectOverview ?? entry.name} ${entry.description} ${bodies[key(entry)] ?? ""}`);
       return words.every(word => text.includes(word));
     });
   }, [overview, query, bodies]);
@@ -85,8 +88,8 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
     <label>Resumen (una línea: decide cuándo es relevante)<input className="input" value={draft.description} maxLength={200} required
       onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
     <div className="memory-form-row">
-      <label>Tipo<select className="input" value={draft.kind} onChange={event => setDraft({ ...draft, kind: event.target.value as MemoryKind })}>
-        {MEMORY_KINDS.map(kind => <option key={kind.value} value={kind.value} title={kind.hint}>{kind.label}</option>)}</select></label>
+      {!draft.projectOverview && <label>Tipo<select className="input" value={draft.kind} onChange={event => setDraft({ ...draft, kind: event.target.value as MemoryKind })}>
+        {MEMORY_KINDS.map(kind => <option key={kind.value} value={kind.value} title={kind.hint}>{kind.label}</option>)}</select></label>}
       {!draft.name && <label>Ámbito<select className="input" value={draft.scope} onChange={event => setDraft({ ...draft, scope: event.target.value as MemoryScope })}>
         <option value="project">Este proyecto</option><option value="global">Global (todos los proyectos)</option></select></label>}
     </div>
@@ -102,7 +105,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
     const k = key(entry), expanded = open === k;
     return <li key={k} className={entry.flagged ? "is-flagged" : undefined}>
       <button type="button" className="memory-entry" aria-expanded={expanded} onClick={() => toggle(entry)}>
-        <span className="memory-entry-head"><strong>{entry.name}</strong><span className="memory-kind">{memoryKindLabel(entry.kind)}</span></span>
+        <span className="memory-entry-head"><strong>{entry.projectOverview ?? entry.name}</strong><span className="memory-kind">{entry.projectOverview ? "Ficha de proyecto" : memoryKindLabel(entry.kind)}</span></span>
         <span className="memory-entry-description">{entry.description}</span>
       </button>
       {expanded && (draft?.name === entry.name && draft.scope === entry.scope ? form : <div className="memory-detail">
@@ -112,7 +115,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
         <div className="memory-actions">
           {entry.flagged && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryApprove(project, entry))}><CheckIcon size={13} />Aprobar</button>}
           <button type="button" className="btn btn-small" disabled={busy || bodies[k] === undefined} onClick={() => edit(entry)}><PencilIcon size={13} />Editar</button>
-          {!entry.flagged && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryMove(project, entry), () => setOpen(null))}>
+          {!entry.flagged && !entry.projectOverview && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryMove(project, entry), () => setOpen(null))}>
             <GlobeIcon size={13} />{entry.scope === "project" ? "Hacer global" : "Solo este proyecto"}</button>}
           <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryForget(project, entry), () => setOpen(null))}><TrashIcon size={13} />Olvidar</button>
         </div>
@@ -129,20 +132,17 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
       <p>Compartida por Claude Code, Codex, Antigravity y Trex CLI.</p></div>
       <button type="button" className="icon-btn" onClick={onClose} aria-label="Contraer la memoria"><CloseIcon size={14} /></button></header>
     <div className="memory-toolbar">
-      <label className="memory-switch"><span>{enabled ? "Activada" : "Desactivada"}</span>
-        <input type="checkbox" role="switch" checked={enabled} disabled={busy || !overview}
-          onChange={event => act(() => memorySetEnabled(project, event.target.checked))} /></label>
       <input className="input memory-search" type="search" value={query} placeholder="Buscar…" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} />
       <button type="button" className="icon-btn tip" data-tip="Nuevo recuerdo" aria-label="Nuevo recuerdo" disabled={busy}
         onClick={() => { setOpen(null); setDraft(emptyDraft("project")); }}><PlusIcon size={14} /></button>
     </div>
-    {!enabled && <p className="memory-off">Apagada: las sesiones nuevas no reciben ni guardan recuerdos (las abiertas, al reiniciarse). Los recuerdos se conservan.</p>}
+    {!enabled && <p className="memory-off">La memoria está desactivada en Configuración → Asistentes → Memoria.</p>}
     {error && <p className="memory-error" role="alert">{error}</p>}
     <div className="memory-scroll">
       {draft && !draft.name && <section className="memory-section"><h3>Nuevo recuerdo</h3>{form}</section>}
       {flagged.length > 0 && section("Por revisar", flagged, "")}
       {section("Este proyecto", projectEntries, query ? "Nada coincide." : "Aún no hay recuerdos de este proyecto.")}
-      {section("Global", globalEntries, query ? "Nada coincide." : "Aún no hay recuerdos tuyos para todos los proyectos.")}
+      {section("Global", globalEntries, query ? "Nada coincide." : "Aún no hay preferencias ni fichas compartidas.")}
       {(overview?.problems.length ?? 0) > 0 && <section className="memory-section"><h3>No se pudieron leer<small>{overview!.problems.length}</small></h3>
         <ul className="memory-plain">{overview!.problems.map(problem => <li key={`${problem.scope}:${problem.file}`}><AlertIcon size={13} /><span><strong>{problem.file}</strong> {problem.reason}</span></li>)}</ul></section>}
       {(overview?.trash.length ?? 0) > 0 && <details className="memory-section memory-trash"><summary>Papelera<small>{overview!.trash.length}</small></summary>

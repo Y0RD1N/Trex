@@ -12,6 +12,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { openPath } from "@tauri-apps/plugin-opener";
+import { useWorktrees } from "./hooks/useWorktrees";
+import { availableWorktree } from "./worktrees";
 import {
   DEFAULT_CONFIG,
   DEFAULT_SETTINGS,
@@ -77,6 +79,7 @@ import ProjectHome from "./components/ProjectHome";
 import { sessionLabel } from "./sessionTitle";
 import { remoteBridge } from "./remoteBridge";
 import { filterProjects, includeAddedProject, normalizeProjectFilter, type ProjectFilter } from "./projectFilter";
+import { moveWithinGroup, type SidebarMove } from "./sidebarOrder";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { defaultProfile, launchForProfile, profilesForInstallation, restoreLaunch } from "./profiles";
 import { automaticChatTurns, defaultChangeChat, persist, projectChatsStore, projectKey, projectRequestAssign, projectRequestFinish, projectRequestWorkspace, projectRequestsStore, type ProjectRequest } from "./projectRequests";
@@ -304,6 +307,7 @@ function AppShell() {
   const saveAllowedRef = useRef(true);
   const restoredRef = useRef(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const projectWorktrees = useWorktrees(config, tabs, workspaceReady);
   const toastIdRef = useRef(0);
 
   /** Sistema de diálogos propio (sustituye a los nativos del sistema). */
@@ -719,6 +723,18 @@ function AppShell() {
   const toggleFavorite = useCallback((projectId: string) => {
     setConfig(previous => previous ? { ...previous, projects: previous.projects.map(project => project.id === projectId ? { ...project, favorite: !project.favorite } : project) } : previous);
   }, []);
+
+  const reorderSidebar = useCallback((move: SidebarMove) => {
+    if (move.kind === "project") {
+      setConfig(previous => {
+        if (!previous) return previous;
+        const projects = moveWithinGroup(previous.projects, move, project => !!project.favorite);
+        return projects === previous.projects ? previous : { ...previous, projects };
+      });
+    } else {
+      setTabs(previous => moveWithinGroup(previous, move, tab => tab.projectId));
+    }
+  }, [setTabs]);
 
   const setProjectFilter = useCallback((filter: ProjectFilter) => {
     setConfig(previous => previous ? { ...previous, ui: { ...previous.ui,
@@ -1388,7 +1404,7 @@ function AppShell() {
     setActiveTabId(tab.id);
   }, [selectProject, showToast]);
 
-  const openWorkspaceMessage = useCallback((match: MessageMatch) => {
+  const openWorkspaceMessage = useCallback(async (match: MessageMatch) => {
     const location = match.location;
     const current = configRef.current;
     const project = current?.projects.find(item => item.id === location.projectId);
@@ -1396,11 +1412,12 @@ function AppShell() {
       .find(item => item.id === location.profileId);
     const existing = tabsRef.current.find(tab => !tab.exited && tab.projectId === location.projectId
       && tab.profileId === location.profileId && tab.conversationId === location.conversationId);
+    const workspace = existing || !project || location.cwd === project.path ? undefined : await availableWorktree(location.cwd);
     const session = existing?.id ?? (project && profile ? openTab(project.id, profile.id, {
       id: location.conversationId, provider: profile.provider, title: location.title,
-      cwd: location.cwd, updatedAt: Date.now(),
-    }, undefined, undefined, undefined, undefined, undefined, false, location.cwd !== project.path
-      ? { id: newSessionId(), title: location.title, workspace: location.cwd } : undefined) : undefined);
+      cwd: workspace ?? project.path, updatedAt: Date.now(),
+    }, undefined, undefined, undefined, undefined, undefined, false, workspace
+      ? { id: newSessionId(), title: location.title, workspace } : undefined) : undefined);
     if (!session) { showToast("El proyecto o la cuenta de esta conversación ya no están disponibles."); return; }
     setChatJump({ session, jump: { itemId: match.itemId, snippet: match.snippet, role: match.role, file: match.file } });
     openSession(session);
@@ -1418,7 +1435,7 @@ function AppShell() {
   }, [openTab]);
 
   /** «Abrir la conversación» de una respuesta: el chat que contestó, como un chat normal en su proyecto. */
-  const openProjectAnswer = useCallback((request: ProjectRequest) => {
+  const openProjectAnswer = useCallback(async (request: ProjectRequest) => {
     const current = configRef.current;
     if (!current || !request.conversation || !request.answerProfile) return;
     const project = current.projects.find(item => item.id === request.toProjectId);
@@ -1428,10 +1445,11 @@ function AppShell() {
     const existing = tabsRef.current.find(tab => !tab.exited && tab.profileId === profile.id && tab.conversationId === request.conversation);
     setSearch("");
     if (existing) { selectProject(existing.projectId); setActiveTabId(existing.id); return; }
+    const workspace = await availableWorktree(request.workspace);
     openTab(project.id, profile.id, { id: request.conversation, provider: profile.provider, title: request.chatTitle ?? `Pregunta de ${request.fromName}`,
-      cwd: request.workspace ?? project.path, updatedAt: request.finishedAt ?? request.updatedAt },
+      cwd: workspace ?? project.path, updatedAt: request.finishedAt ?? request.updatedAt },
       undefined, undefined, undefined, undefined, undefined, false, request.chatTitle
-        ? { id: newSessionId(), title: request.chatTitle, workspace: request.workspace } : undefined);
+        ? { id: newSessionId(), title: request.chatTitle, workspace } : undefined);
   }, [openTab, selectProject, showToast]);
 
   const toggleNotificationSound = useCallback(() => {
@@ -1647,7 +1665,7 @@ function AppShell() {
               throw new Error("El chat de origen ya no está disponible para abrir el encargo con su cuenta.");
             if (automaticChatTurns.has(source.id))
               throw new Error("Abre chats nuevos desde un encargo que hayas pedido en el chat de origen.");
-            const workspace = request.isolated ? await projectRequestWorkspace(request.id) : source.workspace;
+            const workspace = request.isolated ? await projectRequestWorkspace(request.id, configRef.current?.settings.worktreeRoot) : source.workspace;
             if (!projectRequestsStore.get().some(entry => entry.id === request.id && entry.status === "approved")) return;
             if (!openTab(source.projectId, source.profileId, undefined, undefined, undefined, undefined, undefined, undefined, true,
               { id, title: request.chatTitle!, source, workspace }))
@@ -1868,6 +1886,7 @@ function AppShell() {
         }}
         onCloseSession={(tabId, trigger) => void closeTab(tabId, trigger)}
         onRenameSession={renameTab}
+        onReorder={reorderSidebar}
         onRename={renameProject}
         onToggleFavorite={toggleFavorite}
         onDelete={(projectId, trigger, returnFocus) => void deleteProject(projectId, trigger, returnFocus)}
@@ -1964,6 +1983,8 @@ function AppShell() {
                     trexInstalled={trexInstalled}
                     onRoomChange={room => changeRoom(tab.id, room)}
                     projectId={project.id}
+                    projectRoot={project.path}
+                    projectWorktrees={projectWorktrees}
                     profileId={tab.profileId}
                     profileName={tab.profileName}
                     sessionTitle={sessionLabel(tab)}

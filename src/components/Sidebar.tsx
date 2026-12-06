@@ -17,10 +17,12 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { clamp, normalizeText } from "../api";
 import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
+import { useSidebarReorder } from "../hooks/useSidebarReorder";
 import { shortcutLabel, type ShortcutBindings } from "../shortcuts";
 import type { ClaudeInfo, LauncherProfile, Project, TabState } from "../types";
 import type { ThemeMode } from "../theme";
 import { projectSections } from "../sidebarGroups";
+import type { SidebarMove } from "../sidebarOrder";
 import type { UpdateKind, UpdateNotice } from "../cliUpdates";
 import DropdownMenu from "./DropdownMenu";
 import AgentIcon from "./AgentIcon";
@@ -66,6 +68,7 @@ type Props = {
   onSelectSession: (projectId: string, tabId: string) => void;
   onCloseSession: (tabId: string, trigger: HTMLElement) => void;
   onRenameSession: (tabId: string, name: string) => void;
+  onReorder: (move: SidebarMove) => void;
   onRename: (projectId: string, name: string) => void;
   onToggleFavorite: (projectId: string) => void;
   onDelete: (projectId: string, trigger: HTMLElement, returnFocus: HTMLElement | null) => void;
@@ -106,6 +109,7 @@ export default function Sidebar({
   onSelectSession,
   onCloseSession,
   onRenameSession,
+  onReorder,
   onRename,
   onToggleFavorite,
   onDelete,
@@ -124,6 +128,7 @@ export default function Sidebar({
   // Sin avisos no hay botón: el panel se cierra con él.
   useEffect(() => { if (!updates.length) setUpdatesOpen(null); }, [updates.length]);
   const [dragging, setDragging] = useState(false);
+  const reorder = useSidebarReorder(onReorder);
   // Al abrir la app todas las carpetas empiezan contraídas.
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const restoredTab = useRef(false);
@@ -135,7 +140,7 @@ export default function Sidebar({
     openDelay: 70, closeDelay: 340,
     holdOpen: (aside) => {
       const active = document.activeElement;
-      return active instanceof HTMLInputElement && aside.contains(active);
+      return reorder.dragging || active instanceof HTMLInputElement && aside.contains(active);
     },
   });
   const peek = sidebarCollapsed && reveal.revealed;
@@ -253,19 +258,34 @@ export default function Sidebar({
 
         <ProjectFilterControl projects={allProjects} value={projectFilter} activeProjectId={activeProjectId} onChange={onProjectFilterChange} />
 
-        <nav className="project-list" aria-label="Proyectos y sesiones">
+        <span className="sr-only" role="status">{reorder.announcement}</span>
+        <nav className="project-list" aria-label="Proyectos y sesiones" onDragOver={reorder.clearInsertion}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) reorder.clearInsertion();
+          }}>
           {projectSections(projects).map(section => <section key={section.id} className="sidebar-project-section" aria-label={section.label}>
           <div className="sidebar-section-label"><span>{section.label}</span><span>{section.projects.length}</span></div>
-          {section.projects.map((project) => {
+          {section.projects.map((project, index) => {
             const sessions = tabs.filter((tab) => tab.projectId === project.id);
             const expanded = query.length > 0 || expandedProjects.has(project.id);
             const needle = normalizeText(query);
             const matchesProject = normalizeText(project.name).includes(needle) || normalizeText(project.path).includes(needle);
             const visibleSessions = matchesProject ? sessions : sessions.filter((tab) => normalizeText(sessionLabel(tab)).includes(needle));
+            const projectNeighbor = (position: number) => {
+              const neighbor = section.projects[position];
+              return neighbor ? { id: neighbor.id, label: neighbor.name } : undefined;
+            };
+            const projectOrder = reorder.row({ kind: "project", group: section.id, id: project.id, label: project.name },
+              projectNeighbor(index - 1), projectNeighbor(index + 1));
+            const sessionNeighbor = (position: number) => {
+              const neighbor = visibleSessions[position];
+              return neighbor ? { id: neighbor.id, label: sessionLabel(neighbor) } : undefined;
+            };
             return (
-              <div className="project-group" key={project.id}>
+              <div className="project-group" key={project.id} {...projectOrder.target}>
                 <ProjectItem
                   project={project}
+                  reorderButton={projectOrder.button}
                   active={project.id === activeProjectId}
                   tabCount={sessions.length}
                   activity={projectActivity(sessions)}
@@ -298,10 +318,12 @@ export default function Sidebar({
                     inert={!expanded} aria-hidden={!expanded || undefined}
                     aria-label={`Sesiones de ${project.name}`}>
                     <div className="project-sessions-clip"><div className="project-sessions-inner">
-                    {visibleSessions.map((tab) => (
+                    {visibleSessions.map((tab, sessionIndex) => (
                       <SessionItem
                         key={tab.id}
                         tab={tab}
+                        reorder={reorder.row({ kind: "session", group: project.id, id: tab.id, label: sessionLabel(tab) },
+                          sessionNeighbor(sessionIndex - 1), sessionNeighbor(sessionIndex + 1))}
                         number={sessions.indexOf(tab) + 1}
                         active={tab.id === activeTabId && project.id === activeProjectId}
                         onSelect={() => {

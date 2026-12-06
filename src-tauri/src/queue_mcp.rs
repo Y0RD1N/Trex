@@ -23,7 +23,7 @@ const TOOL_DESCRIPTION: &str = "Lee los mensajes que el usuario dejó en cola du
 // chat; el servidor solo se presenta (texto estable para la caché del prompt).
 const SERVER_INSTRUCTIONS: &str = "Trex chat tools: trex_update_tasks (visible task list, plan:[{step,status}], metadata only) and, when listed, trex_read_messages (queued user messages).";
 /// Guía de la conexión que solo coordina (Trex CLI ya tiene su buzón y su lista de tareas).
-const PEERS_INSTRUCTIONS: &str = "Other Trex sessions may work in this project at the same time: check trex_peers, reserve what you change with trex_claim and free it with trex_release, and agree via trex_message. Nothing blocks; never wait or poll for a peer: Trex wakes you when a reply arrives.";
+const PEERS_INSTRUCTIONS: &str = "Other Trex sessions may work in this project at the same time: check trex_peers, reserve what you change with trex_claim and free it with trex_release, and agree via trex_message. When edits overlap, reread the current file and agree which sections each chat will change. Use a Trex-managed worktree through trex_open_chat when the user requests isolation. Never wait or poll for a peer: Trex wakes you when a reply arrives.";
 
 /// Qué ofrece una conexión: todo, solo la lista de tareas (más la coordinación si hay
 /// sesión) o solo la coordinación entre sesiones.
@@ -453,7 +453,7 @@ fn handle_request(request: Value, data_dir: &Path, queue_id: &str, peer: Option<
             }), task_tool()];
             if let Some(peer) = peer {
                 tools.extend(coordination::tools());
-                // Con la memoria apagada (panel Memoria) sus herramientas no se ofrecen.
+                // Con la memoria apagada en Configuración sus herramientas no se ofrecen.
                 if memory::enabled(data_dir) {
                     tools.extend(memory::tools());
                 }
@@ -723,6 +723,33 @@ mod tests {
         serve_tools(Cursor::new(save.to_string() + "\n"), &mut output, &dir.0, QUEUE, Scope::All, None).unwrap();
         let reply: Value = serde_json::from_slice(output.split(|b| *b == b'\n').next().unwrap()).unwrap();
         assert!(reply.get("error").is_some(), "{reply}");
+    }
+
+    #[test]
+    fn disabling_memory_hides_it_and_refuses_calls_in_a_connected_session() {
+        let dir = TestDir::new();
+        let project = if cfg!(windows) { "D:/proyecto" } else { "/home/ana/proyecto" };
+        let peer = Peer { session: "tab-7".into(), project: project.into(), requests: false };
+        let requests = [
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"trex_memory_search","arguments":{"query":"pnpm"}}}),
+        ];
+        let read = || {
+            let input = requests.iter().map(Value::to_string).collect::<Vec<_>>().join("\n") + "\n";
+            let mut output = Vec::new();
+            serve_tools(Cursor::new(input), &mut output, &dir.0, QUEUE, Scope::All, Some(&peer)).unwrap();
+            output.split(|byte| *byte == b'\n').filter(|line| !line.is_empty())
+                .map(|line| serde_json::from_slice::<Value>(line).unwrap()).collect::<Vec<_>>()
+        };
+        memory::set_enabled(&dir.0, false).unwrap();
+        let disabled = read();
+        assert!(!disabled[0]["result"]["tools"].as_array().unwrap().iter().any(|tool| is_memory(&tool["name"])));
+        assert_eq!(disabled[1]["result"]["isError"], true);
+
+        memory::set_enabled(&dir.0, true).unwrap();
+        let enabled = read();
+        assert!(enabled[0]["result"]["tools"].as_array().unwrap().iter().any(|tool| is_memory(&tool["name"])));
+        assert_eq!(enabled[1]["result"]["isError"], false);
     }
 
     #[test]

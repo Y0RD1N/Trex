@@ -98,7 +98,7 @@ export const projectRequestFinish = (id: string, status: "answered" | "failed" |
 export const projectRequestAssign = (id: string, session: string, profile?: string): Promise<ProjectRequest> =>
   invoke("project_request_assign", { id, session, profile });
 
-export const projectRequestWorkspace = (id: string): Promise<string> => invoke("project_request_workspace", { id });
+export const projectRequestWorkspace = (id: string, worktreeRoot?: string): Promise<string> => invoke("project_request_workspace", { id, worktreeRoot: worktreeRoot || null });
 
 /** Repite una escritura en el diario si falla (p. ej., estaba ocupado): perderla dejaría una petición colgada horas. */
 export async function persist<T>(write: () => Promise<T>, attempts = 3): Promise<T | null> {

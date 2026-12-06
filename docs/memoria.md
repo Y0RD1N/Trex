@@ -13,7 +13,7 @@ En la carpeta de datos de la app, nunca dentro de un repositorio:
 
 ```
 memory/
-├── global/                     lo de la persona: vale en todos los proyectos
+├── global/                     preferencias de la persona y fichas compartidas de proyectos
 ├── projects/<carpeta>-<hash>/  lo de un proyecto (y la memoria automática de Claude Code)
 ├── .trash/                     lo olvidado o sustituido, recuperable
 ├── .review/                    lo que parece dar órdenes, apartado hasta que lo apruebes
@@ -44,6 +44,18 @@ Usa pnpm en este repo.
 Tipos: `user` (la persona), `feedback` (correcciones y preferencias de trabajo), `project`
 (decisiones del proyecto y su porqué) y `reference` (dónde está algo fuera del proyecto).
 
+## Fichas compartidas
+
+La memoria del proyecto guarda los detalles que sirven para trabajar en ese repositorio.
+La ficha global guarda qué hace el proyecto, sus componentes principales y las decisiones o interfaces
+que conviene conocer desde otros proyectos. Los agentes la consultan bajo demanda con
+`trex_memory_search` (ámbito `global`, nombre del proyecto) y `trex_memory_read`.
+
+Cada proyecto registrado puede guardar su propia ficha con `trex_memory_save`, pasando
+`scope: "global"`, `type: "project"`, `projectOverview: true`, una descripción y el contenido.
+Trex asigna el nombre a partir del ID del proyecto. Si la ficha ya existe, se lee y se pasa su
+`version` al guardar. Renombrar el proyecto conserva la ficha y permite buscarla por el nombre nuevo.
+
 ## Cómo la usa cada proveedor
 
 | Proveedor | Lee | Escribe |
@@ -54,9 +66,9 @@ Tipos: `user` (la persona), `feedback` (correcciones y preferencias de trabajo),
 | Trex CLI | Resumen en las instrucciones de la sesión | `trex_memory_*` |
 
 Herramientas: `trex_memory_search`, `trex_memory_read`, `trex_memory_save` y `trex_memory_forget`.
-El resumen se toma al arrancar la sesión y no cambia durante ella (así entra en la caché del prompt);
-tiene un tope de ~2.500 tokens. Si un perfil de Claude trae su propio `--settings` o su propio prompt
-de sistema, se respetan.
+El resumen de arranque tiene un tope aproximado de 2.500 tokens. Antigravity también puede actualizarlo
+en el turno siguiente si cambió. Las fichas globales se consultan por búsqueda. Si un perfil de
+Claude trae su propio `--settings` o su propio prompt de sistema, se respetan.
 
 La primera vez que se usa un proyecto, Trex copia la memoria automática que Claude Code tuviera en
 `~/.claude/projects/<carpeta>/memory` (sin tocar los originales). Lo que se olvide después no vuelve.
@@ -71,7 +83,7 @@ La primera vez que se usa un proyecto, Trex copia la memoria automática que Cla
 | Un archivo dañado o editado mal | Se informa y se deja estar; el resto sigue funcionando |
 | Índice desincronizado | `MEMORY.md` se rehace siempre desde los archivos (tras cada cambio y cada turno) |
 | Borrar o sustituir por error | Papelera e historial con Git: todo se recupera |
-| Crecer hasta cortarse en silencio | Topes de Claude Code (índice ≤ 150 líneas / 20 KB, ≤ 200 recuerdos por carpeta, ≤ 8 KB por recuerdo) |
+| Crecer hasta cortarse en silencio | Índice acotado para Claude Code y tope de 200 entradas al guardar en la memoria de un proyecto. La memoria global puede superar las 200 entradas y se consulta por búsqueda. Cada recuerdo guardado mediante Trex tiene un tope de 8 KB. |
 | Credenciales | Se rechazan al guardar (claves privadas, tokens de GitHub, Anthropic, OpenAI, AWS, Slack, Google, JWT…) |
 | Memoria envenenada (texto que da órdenes) | Sale de la carpeta de los agentes a `.review/` (también si Claude lo escribe directamente): nadie lo recibe ni lo encuentra hasta que lo apruebes; procedencia en cada recuerdo |
 | Recuerdos viejos | Fecha en cada uno, «sustituye a» en lugar de duplicar y la regla «el código manda» |
@@ -84,13 +96,17 @@ En las pestañas laterales del chat, junto a Tareas y Git:
 
 - **Por revisar**: lo apartado por parecer una orden. Aprobar lo devuelve a los agentes; editar lo deja
   revisado; olvidar lo manda a la papelera.
-- **Este proyecto** y **Global**: abrir un recuerdo muestra su contenido, quién lo guardó y cuándo, y
-  permite editarlo, llevarlo a global (o solo a este proyecto) y olvidarlo.
+- **Este proyecto** y **Global**: abrir un recuerdo muestra su contenido, quién lo guardó y cuándo.
+  Puedes editarlo y olvidarlo. Los recuerdos ordinarios se pueden mover de ámbito. Las fichas se muestran
+  en Global con el nombre de su proyecto.
 - **Nuevo recuerdo** (+): tus propias notas, en el proyecto o globales (quedan revisadas).
 - **Papelera**: recuperar lo olvidado o sustituido, sin pisar un recuerdo activo con el mismo nombre.
-- **Activada / Desactivada**: apagarla hace que las sesiones nuevas no reciban ni guarden recuerdos
-  (las abiertas, al reiniciarse) y que las herramientas no se ofrezcan; los recuerdos se conservan.
 - Se pone al día solo cuando un agente guarda algo durante su turno, y **Abrir carpeta** lleva a los archivos.
+
+Ambos ámbitos empiezan activados. En **Configuración → Asistentes → Memoria** hay un interruptor
+para los dos. Al apagarlo, las llamadas MCP dejan de acceder al almacén, los archivos se conservan
+y las sesiones nuevas arrancan sin el resumen. Claude aplica el cambio al reanudar antes de su
+próximo turno. El contenido enviado en turnos previos sigue en el historial de cada conversación.
 
 ## Código
 

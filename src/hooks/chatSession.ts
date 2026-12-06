@@ -55,6 +55,8 @@ export type ChatSessionOptions = {
   planningOnly?: boolean;
   /** Función de lectura del equipo; no sustituye las restricciones nativas. */
   planningInstruction?: string;
+  /** Respuesta automática con una conversación nueva y sin herramientas de coordinación. */
+  peerReply?: boolean;
   /**
    * La pestaña se ve. El proceso arranca la primera vez que se muestra: las
    * sesiones restauradas que no se abren no gastan memoria ni CPU.

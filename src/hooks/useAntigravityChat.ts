@@ -218,7 +218,10 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
         : acpPrompt(value, images, imageSupported);
       // Explicit context travels as text, including on resume; no private or undocumented injection channel.
       // It stays in the session history, so it is repeated only for a new/reloaded session or changed content.
-      const context = `<trex_context>\n${[INSTRUCTIONS, integrationInstructions("antigravity", integrationContext(latest.current, tools.current)), memoryInstructions(loadedMemory(latest.current.cwd))].filter(Boolean).join(" ")}${latest.current.planningInstruction ? `\n${latest.current.planningInstruction}` : ""}\n</trex_context>`;
+      const cwd = latest.current.cwd;
+      const memory = loadedMemory(cwd) ?? await loadMemory(cwd);
+      if (!isCurrent(token) || !connection.current || !session.current) return false;
+      const context = `<trex_context>\n${[INSTRUCTIONS, integrationInstructions("antigravity", integrationContext(latest.current, tools.current)), memoryInstructions(memory)].filter(Boolean).join(" ")}${latest.current.planningInstruction ? `\n${latest.current.planningInstruction}` : ""}\n</trex_context>`;
       const withContext = contextSent.current?.session !== session.current || contextSent.current.text !== context;
       if (withContext) prompt.unshift({ type: "text", text: context });
       const id = localId(), native = connection.current, nativeSession = session.current;

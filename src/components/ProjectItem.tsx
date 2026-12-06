@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
+import type { ReorderButton } from "../hooks/useSidebarReorder";
 import type { AgentActivity, LauncherProfile, Project } from "../types";
 import { AlertIcon, ChevronIcon, CopyIcon, EllipsisIcon, FolderIcon, MapIcon, PencilIcon, StarIcon, TerminalIcon, TrashIcon } from "./Icons";
 import DropdownMenu from "./DropdownMenu";
@@ -17,6 +18,7 @@ type Props = {
   project: Project;
   profiles: LauncherProfile[];
   active: boolean;
+  reorderButton?: ReorderButton;
   tabCount: number;
   activity: AgentActivity;
   expanded: boolean;
@@ -36,6 +38,7 @@ export default function ProjectItem({
   project,
   profiles,
   active,
+  reorderButton,
   tabCount,
   activity,
   expanded,
@@ -139,9 +142,10 @@ export default function ProjectItem({
           <button
             type="button"
             className="project-name project-select tip"
-            data-tip={`${project.name}\n${project.path}${activityText ? `\n${activityText}` : ""}\nDoble clic para renombrar`}
+            data-tip={`${project.name}\n${project.path}${activityText ? `\n${activityText}` : ""}\nDoble clic para renombrar${reorderButton ? "\nArrastra para ordenar · Alt + ↑ / ↓" : ""}`}
             aria-label={project.name}
             aria-describedby={activityText ? activityId : undefined}
+            {...reorderButton}
             onClick={(event) => { event.stopPropagation(); onSelect(); }}
           >
             <span

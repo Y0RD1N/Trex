@@ -66,3 +66,31 @@
 .git-commit textarea:focus { border-color: var(--accent-strong); outline: none; }
 .git-commit > small { color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal); }
 .chat-git-panel button:disabled { opacity: .45; cursor: default; }
+
+.git-pr-panel { padding: var(--sp-3); }
+.git-pr-panel[hidden] { display: none; }
+.git-pr-panel .git-empty { padding: var(--sp-3) var(--sp-1); }
+.git-pr-toolbar, .git-pr-card-heading, .git-pr-suggestion { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.git-pr-toolbar .chat-spinner { width: 13px; height: 13px; }
+.git-pr-form, .git-pr-list, .git-pr-card, .git-pr-suggestions { display: grid; gap: var(--sp-2); min-width: 0; }
+.git-pr-form, .git-pr-card, .git-pr-suggestions { padding: var(--sp-2-5); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-inset); }
+.git-pr-form { margin-top: var(--sp-2); font-size: var(--fs-xs); }
+.git-pr-form input { width: 100%; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text); font: inherit; }
+.git-pr-list { margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.git-pr-card { gap: var(--sp-1); font-size: var(--fs-xs); }
+.git-pr-card-heading a { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--sp-1-5); min-height: 24px; color: var(--accent-strong); font-family: var(--font-mono); text-decoration: none; }
+.git-pr-card-heading a:hover { text-decoration: underline; }
+.git-pr-state { min-width: 0; padding: 2px var(--sp-1-5); overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.git-pr-state.open, .git-pr-pass { color: var(--ok-text); }
+.git-pr-state.merged { color: var(--accent-strong); }
+.git-pr-state.closed { color: var(--danger-text); }
+.git-pr-card strong { overflow-wrap: anywhere; font-weight: var(--fw-semibold); }
+.git-pr-card small, .git-pr-details { min-width: 0; color: var(--text-dim); font-size: var(--fs-xs); }
+.git-pr-branches { overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.git-pr-details { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.git-pr-card p, .git-pr-form p { margin: var(--sp-1) 0 0; }
+.git-pr-suggestions { margin-top: var(--sp-3); }
+.git-pr-suggestions h3 { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.git-pr-suggestion > span { min-width: 0; overflow: hidden; font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.git-worktrees .git-hint, .git-worktrees > .git-error { margin: var(--sp-2) 0 0; }
+.git-worktrees .git-pr-card-heading > button { min-height: 24px; min-width: 24px; }

@@ -111,11 +111,12 @@ pub fn undo(cwd: &Path, id: &str, privacy: &crate::settings::PrivacySettings) ->
     let mut record = load(cwd, id)?;
     ensure!(record.state != "restored", "checkpoint already restored");
     let ws = crate::tools::Workspace::configured(cwd, privacy.clone())?;
-    for file in &record.files {
-        let path = ws.resolve(&file.path, true)?;
-        ws.require(&path)?;
+    let paths = record.files.iter().map(|file| ws.resolve(&file.path, true)).collect::<Result<Vec<_>>>()?;
+    let _locks = crate::edit_coordination::lock(paths.iter().map(PathBuf::as_path), &tokio_util::sync::CancellationToken::new())?;
+    for (file, path) in record.files.iter().zip(&paths) {
+        ws.require(path)?;
         let current = if path.exists() {
-            Some(fs::read_to_string(&path)?)
+            Some(fs::read_to_string(path)?)
         } else {
             None
         };
@@ -126,11 +127,12 @@ pub fn undo(cwd: &Path, id: &str, privacy: &crate::settings::PrivacySettings) ->
         );
     }
     let restore = (|| -> Result<()> {
-        for file in record.files.iter().rev() {
-            let path = ws.resolve(&file.path, true)?;
+        for (file, path) in record.files.iter().zip(&paths).rev() {
+            ensure!(ws.resolve(&file.path, true)? == *path, "restore target changed");
             if let Some(before) = &file.before {
-                crate::tools::execute_sync_restore(cwd, &file.path, before, privacy)?;
+                crate::tools::execute_sync_restore(&ws, path, file.after.clone(), before)?;
             } else if path.exists() {
+                ensure!(file.after.as_deref() == Some(fs::read_to_string(path)?.as_str()), "restore target changed");
                 fs::remove_file(path)?;
             }
         }

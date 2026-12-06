@@ -700,11 +700,23 @@ modelo y permisos del chat de origen. El encargo aparece en el hilo y en
 **Peticiones**, con un acceso al nuevo chat. El informe vuelve al chat de
 origen cuando acaba. Puedes escribir en cualquiera de las dos conversaciones.
 
-Si le pides una **rama aislada**, Trex crea un worktree desde el commit actual
-en `.trex-worktrees`, al lado del repositorio. La rama y los archivos quedan
-disponibles después de cerrar la pestaña. Los cambios pendientes de la carpeta
-original siguen allí. Los chats normales del proyecto comparten esa carpeta,
-así que conviene coordinar sus ediciones cuando coinciden.
+Si le pides una **rama aislada**, Trex crea un worktree desde el commit actual.
+Los worktrees se agrupan por repositorio bajo `.trex-worktrees`. Puedes elegir
+otra ubicación en **Ajustes → Proyectos → Espacios de trabajo Git**.
+
+En **Git → Espacios** puedes ver el estado de los worktrees y abrir su carpeta.
+Trex limpia el espacio y su rama local al comprobar que el trabajo llegó a la
+rama principal y que el espacio ya no se usa. También puedes pulsar **Limpiar
+integrados** para comprobarlo en el momento. Los cambios sin confirmar y los
+archivos locales como `.env` protegen el espacio. Los directorios de dependencias
+recreables con archivos de bloqueo en Git se limpian junto al worktree.
+
+En la carpeta compartida, `apply_patch` de Trex CLI combina cambios compatibles
+en un mismo archivo. Si dos parches cambian el mismo bloque, **Parche pendiente**
+muestra la versión en disco, la base y la propuesta. **Preparar resolución**
+añade al borrador una petición para que el agente revise ese bloque. Para
+ediciones del shell y de otros proveedores, las reservas y avisos de Trex
+ayudan a coordinar quién edita cada sección.
 
 En la paleta puedes abrir **Bandeja de atención**, **Buscar en conversaciones**
 y **Entregables del proyecto**. La bandeja reúne chats que requieren

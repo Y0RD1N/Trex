@@ -20,6 +20,8 @@ mod codex_models;
 mod files;
 mod git;
 mod git_panel;
+mod github_panel;
+mod worktrees;
 mod handoff;
 mod integrations;
 mod legacy_browser;
@@ -512,6 +514,8 @@ pub fn run() {
             coordination::coordination_leave,
             coordination::coordination_record_edits,
             coordination::coordination_ack_notes,
+            coordination::coordination_claim_reply,
+            coordination::coordination_finish_reply,
             coordination::coordination_release,
             coordination::coordination_tools,
             coordination::coordination_call,
@@ -544,6 +548,11 @@ pub fn run() {
             git::git_turn_state,
             git::git_turn_committed,
             git_panel::git_project_status,
+            github_panel::github_pull_request,
+            github_panel::github_branch_pull_requests,
+            worktrees::worktree_list,
+            worktrees::worktree_cleanup,
+            worktrees::worktree_directory_available,
             git_panel::git_project_diff,
             git_panel::git_project_action,
             git::git_branches,
@@ -555,6 +564,7 @@ pub fn run() {
             accounts::detect_account_dir,
             desktop_notification,
             memory::memory_session,
+            memory::memory_enabled,
             memory::memory_sync,
             memory::memory_list,
             memory::memory_tools,

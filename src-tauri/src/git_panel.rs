@@ -41,8 +41,17 @@ fn run(cwd: &str, args: &[&str], limit: usize, seconds: u64) -> Result<(Vec<u8>,
     .args(args)
     .env("GIT_TERMINAL_PROMPT", "0")
     .env("GCM_INTERACTIVE", "Never")
-    .env("GIT_OPTIONAL_LOCKS", "0")
-    .stdin(Stdio::null())
+    .env("GIT_OPTIONAL_LOCKS", "0");
+    capture_process(cmd, "Git", limit, seconds)
+}
+
+pub(crate) fn capture_process(
+    mut cmd: Command,
+    name: &str,
+    limit: usize,
+    seconds: u64,
+) -> Result<(Vec<u8>, bool), String> {
+    cmd.stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -52,9 +61,9 @@ fn run(cwd: &str, args: &[&str], limit: usize, seconds: u64) -> Result<(Vec<u8>,
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("No se pudo ejecutar Git: {e}"))?;
-    let out = child.stdout.take().ok_or("No se pudo leer Git.")?;
-    let err = child.stderr.take().ok_or("No se pudo leer Git.")?;
+        .map_err(|e| format!("No se pudo ejecutar {name}: {e}"))?;
+    let out = child.stdout.take().ok_or_else(|| format!("No se pudo leer {name}."))?;
+    let err = child.stderr.take().ok_or_else(|| format!("No se pudo leer {name}."))?;
     let (tx, rx) = mpsc::channel();
     let (etx, erx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -72,31 +81,31 @@ fn run(cwd: &str, args: &[&str], limit: usize, seconds: u64) -> Result<(Vec<u8>,
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(
-                    "Git tardó demasiado. Actualiza el estado antes de volver a intentarlo.".into(),
+                    format!("{name} tardó demasiado. Actualiza el estado antes de volver a intentarlo."),
                 );
             }
         }
     };
     let (bytes, clipped) = rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| "La salida de Git tardó demasiado.")?
+        .map_err(|_| format!("La salida de {name} tardó demasiado."))?
         .map_err(|e| e.to_string())?;
     let error = erx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| "La salida de Git tardó demasiado.")?
+        .map_err(|_| format!("La salida de {name} tardó demasiado."))?
         .map_err(|e| e.to_string())?
         .0;
     if !status.success() {
         let message = String::from_utf8_lossy(&error).trim().to_owned();
         return Err(if message.is_empty() {
-            "Git no pudo completar la operación.".into()
+            format!("{name} no pudo completar la operación.")
         } else {
             message
         });
     }
     Ok((bytes, clipped))
 }
-fn text(cwd: &str, args: &[&str]) -> Result<String, String> {
+pub(crate) fn text(cwd: &str, args: &[&str]) -> Result<String, String> {
     let (bytes, clipped) = run(cwd, args, LIMIT, 10)?;
     if clipped {
         return Err("La respuesta de Git es demasiado grande.".into());

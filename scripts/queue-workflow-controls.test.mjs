@@ -9,13 +9,14 @@ import { load } from "./ts-loader.mjs";
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
-const dependencies = Object.fromEntries(await Promise.all(names.map(async name => [`../${name}`, await load(name)])));
+const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict"].map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
 // Questions to other projects stay off: no chat has any pending answer.
 dependencies["../hooks/useSessionRequests"] = { useSessionRequests: () => [], useProjectOrphans: () => [], useIncomingMessages: () => [] };
 dependencies["../hooks/useIncomingChanges"] = { useIncomingChanges: () => ({ requests: [], sending: () => false }) };
 dependencies["../hooks/useChatGitChanges"] = { useChatGitChanges: () => ({ prepare: async () => {}, turns: {} }) };
+dependencies["../hooks/useChatPullRequests"] = { useChatPullRequests: () => ({ key: "offline", links: [], updated: "", enabled: false, add: noop }) };
 // Voice dictation stays off: the microphone button is idle and never opens the microphone.
 dependencies["../hooks/useDictation"] = { useDictation: () => ({ active: false, starting: false, finishing: false, error: null, toggle: () => {}, stop: () => null, cancel: () => {} }) };
 dependencies["../browserConnection"] = { syncChromeMode: () => {}, chromeAvailable: () => false, connectChromeStdio: async () => null, connectChrome: async () => null };
@@ -23,7 +24,7 @@ dependencies["../browserConnection"] = { syncChromeMode: () => {}, chromeAvailab
 dependencies["../memory"] = (memory => ({ ...memory, loadMemory: async () => memory.MEMORY_OFF, loadedMemory: () => memory.MEMORY_OFF, syncMemorySoon: () => {} }))(await load("memory"));
 const sources = {
   stable: "hooks/useStableCallback.ts", workflow: "hooks/useAgentWorkflow.ts", trex: "hooks/useTrexChat.ts",
-  panel: "components/ChatView.tsx", room: "components/AgentRoomView.tsx", motion: "motion.ts",
+  panel: "components/ChatView.tsx", room: "components/AgentRoomView.tsx", peerReply: "components/PeerReply.tsx", motion: "motion.ts",
 };
 const compiled = Object.fromEntries(await Promise.all(Object.entries(sources).map(async ([name, path]) => {
   const source = await readFile(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -116,7 +117,7 @@ function uiModule(name) {
   } }));
   return ui.get(name);
 }
-const uiPaths = new Set(["./chat/BrowserMenu","./AgentIcon", "./AgentRoomToolbar", "./Select", "./Icons", "./chat/ChatItems", "./chat/ModelMenu",
+const uiPaths = new Set(["./PeerReply", "./chat/PatchConflict", "./chat/BrowserMenu","./AgentIcon", "./AgentRoomToolbar", "./Select", "./Icons", "./chat/ChatItems", "./chat/ModelMenu",
   "./chat/ComposerSettings", "./chat/UsageMenu", "./chat/SharedFiles", "./ImageViewer", "./chat/QuestionPanel",
   "./chat/Suggestions", "./chat/WorkSummary", "./chat/BranchMenu", "./chat/GitPanel", "./chat/QueuedMessages", "./chat/ComposerPanel", "./chat/BackgroundTerminals", "./chat/TaskPanel", "./chat/MemoryPanel", "./chat/AgentActivity", "./chat/ChatWelcome", "./AccountUsage", "./chat/PeerSessions", "./chat/ProjectQuestions", "./chat/ProjectChanges"]);
 function environment() {
@@ -171,6 +172,60 @@ function panelModule(env, overrides = {}) {
     "../hooks/useAntigravityChat": { useAntigravityChat: forbidden("Antigravity hook outside its test host") },
     "../hooks/useTrexChat": { useTrexChat: forbidden("Trex hook outside its mock host") }, "../hooks/useCoordination": offlineCoordination, ...overrides });
 }
+
+test("a busy chat answers via a separate read-only session and forwards its final reply", async t => {
+  const render = host(t).render;
+  const renderWorker = host(t).render;
+  const renderTurn = host(t).render;
+  const env = environment();
+  const { initialChatState } = dependencies["../chatState"];
+  const { peerRepliesInFlight, notesFor } = dependencies["../coordination"];
+  const claimed = [], finished = [], sends = [];
+  const note = { id: "questions-for-busy-chat", to: "busy", from: "asking", canDelegate: true, kind: "message", text: "¿Qué archivos puedo revisar?", at: 1 };
+  const project = "D:/projects/trex";
+  const coordination = { board: { notes: [note], sessions: [], claims: [] }, session: "busy", project };
+  const parent = { provider: "codex", state: { ...initialChatState(), process: "ready", pendingTurns: 0 } };
+  let worker = { state: { ...initialChatState(), process: "ready" }, queue: { ready: true },
+    send: async prompt => { sends.push(prompt); return true; } };
+  const { default: PeerReply } = evaluate("peerReply", env, {
+    "../api": { gitBranch: async () => "main" },
+    "@tauri-apps/api/core": { invoke: async () => ({ files: { "src/active.ts": "M" } }) },
+    "../coordination": { ...dependencies["../coordination"], coordinationHub: { spendWake: () => true, refresh: async () => {} },
+      coordinationClaimReply: async (...args) => { claimed.push(args); return { note, recentEdits: ["src/active.ts"] }; },
+      coordinationFinishReply: async (...args) => { finished.push(args); return true; } },
+    "../hooks/useCodexChat": { useCodexChat: () => worker },
+    "../hooks/useClaudeChat": { useClaudeChat: forbidden("Claude hook") },
+    "../hooks/useTrexChat": { useTrexChat: forbidden("Trex hook") },
+  });
+  const options = { ...baseProps(), conversationId: "main-conversation" };
+  const component = () => PeerReply({ coordination, parent, options });
+  assert.equal(render(component), null);
+  assert.equal(claimed.length, 0);
+  parent.state.pendingTurns = 1;
+  render(component);
+  assert.deepEqual(notesFor(coordination.board, "busy"), [], "the main chat cannot receive the in-flight note");
+  await flush();
+  const runtime = render(component);
+  assert.deepEqual(claimed, [[project, "busy", note.id]]);
+  assert.equal(runtime.props.job.options.planningOnly, true);
+  assert.equal(runtime.props.job.options.conversationId, null);
+  const renderReply = () => {
+    const turn = renderWorker(() => runtime.type(runtime.props));
+    renderTurn(() => turn.type(turn.props));
+  };
+  renderReply();
+  await flush();
+  assert.equal(sends.length, 1);
+  assert.match(sends[0], /src\/active\.ts/);
+  worker = { ...worker, state: { ...worker.state, lastCompletion: { status: "completed", itemIds: ["answer"] },
+    items: [{ id: "answer", kind: "text", final: true, text: "Puedes revisar las pruebas de iconos." }] } };
+  renderReply();
+  await flush();
+  assert.equal(parent.state.pendingTurns, 1);
+  assert.deepEqual(finished, [[project, "busy", note.id, "Puedes revisar las pruebas de iconos."]]);
+  assert.equal(peerRepliesInFlight.has(note.id), false);
+  assert.equal(render(component), null);
+});
 
 function queueStore(messages = [], trace = []) {
   let snapshot = { messages: structuredClone(messages), receipt: null, outbox: [] };

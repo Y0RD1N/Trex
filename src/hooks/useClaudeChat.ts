@@ -26,7 +26,7 @@ import { useMessageQueue } from "./useMessageQueue";
 import { deliverInbox, InboxRequests, INBOX_SERVER, INBOX_WAKE } from "../messageQueue";
 import { CLAUDE_INBOX_TOOL, MCP_TASK_TOOL, claudeInboxInitialize, claudeInboxReply } from "../inboxProtocol";
 import { COORDINATION_TOOLS, coordinationCall, coordinationTools } from "../coordination";
-import { MEMORY_TOOLS, loadMemory, loadedMemory } from "../memory";
+import { MEMORY_OFF, MEMORY_TOOLS, claudeMemoryEnv, loadMemory, loadedMemory, memorySettingRevision } from "../memory";
 import { isProjectRequestTool, PROJECT_REQUEST_TOOLS, projectRequestTools } from "../projectRequests";
 import { IS_WINDOWS } from "../platform";
 import { assertClaudePlanningMode, claudePlanningArgs, claudeProfilePermissionMode, claudePlanningExitResponse, claudePlanningFlags } from "../workflowSafety";
@@ -113,6 +113,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
   const plannerModeRef = useRef<unknown>(null);
   const processReadyRef = useRef<Promise<string | null> | null>(null);
   const readyProcessRef = useRef<string | null>(null);
+  const processMemoryRevision = useRef(-1);
   const startupRef = useRef<AbortController | null>(null);
   const localRequestsRef = useRef(new Map<AbortController, { id: string | null; onCancel?: () => void }>());
   const issuedMessagesRef = useRef(new Set<string>());
@@ -160,7 +161,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
   }, [state.pendingMessageIds]);
   /** Tras empezar una conversación nueva, la de la pestaña ya no se reanuda. */
   const freshRef = useRef(false);
-  const conversationOverrideRef = useRef(false);
+  const conversationOverrideRef = useRef(options.peerReply === true);
   const editingRef = useRef(false);
   const skillsRequestRef = useRef<Promise<void> | null>(null);
   const commandsSignatureRef = useRef("");
@@ -356,7 +357,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
           () => inboxRequests.current.read(`${procId}:${message.request_id}`, queue.client.read), guidance.integrations, { appended: guidance.appended,
             // Preguntas y encargos a otros proyectos: solo en un chat normal (quien recibe la respuesta), con la
             // función encendida y fuera de un chat que está atendiendo una.
-            coordination: { tools: () => Promise.all([coordinationTools(), options.projectRequests ? projectRequestTools(cwd, peer).catch(() => []) : []])
+            coordination: options.peerReply ? undefined : { tools: () => Promise.all([coordinationTools(), options.projectRequests ? projectRequestTools(cwd, peer).catch(() => []) : []])
               .then(([own, projects]) => [...own, ...projects]),
               call: (name, args) => !options.projectRequests && isProjectRequestTool(name)
                 ? Promise.resolve({ content: [{ type: "text", text: "Este chat no puede pedir nada a otros proyectos." }], isError: true })
@@ -465,21 +466,23 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
           message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message })), startup.signal) : null;
         const apps = appsConfig ? browserConfigForShell(appsConfig, shell) : null;
         appsBoundRef.current = !!apps;
-        const profileArgs = planningOnly || (accessEnabled && chosenMode) ? claudePlanningArgs(args, IS_WINDOWS && shell !== "wsl", conversationOverrideRef.current)
+        const profileArgs = planningOnly || (accessEnabled && chosenMode) ? claudePlanningArgs(args, IS_WINDOWS && shell !== "wsl", conversationOverrideRef.current, callbacks.current.peerReply)
           : conversationOverrideRef.current ? withoutConversationArgs(args) : args;
         // Only what this process really has: accessibility and apps, and installed applications.
         const integrations = integrationContext(callbacks.current, { available, a11y: !!a11y, apps: apps ? wantApps : [] });
         // Memoria de Trex: su carpeta del proyecto y lo global (sin ella el chat arranca igual).
-        const memory = loadedMemory(cwd) ?? await whileCurrent(loadMemory(cwd), startup.signal);
+        const memoryRevision = memorySettingRevision();
+        const memory = callbacks.current.peerReply ? MEMORY_OFF : loadedMemory(cwd) ?? await whileCurrent(loadMemory(cwd), startup.signal);
         const flags = claudeChatFlags(profileArgs, resumeId, { model: current.modelChoice, effort: current.effortChoice, mode: chosenMode, integrations,
-          rolePolicy: planningOnly ? callbacks.current.planningInstruction : null, memory });
+          rolePolicy: planningOnly ? callbacks.current.planningInstruction : null, memory, shell });
         launchGuidanceRef.current = { integrations, appended: flags.includes("--append-system-prompt") };
         if (accessEnabled && chosenMode && ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"].includes(chosenMode)
           && !flags.includes("--permission-mode") && !(chosenMode === "bypassPermissions" && /(^|\s)--restricted(\s|=|$)/.test(profileArgs ?? ""))) flags.push("--permission-mode", chosenMode);
         const teamConfig = callbacks.current.team ? browserConfigForShell(await agentTeamMcpConfig(callbacks.current.team), shell) : null;
         startup.signal.throwIfAborted();
         // El navegador de la persona (extensión de trex): solo si lo activó en Ajustes.
-        const chrome = chromeAvailable() ? await whileCurrent(connectChrome(sessionId, chosenMode, planningOnly, shell, { label: callbacks.current.chatLabel, cwd }), startup.signal) : null;
+        const chrome = !callbacks.current.peerReply && chromeAvailable() ? await whileCurrent(connectChrome(sessionId, chosenMode, planningOnly, shell, { label: callbacks.current.chatLabel, cwd }), startup.signal) : null;
+        if (callbacks.current.peerReply) flags.push("--strict-mcp-config", "--no-session-persistence", "--tools", "Read,Glob,Grep");
         if (desktop || a11y || apps || teamConfig || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: {
           ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}),
           ...(desktop ? { trex_desktop: desktop } : {}), ...(a11y ? { [A11Y_SERVER]: a11y } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}), ...(teamConfig ? { trex_team: { command: teamConfig.command, args: teamConfig.args, timeout: 1900000 } } : {}),
@@ -491,12 +494,13 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         if (accessEnabled) initialization ??= initializationWait();
         const procId = await whileCurrent(agent.spawn({
           cwd, command: command?.trim() || "claude", profileArgs, shell,
-          env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...(teamConfig ? { CLAUDE_AUTO_BACKGROUND_TASKS: "0" } : {}) },
+          env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory), ...(teamConfig ? { CLAUDE_AUTO_BACKGROUND_TASKS: "0" } : {}) },
           flags: planningOnly ? claudePlanningFlags(flags) : flags,
         }), startup.signal);
         if (!procId) { initialization?.ready("El arranque de Claude fue sustituido."); return null; }
         startup.signal.throwIfAborted();
         readyProcessRef.current = procId;
+        processMemoryRevision.current = memoryRevision;
         dispatch({ type: "spawned" });
         callbacks.current.onRunning(sessionId);
         // Modelos disponibles, modelo/esfuerzo en uso y contexto (el de la conversación reanudada), antes del primer mensaje.
@@ -579,9 +583,13 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       request.signal.throwIfAborted();
       dispatch({ type: "send", id, text: display, previews, now: Date.now() });
       if (!processReadyRef.current) void start(false, request);
-      const ready = processReadyRef.current!;
+      let procId = await whileCurrent(processReadyRef.current!, request.signal);
+      if (procId && processMemoryRevision.current !== memorySettingRevision() && !issuedMessagesRef.current.size && !callbacks.current.peerReply) {
+        // Reanuda con los nuevos ajustes antes de enviar, sin interrumpir un turno en curso.
+        void start(false, request);
+        procId = await whileCurrent(processReadyRef.current!, request.signal);
+      }
       const plannerReady = plannerReadyRef.current;
-      const procId = await whileCurrent(ready, request.signal);
       if (planningOnly && plannerReady) {
         await whileCurrent(plannerReady, request.signal);
         assertClaudePlanningMode(plannerModeRef.current);
@@ -638,9 +646,10 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       appsBoundRef.current = !!apps;
       const profileArgs = planningOnly || (accessEnabled && chosenMode) ? claudePlanningArgs(args, IS_WINDOWS && shell !== "wsl", true) : withoutConversationArgs(args);
       const integrations = integrationContext(callbacks.current, { available, a11y: !!a11y, apps: apps ? wantApps : [] });
+      const memoryRevision = memorySettingRevision();
       const memory = loadedMemory(cwd) ?? await whileCurrent(loadMemory(cwd), request.signal);
       const chatFlags = claudeChatFlags(profileArgs, point ? current.sessionId : null,
-        { model: current.modelChoice, effort: current.effortChoice, mode: chosenMode, integrations, rolePolicy: planningOnly ? callbacks.current.planningInstruction : null, memory });
+        { model: current.modelChoice, effort: current.effortChoice, mode: chosenMode, integrations, rolePolicy: planningOnly ? callbacks.current.planningInstruction : null, memory, shell });
       launchGuidanceRef.current = { integrations, appended: chatFlags.includes("--append-system-prompt") };
       const flags = planningOnly ? claudePlanningFlags(chatFlags) : chatFlags;
       if (accessEnabled && chosenMode && ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"].includes(chosenMode)
@@ -668,10 +677,11 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       startupRef.current = request;
       readyProcessRef.current = null;
       const procId = await whileCurrent(agent.spawn({ cwd, command: command?.trim() || "claude", profileArgs, flags, shell,
-        env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome) } }), request.signal);
+        env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory) } }), request.signal);
       if (!procId) throw new Error("La sesión se cerró mientras se preparaba la edición.");
       request.signal.throwIfAborted();
       readyProcessRef.current = procId;
+      processMemoryRevision.current = memoryRevision;
       // El prefijo solo se sustituye cuando el CLI confirma que aceptó la reanudación.
       initialization ??= initializationWait();
       const waiting = initialization;

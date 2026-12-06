@@ -707,6 +707,21 @@ body.dragging-sidebar .sidebar { transition: none; }
 }
 .sidebar-project-section { display: flex; flex-direction: column; gap: 2px; }
 .sidebar-project-section + .sidebar-project-section { margin-top: var(--sp-3); }
+.project-group { position: relative; }
+:is(.project-select, .session-select)[draggable="true"] { cursor: grab; }
+:is(.project-group, .session-row)[data-reorder-source] { opacity: .48; }
+:is(.project-group, .session-row)[data-reorder-insert]::after {
+  position: absolute;
+  z-index: var(--z-raised);
+  inset-inline: var(--sp-1);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-strong);
+  content: "";
+  pointer-events: none;
+}
+:is(.project-group, .session-row)[data-reorder-insert="before"]::after { top: 0; }
+:is(.project-group, .session-row)[data-reorder-insert="after"]::after { bottom: 0; }
 /* Título de sección con regla: «Favoritos ──────── 1», como el rótulo de un cuadro en una terminal. */
 .sidebar-section-label {
   display: flex;

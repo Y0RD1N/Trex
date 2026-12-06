@@ -4,7 +4,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use serde::Serialize;
 
-fn run_git(cwd: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
+pub(crate) fn run_git(cwd: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(cwd).args(args).env("GIT_TERMINAL_PROMPT", "0")
         .env_remove("GIT_DIR").env_remove("GIT_COMMON_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
@@ -50,8 +50,12 @@ fn git(cwd: &str, args: &[&str]) -> Option<String> {
     run_git(cwd, args, Duration::from_secs(3)).ok().filter(|text| !text.is_empty())
 }
 
-/// Crea una rama y conserva su carpeta incluso cuando se cierra la pestaña.
-pub(crate) fn chat_worktree(cwd: &str, id: &str) -> Result<String, String> {
+/// Crea o recupera el espacio administrado del encargo.
+pub(crate) fn chat_worktree(cwd: &str, id: &str, root: Option<&str>) -> Result<String, String> {
+    crate::git_panel::with_repo_lock(cwd, || create_chat_worktree(cwd, id, root))
+}
+
+fn create_chat_worktree(cwd: &str, id: &str, root: Option<&str>) -> Result<String, String> {
     use std::path::Path;
     let key = id.strip_prefix("q-").filter(|key| !key.is_empty() && key.len() <= 80
         && key.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')).ok_or("Identificador de encargo no válido.")?;
@@ -62,13 +66,13 @@ pub(crate) fn chat_worktree(cwd: &str, id: &str) -> Result<String, String> {
     let canonical_top = top.canonicalize().map_err(|error| error.to_string())?;
     let canonical_cwd = Path::new(cwd).canonicalize().map_err(|error| error.to_string())?;
     let relative = canonical_cwd.strip_prefix(&canonical_top).map_err(|error| error.to_string())?;
-    let parent = top.parent().ok_or("El repositorio necesita una carpeta superior para el espacio Git.")?;
-    let store = parent.join(".trex-worktrees");
-    std::fs::create_dir_all(&store).map_err(|error| error.to_string())?;
-    if store.canonicalize().map_err(|error| error.to_string())? != parent.canonicalize().map_err(|error| error.to_string())?.join(".trex-worktrees") {
-        return Err("La carpeta de espacios Git apunta fuera de su ubicación prevista.".into());
+    if !relative.as_os_str().is_empty() {
+        let object = format!("HEAD:{}", relative.to_string_lossy().replace('\\', "/"));
+        if run_git(cwd, &["cat-file", "-t", &object], timeout).ok().as_deref() != Some("tree") {
+            return Err("La carpeta de este proyecto todavía no existe en el commit de partida.".into());
+        }
     }
-    let worktree = store.join(key);
+    let worktree = crate::worktrees::location(cwd, &canonical_top, id, root)?;
     let path = worktree.to_str().ok_or("La carpeta de trabajo no tiene una ruta compatible.")?;
     let branch = format!("trex/chat-{key}");
     if worktree.exists() {
@@ -82,12 +86,20 @@ pub(crate) fn chat_worktree(cwd: &str, id: &str) -> Result<String, String> {
     } else {
         run_git(cwd, &["worktree", "add", "-b", &branch, path, "HEAD"], Duration::from_secs(120))?;
     }
+    crate::worktrees::register(cwd, path, id)?;
     let workspace = worktree.join(relative);
     let checked = workspace.canonicalize().map_err(|_| "La carpeta de este proyecto todavía no existe en el commit de partida.")?;
     if !checked.is_dir() || !checked.starts_with(worktree.canonicalize().map_err(|error| error.to_string())?) {
         return Err("La carpeta del proyecto debe quedar dentro del espacio de trabajo.".into());
     }
-    Ok(workspace.to_string_lossy().into_owned())
+    let absolute = checked.to_string_lossy();
+    #[cfg(windows)]
+    {
+        if let Some(unc) = absolute.strip_prefix(r"\\?\UNC\") { return Ok(format!("//{}", unc.replace('\\', "/"))); }
+        return Ok(absolute.strip_prefix(r"\\?\").unwrap_or(&absolute).replace('\\', "/"));
+    }
+    #[cfg(not(windows))]
+    Ok(absolute.into_owned())
 }
 
 #[derive(Serialize)]
@@ -279,8 +291,8 @@ mod tests {
         std::fs::write(&source, "local\n").unwrap();
         let path = original.0.join("módulo");
         let cwd = path.to_str().unwrap();
-        let workspace = chat_worktree(cwd, "q-abc-123").unwrap();
-        assert_eq!(chat_worktree(cwd, "q-abc-123").unwrap(), workspace);
+        let workspace = chat_worktree(cwd, "q-abc-123", None).unwrap();
+        assert_eq!(chat_worktree(cwd, "q-abc-123", None).unwrap(), workspace);
         assert_eq!(std::fs::read_to_string(std::path::Path::new(&workspace).join("archivo.txt")).unwrap().trim_end(), "base");
         assert_eq!(std::fs::read_to_string(source).unwrap(), "local\n");
         assert_eq!(original.git(&["branch", "--show-current"]), "main");

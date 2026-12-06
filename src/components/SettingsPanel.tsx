@@ -26,6 +26,7 @@ import { parseShortcut } from "../paste";
 import { bindingError } from "../shortcuts";
 import ShortcutSettings from "./ShortcutSettings";
 import NotificationsSettings from "./NotificationsSettings";
+import MemorySettings from "./MemorySettings";
 import AgentIcon from "./AgentIcon";
 import BrandMark from "./BrandMark";
 import SettingInfo from "./SettingInfo";
@@ -60,6 +61,7 @@ const SECTIONS = [
   { id: "terminal", label: "Texto" },
   { id: "cursor", label: "Cursor" },
   { id: "profiles", label: "Asistentes" },
+  { id: "memory", label: "Memoria" },
   { id: "projects", label: "Proyectos" },
   { id: "voice", label: "Voz" },
   { id: "browser", label: "Navegador" },
@@ -74,7 +76,7 @@ type SectionId = typeof SECTIONS[number]["id"];
 const GROUPS: { id: string; label: string; icon: ReactNode; pages: SectionId[] }[] = [
   { id: "general", label: "General", icon: <LayoutIcon size={16} />, pages: ["appearance", "sessions", "notifications"] },
   { id: "terminal", label: "Terminal", icon: <TerminalIcon size={16} />, pages: ["terminal", "cursor"] },
-  { id: "profiles", label: "Asistentes", icon: <ProfilesIcon />, pages: ["profiles"] },
+  { id: "profiles", label: "Asistentes", icon: <ProfilesIcon />, pages: ["profiles", "memory"] },
   { id: "projects", label: "Proyectos", icon: <FolderIcon size={16} />, pages: ["projects"] },
   { id: "voice", label: "Voz", icon: <MicIcon size={16} />, pages: ["voice"] },
   { id: "connections", label: "Conexiones", icon: <GlobeIcon size={16} />, pages: ["browser", "integrations", "remote"] },
@@ -145,6 +147,14 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
   const patchLauncher = (partial: Partial<ProjectLauncherSettings>): void =>
     setDraft(previous => ({ ...previous, projectLauncher: { ...previous.projectLauncher, ...partial } }));
   const [rootNotice, setRootNotice] = useState("");
+  const [worktreeNotice, setWorktreeNotice] = useState("");
+  const chooseWorktreeRoot = async (): Promise<void> => {
+    setWorktreeNotice("");
+    try {
+      const folder = await openFolderDialog({ directory: true, multiple: false, title: "Carpeta para worktrees de Trex" });
+      if (typeof folder === "string" && folder) patch({ worktreeRoot: folder });
+    } catch { setWorktreeNotice("No se pudo abrir el selector de carpetas."); }
+  };
   const addRoot = async (): Promise<void> => {
     setRootNotice("");
     let folder: string | string[] | null = null;
@@ -351,6 +361,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 onBusyChange={changeProfileBusy}
                 onChange={(profiles, defaultProfileId) => patch({ profiles, defaultProfileId })} />}
               {item.id === "profiles" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
+              {item.id === "memory" && section === "memory" && <MemorySettings />}
 
               {item.id === "browser" && section === "browser" && <div className="browser-settings"><ChromeBridgeSettings /></div>}
               {item.id === "integrations" && section === "integrations" && <IntegrationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} desktopEnabled={draft.desktopEnabled} onDesktopChange={desktopEnabled => patch({ desktopEnabled })} a11yEnabled={draft.a11yEnabled} onA11yChange={a11yEnabled => patch({ a11yEnabled })} a11yKeyboard={draft.a11yKeyboard} onA11yKeyboardChange={a11yKeyboard => patch({ a11yKeyboard })} a11yWindowCapture={draft.a11yWindowCapture} onA11yWindowCaptureChange={a11yWindowCapture => patch({ a11yWindowCapture })} />}
@@ -361,6 +372,15 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
               {item.id === "notifications" && <NotificationsSettings settings={draft} onChange={patch} />}
 
               {item.id === "projects" && <>
+                <div className="settings-block">
+                  <div className="settings-block-head">
+                    <h4>Espacios de trabajo Git<SettingInfo text="Trex agrupa los worktrees por repositorio y libera los espacios integrados cuando se cierra su último chat. Los cambios locales y los archivos ignorados quedan protegidos." /></h4>
+                    <button type="button" className="btn btn-small" onClick={() => void chooseWorktreeRoot()}><FolderIcon size={14} />Elegir carpeta</button>
+                  </div>
+                  <p className="settings-hint" title={draft.worktreeRoot}>{draft.worktreeRoot || "Ubicación predeterminada · .trex-worktrees junto al repositorio"}</p>
+                  {draft.worktreeRoot && <button type="button" className="btn btn-small btn-ghost" onClick={() => patch({ worktreeRoot: "" })}>Usar ubicación predeterminada</button>}
+                  {worktreeNotice && <p className="settings-hint" role="status">{worktreeNotice}</p>}
+                </div>
                 <div className="settings-block">
                   <div className="settings-block-head">
                     <h4>Carpetas de proyectos<SettingInfo text="Cada subcarpeta de estas carpetas aparece en el lanzador como un proyecto. Al abrirla con un agente se añade sola a trex." /></h4>

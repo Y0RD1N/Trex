@@ -154,7 +154,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
   /** El hilo ya se abrió en esta pestaña: al reanudar no se vuelve a pintar su historial. */
   const historyLoadedRef = useRef(false);
   /** Tras empezar una conversación nueva, la de la pestaña ya no se reanuda. */
-  const freshRef = useRef(false);
+  const freshRef = useRef(options.peerReply === true);
   const editingRef = useRef(false);
   const deliveryTailRef = useRef<Promise<unknown>>(Promise.resolve());
   const deliveryEpochRef = useRef(0);
@@ -373,13 +373,14 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
 
   const threadOverrides = useCallback((overrides: Json): Json => {
     if (planningOnly) return codexPlanningThread({ ...overrides,
+      ...(callbacks.current.peerReply ? { cwd, config: { ...record(overrides.config), mcp_servers: {} } } : {}),
       ...(choicesRef.current.model ? { model: choicesRef.current.model } : {}) }, callbacks.current.planningInstruction);
     const mode = choicesRef.current.mode;
     if (!browserBindingRef.current || !mode) return overrides;
     const permissions = selectedPermissions(mode);
     return { ...overrides, ...permissions, config: { ...record(overrides.config),
       sandbox_mode: permissions.sandbox, approval_policy: permissions.approvalPolicy } };
-  }, [planningOnly]);
+  }, [cwd, planningOnly]);
 
   // doctor only proves the component is installed. Verify this exact native
   // thread received the bound tools before any user/model turn can be sent.
@@ -439,6 +440,11 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     if (planningOnly) assertCodexPlanningThread(response);
     const threadId = response?.thread?.id;
     if (!threadId) throw new Error("Codex no devolvió la conversación.");
+    if (callbacks.current.peerReply) {
+      const servers = await request<Json>("mcpServerStatus/list", { threadId, detail: "toolsAndAuthOnly", limit: 1 }, procId);
+      if (!Array.isArray(servers.data) || servers.data.length > 0 || servers.nextCursor)
+        throw new Error("Codex no confirmó un chat de respuesta sin conexiones MCP.");
+    }
     resumeThreadRef.current = threadId;
     confirmBrowserThread(response, threadId, procId);
     await confirmBrowserTools(threadId, procId);
@@ -537,7 +543,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         const wantApps = appsWanted(callbacks.current.integrations, availableRef.current);
         if (callbacks.current.desktopEnabled || callbacks.current.a11yEnabled || wantApps.length > 0) browserBindingRef.current = { mode: bindingMode, pending: true };
         // The same identity as the chat's coordination hook (useCoordination): queue id or session id.
-        const config = await messageQueueMcpConfig(callbacks.current.queueId ?? sessionId, false,
+        const config = callbacks.current.peerReply ? {} : await messageQueueMcpConfig(callbacks.current.queueId ?? sessionId, false,
           { session: callbacks.current.queueId ?? sessionId, project: cwd, requests: callbacks.current.projectRequests === true });
         if (!isCurrent()) return;
         // Memoria de Trex: el resumen para las instrucciones de los hilos (sin ella, el chat sigue igual).
@@ -580,7 +586,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
           [`mcp_servers.${A11Y_SERVER}.default_tools_approval_mode`]: bindingMode === "full" ? "approve" : "prompt",
         });
         // El navegador de la persona (extensión de trex): opcional, nunca impide abrir el hilo.
-        const chrome = chromeAvailable() ? await connectChrome(sessionId, browserChoice(bindingMode), planningOnly, shell, { label: callbacks.current.chatLabel, cwd }) : null;
+        const chrome = !callbacks.current.peerReply && chromeAvailable() ? await connectChrome(sessionId, browserChoice(bindingMode), planningOnly, shell, { label: callbacks.current.chatLabel, cwd }) : null;
         if (!isCurrent()) return;
         if (chrome) Object.assign(inboxConfigRef.current, {
           [`mcp_servers.${CHROME_SERVER}.url`]: chrome.url, [`mcp_servers.${CHROME_SERVER}.bearer_token_env_var`]: CHROME_TOKEN_ENV,

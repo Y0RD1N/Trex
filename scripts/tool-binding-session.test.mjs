@@ -23,6 +23,7 @@ async function declarations(file, exports, transform = source => source) {
 // replies. Every provider hook and reducer is production code.
 const base = await declarations("./queue-send-now.test.mjs", ["harness", "flush", "deferred", "dependencies"], body => {
   const replacements = [
+    ['react: hooks,', 'react: hooks, "../memory": { ...dependencies["../memory"], ...extra.memory },'],
     ['claudeRewindPoint: async () => null },', 'claudeRewindPoint: async () => null, ...extra.api },'],
     ['extra.planningOnly ? "plan" : "default", commands:',
       'extra.nativePermissionMode ? extra.nativePermissionMode(spawns.find(spawn => spawn.id === request.process)?.request, request) : (extra.planningOnly ? "plan" : "default"), commands:'],
@@ -143,6 +144,51 @@ test("Codex retires an old tool inventory reply after an idle permission change"
 test("Codex without bound tools adds no inventory queries",async t=>{
   const h=harness(t,"codex",{desktopEnabled:false});assert.equal(await send(h),true);
   assert.ok(!h.writes.some(write=>write.method==="mcpServerStatus/list"));
+});
+test("a Codex peer reply opens a fresh read-only thread without coordination tools", async t => {
+  const h = harness(t, "codex", { peerReply: true, planningOnly: true, desktopEnabled: false,
+    conversationId: "main-thread", args: "--cd D:/wrong-project", mcpStatus: { data: [] } });
+  assert.equal(await send(h), true);
+  assert.ok(!h.writes.some(write => write.method === "thread/resume"));
+  const start = h.writes.find(write => write.method === "thread/start").params;
+  assert.equal(start.cwd, cwd);
+  assert.equal(start.sandbox, "read-only");
+  assert.deepEqual(start.config.mcp_servers, {});
+  assert.equal(start.config["mcp_servers.trex_inbox.command"], undefined);
+});
+test("a Codex peer reply fails before sending when a configured MCP server is still present", async t => {
+  const h = harness(t, "codex", { peerReply: true, planningOnly: true, desktopEnabled: false,
+    mcpStatus: { data: [{ name: "configured-server" }] } });
+  assert.equal(await send(h), false);
+  assert.equal(h.userWrites.length, 0);
+});
+test("a Claude peer reply strips conversation and MCP arguments while keeping its read-only mode", async t => {
+  const h = harness(t, "claude", { peerReply: true, planningOnly: true, desktopEnabled: false,
+    args: '--continue --mcp-config "external mcp.json" --permission-mode bypassPermissions' });
+  assert.equal(await send(h), true);
+  const launch = h.spawns[0].request;
+  assert.equal(launch.profileArgs, null);
+  assert.ok(launch.flags.includes("--strict-mcp-config"));
+  assert.ok(launch.flags.includes("--no-session-persistence"));
+  assert.equal(launch.flags.at(-1), "plan");
+});
+test("Claude reopens the same conversation with memory disabled before the next user message", async t => {
+  const shared = { projectDir: "D:/memory/project", brief: "", globalBrief: "", guidance: "", projectGuidance: "" };
+  let revision = 0;
+  const h = harness(t, "claude", { desktopEnabled: false, conversationId: "saved-conversation",
+    memory: { loadedMemory: () => revision === 0 ? shared : dependencies["../memory"].MEMORY_OFF,
+      memorySettingRevision: () => revision } });
+  await h.ready();
+  assert.ok(h.spawns[0].request.flags.includes("--settings"));
+  assert.equal(h.spawns[0].request.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, undefined);
+  revision++;
+  assert.equal(await send(h), true);
+  assert.equal(h.spawns.length, 2);
+  const launch = h.spawns[1].request;
+  assert.equal(launch.flags[launch.flags.indexOf("--resume") + 1], "saved-conversation");
+  assert.ok(!launch.flags.includes("--settings"));
+  assert.equal(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
+  assert.equal(h.userWrites[0].process, h.spawns[1].id);
 });
 test("stopping a fork during tool discovery preserves the original thread's confirmed grant",async t=>{
   const history=[{id:"old-turn",status:"completed",items:[{type:"userMessage",id:"old-user",content:[{type:"text",text:"Original"}]}]}];

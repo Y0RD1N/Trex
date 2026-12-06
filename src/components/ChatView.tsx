@@ -1,5 +1,9 @@
 import { formatClock } from "../timeFormat";
 import GitPanel from "./chat/GitPanel";
+import { useChatPullRequests } from "../hooks/useChatPullRequests";
+import type { ProjectWorktrees } from "../hooks/useWorktrees";
+import { parseEditConflict } from "../editConflict";
+import PatchConflict from "./chat/PatchConflict";
 import { BranchIcon, MemoryIcon } from "./Icons";
 /**
  * ChatView: sesión de Claude Code o de Codex como conversación.
@@ -84,6 +88,7 @@ import ComposerPanel from "./chat/ComposerPanel";
 import type { TerminalOwner } from "../agentTerminals";
 import { useCoordination, type Coordination } from "../hooks/useCoordination";
 import { coordinationHub, notesBlock, notesFor, PEER_WAKE, peersOf, peerTurnNotes, WAKE_LIMIT, withNotes } from "../coordination";
+import PeerReply from "./PeerReply";
 import PeerSessions, { PeerMessage } from "./chat/PeerSessions";
 import { DelegatedChatCard, ProjectAnswerMessage, ProjectQuestions } from "./chat/ProjectQuestions";
 import { IncomingChanges, ProjectChangeMessage, ProjectMessageCard } from "./chat/ProjectChanges";
@@ -115,6 +120,8 @@ export type ChatViewProps = ChatSessionOptions & {
   localCommandReason?: (name: string, args: string) => string | null;
   onPlanHere?: (context: HandoffContext, itemIds: string[]) => void;
   projectId?: string;
+  projectRoot?: string;
+  projectWorktrees?: ProjectWorktrees;
   profileId?: string | null;
   profileName?: string | null;
   sessionTitle?: string;
@@ -242,6 +249,9 @@ function WorkingTime({ since, live }: { since: number; live: boolean }) {
 export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordination?: Coordination }) {
   const { session, sessionId, cwd, projectName, conversationId, settings, visible, focused } = props;
   const { state, provider } = session;
+  const [previousPullRequestChat, setPreviousPullRequestChat] = useState<string | null>(null);
+  const pullRequests = useChatPullRequests(sessionId, JSON.stringify([provider, props.profileId, props.projectId ?? cwd]),
+    state.sessionId ?? (previousPullRequestChat === conversationId ? null : conversationId), state.items, settings.integrations?.github !== false);
   const agent = PROVIDERS[provider];
   // Reserva el texto y los adjuntos al momento: dos pegados en el mismo render
   // no deben reutilizar un número ni sobrescribir las imágenes del otro.
@@ -1092,6 +1102,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         if (hasQueued) { session.notice("info", "Lee o cancela los mensajes en cola antes de empezar otra conversación."); return true; }
         if (props.workflow) props.onWorkflowStatus?.(sessionId, props.workflow.id, "paused", "Flujo pausado al empezar otra conversación.");
         cancelDictation();
+        setPreviousPullRequestChat(conversationId);
         session.reset();
         titledRef.current = false;
         return true;
@@ -1510,6 +1521,13 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           const delegated = (item.name === "trex_open_chat" || item.name.endsWith("__trex_open_chat"))
             ? sessionRequests.find(request => request.chatTitle && request.key === item.input.key) : undefined;
           if (delegated) return <DelegatedChatCard key={item.id} request={delegated} onOpen={props.onOpenSession} />;
+          const conflicts = item.name === "TrexPatch" && item.status === "error" ? parseEditConflict(item.output) : [];
+          if (conflicts.length) return <PatchConflict key={item.id} files={conflicts} onResolve={props.historyReadOnly || props.inputLocked ? undefined : () => {
+            const paths = conflicts.map(file => file.path).join(", ");
+            const request = `Revisa el parche pendiente en ${paths}. Vuelve a leer los archivos, conserva los cambios existentes y resuelve los bloques de conflicto antes de intentar aplicar el parche de nuevo.`;
+            setDraft(previous => previous.trim() ? `${previous}\n\n${request}` : request);
+            inputRef.current?.focus();
+          }} />;
           return asked(item.id) ? null : <div key={item.id} data-plan-source={["TodoWrite", "TaskCreate", "TaskUpdate"].includes(item.name) ? item.id : undefined}><ToolRow item={item} cwd={cwd}
           expanded={!tasks.length && item.id === latestTodos || item.id === latestPlan}
           onImplement={item.id === latestPlan && planReady ? implementPlan : undefined} /></div>;
@@ -1540,7 +1558,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // Una pestaña sin contenido (sin equipo o sin repositorio) no se muestra.
   // Otras sesiones vivas en este proyecto: su pestaña solo existe mientras las haya.
   const peers = coordination ? peersOf(coordination.board, coordination.session) : [];
-  const activeSide = sideTab === "git" && !branch || sideTab === "team" && !props.toolbar || sideTab === "peers" && !peers.length ? null : sideTab;
+  const gitAvailable = !!branch || pullRequests.links.length > 0;
+  const activeSide = sideTab === "git" && !gitAvailable || sideTab === "team" && !props.toolbar || sideTab === "peers" && !peers.length ? null : sideTab;
   const tasksOpen = activeSide === "tasks", gitOpen = activeSide === "git", usageOpen = activeSide === "usage", peersOpen = activeSide === "peers", memoryOpen = activeSide === "memory";
   const tasksDone = tasks.filter(task => task.status === "completed").length;
   const sideToggle = (tab: SideTab): { current: HTMLButtonElement | null } =>
@@ -1898,7 +1917,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "peers" ? null : "peers")}>
           <SessionsIcon size={14} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
-        {branch && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={`Git · ${branch}`} data-tip={`Git · ${branch}`}
+        {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
           aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "git" ? null : "git")}>
           <BranchIcon size={14} /><span className="chat-side-label">Git</span></button>}
@@ -1914,7 +1933,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       {peersOpen && coordination && <PeerSessions panelId={`peers-${sessionId}`} board={coordination.board} session={coordination.session}
         project={coordination.project} onClose={() => closeSide(peersToggle)} />}
       {memoryOpen && <MemoryPanel panelId={`memory-${sessionId}`} project={cwd} onClose={() => closeSide(memoryToggle)} />}
-      {branch && <GitPanel key={cwd} panelId={`git-${sessionId}`} cwd={cwd} branch={branch} busy={running || submittingEdit} open={gitOpen} visible={visible && gitOpen}
+      {gitAvailable && <GitPanel key={cwd} panelId={`git-${sessionId}`} cwd={cwd} branch={branch} busy={running || submittingEdit} open={gitOpen} visible={visible && gitOpen}
+        pullRequests={pullRequests} projectRoot={props.projectRoot} projectWorktrees={props.projectWorktrees}
         onBranch={setBranch} onMessage={relayMessage} onClose={closeGit} />}
     </div>
     </div>
@@ -1928,7 +1948,10 @@ const chatLabel = (input: ChatViewProps): string =>
 /** Panel de un chat normal, coordinado con las demás sesiones del proyecto. */
 function CoordinatedPanel({ session, ...props }: ChatViewProps & { session: ChatSession; historyReadOnly?: boolean }) {
   const coordination = useCoordination(session, { id: props.queueId ?? props.sessionId, project: props.cwd, label: chatLabel(props), autoReply: true });
-  return <ChatPanel {...props} session={session} coordination={coordination} />;
+  return <>
+    <ChatPanel {...props} session={session} coordination={coordination} />
+    {!props.workflow && <PeerReply key={coordination.session} coordination={coordination} parent={session} options={props} />}
+  </>;
 }
 
 /** El proceso arranca al mostrarse la pestaña o cuando trex lo despierta (`awake`) para entregarle algo. */

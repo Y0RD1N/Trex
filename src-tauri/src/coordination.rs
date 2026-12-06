@@ -39,6 +39,7 @@ const MAX_REASON: usize = 200;
 const MAX_TARGETS: usize = 32;
 const MAX_SESSIONS: usize = 64;
 const MAX_EDITS: usize = 2_000;
+const REPLY_LEASE_MS: u64 = 120_000;
 
 pub const TOOLS: [&str; 4] = ["trex_peers", "trex_claim", "trex_release", "trex_message"];
 
@@ -116,6 +117,21 @@ pub struct Note {
     pub path: Option<String>,
     pub text: String,
     pub at: u64,
+    // Some(0) or an expired lease means the main chat can read the note again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_until: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delegated_reply: bool,
+}
+
+impl Note {
+    fn being_answered(&self, now: u64) -> bool {
+        self.reply_until.is_some_and(|until| until > now)
+    }
+
+    fn can_delegate(&self) -> bool {
+        self.kind == "message" && self.reply_until.is_none() && !self.delegated_reply
+    }
 }
 
 /// Lo que la ventana sabe de una sesión viva y manda en cada latido.
@@ -168,6 +184,14 @@ pub struct NoteView {
     pub path: Option<String>,
     pub text: String,
     pub at: u64,
+    pub can_delegate: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyContext {
+    note: NoteView,
+    recent_edits: Vec<String>,
 }
 
 /// Lo que la interfaz pinta: sesiones vivas, reservas vigentes y avisos pendientes.
@@ -357,7 +381,7 @@ impl Board {
         }
         let mine = self.notes.iter().filter(|old| old.to == note.to).count();
         if mine >= MAX_NOTES {
-            if let Some(index) = self.notes.iter().position(|old| old.to == note.to) {
+            if let Some(index) = self.notes.iter().position(|old| old.to == note.to && !old.being_answered(note.at)) {
                 self.notes.remove(index);
             }
         }
@@ -454,8 +478,8 @@ fn record_board(board: &mut Board, project: &str, session: &str, paths: &[String
                     format!("Editaste {path}, que «{label}» cambió {}. Comprueba que no has deshecho su trabajo y poneos de acuerdo con trex_message si hace falta.", ago(now, at)),
                 )
             };
-            board.push_note(Note { id: uid("n"), to: other.clone(), from: session.into(), from_label: me.clone(), kind: "conflict".into(), path: Some(path.clone()), text: to_other, at: now });
-            board.push_note(Note { id: uid("n"), to: session.into(), from: other.clone(), from_label: label.clone(), kind: "conflict".into(), path: Some(path.clone()), text: to_me, at: now });
+            board.push_note(Note { id: uid("n"), to: other.clone(), from: session.into(), from_label: me.clone(), kind: "conflict".into(), path: Some(path.clone()), text: to_other, at: now, reply_until: None, delegated_reply: false });
+            board.push_note(Note { id: uid("n"), to: session.into(), from: other.clone(), from_label: label.clone(), kind: "conflict".into(), path: Some(path.clone()), text: to_me, at: now, reply_until: None, delegated_reply: false });
             conflicts.push(Conflict { path: path.clone(), session: other, label, agent, claimed: claim.is_some(), reason, at });
         }
         board.edits.retain(|edit| !(edit.session == session && fold(&edit.path) == fold(&path)));
@@ -478,6 +502,7 @@ fn note_view(note: &Note, now: u64) -> NoteView {
         path: note.path.clone(),
         text: format!("{lead}{}", note.text),
         at: note.at,
+        can_delegate: note.can_delegate(),
     }
 }
 
@@ -502,20 +527,51 @@ fn view_board(board: &Board, now: u64) -> BoardView {
                 expires: claim.expires,
             })
             .collect(),
-        notes: board.notes.iter().map(|note| note_view(note, now)).collect(),
+        notes: board.notes.iter().filter(|note| !note.being_answered(now)).map(|note| note_view(note, now)).collect(),
     }
 }
 
 fn take_notes(board: &mut Board, session: &str, now: u64) -> Vec<NoteView> {
-    let (mine, rest): (Vec<Note>, Vec<Note>) = std::mem::take(&mut board.notes).into_iter().partition(|note| note.to == session);
+    let (mine, rest): (Vec<Note>, Vec<Note>) = std::mem::take(&mut board.notes).into_iter()
+        .partition(|note| note.to == session && !note.being_answered(now));
     board.notes = rest;
     mine.iter().map(|note| note_view(note, now)).collect()
 }
 
-fn ack_notes(board: &mut Board, session: &str, ids: &[String]) -> bool {
+fn ack_notes(board: &mut Board, session: &str, ids: &[String], now: u64) -> bool {
     let before = board.notes.len();
-    board.notes.retain(|note| !(note.to == session && ids.contains(&note.id)));
+    board.notes.retain(|note| note.to != session || !ids.contains(&note.id) || note.being_answered(now));
     before != board.notes.len()
+}
+
+fn claim_reply(board: &mut Board, session: &str, id: &str, now: u64) -> Option<ReplyContext> {
+    if !board.sessions.iter().any(|peer| peer.id == session && alive(peer, now))
+        || board.notes.iter().any(|note| note.to == session && note.being_answered(now)) {
+        return None;
+    }
+    let note = board.notes.iter_mut().find(|note| note.id == id && note.to == session && note.can_delegate())?;
+    note.reply_until = Some(now + REPLY_LEASE_MS);
+    let recent_edits = board.edits.iter().rev()
+        .filter(|edit| edit.session == session && edit.at.saturating_add(EDIT_WINDOW_MS) >= now)
+        .take(30).map(|edit| edit.path.clone()).collect();
+    Some(ReplyContext { note: note_view(note, now), recent_edits })
+}
+
+fn finish_reply(board: &mut Board, session: &str, id: &str, answer: Option<&str>, now: u64) -> bool {
+    let Some(index) = board.notes.iter().position(|note| note.id == id && note.to == session && note.being_answered(now)) else {
+        return false;
+    };
+    let Some(answer) = answer.map(str::trim).filter(|answer| !answer.is_empty()) else {
+        board.notes[index].reply_until = Some(0);
+        return true;
+    };
+    let note = board.notes.remove(index);
+    board.push_note(Note {
+        id: uid("n"), to: note.from, from: session.into(), from_label: board.label(session),
+        kind: "message".into(), path: None, text: format!("Respuesta del subagente:\n{}", bounded(answer, MAX_TEXT)),
+        at: now, reply_until: None, delegated_reply: true,
+    });
+    true
 }
 
 fn force_release(board: &mut Board, claim: &str) -> bool {
@@ -547,7 +603,7 @@ pub fn tools() -> Vec<Value> {
             "inputSchema":{"type":"object","properties":{"paths":strings("Files or folders to release."),"resources":strings("Resources to release.")},"additionalProperties":false},
             "annotations":annotations(false)}),
         json!({"name":"trex_message",
-            "description":"Talk with another Trex session in this project to agree on shared files, resources or decisions: to is the name trex_peers or its note shows, or all. Trex wakes an idle session to read and answer it; a busy one gets it when its turn ends. Never wait or poll for the reply: finish or end your turn and Trex wakes you when it arrives. Keep it short and only write when it matters: a few automatic exchanges in a row pause until the user steps in.",
+            "description":"Talk with another Trex session in this project to agree on shared files, resources or decisions: to is the name trex_peers or its note shows, or all. Trex wakes an idle session to read and answer. A busy chat can use a read-only subagent for coordination questions; messages needing the main agent stay pending. Never wait or poll for the reply: continue independent work or end the turn and Trex delivers the reply when it arrives. A few automatic exchanges in a row pause until the user steps in.",
             "inputSchema":{"type":"object","properties":{
                 "to":{"type":"string","minLength":1,"maxLength":120},
                 "text":{"type":"string","minLength":1,"maxLength":MAX_TEXT}},"required":["to","text"],"additionalProperties":false},
@@ -745,10 +801,10 @@ fn message_tool(board: &mut Board, session: &str, args: &Value, now: u64) -> Res
     }
     let me = board.label(session);
     for recipient in &recipients {
-        board.push_note(Note { id: uid("n"), to: recipient.id.clone(), from: session.into(), from_label: me.clone(), kind: "message".into(), path: None, text: text.to_string(), at: now });
+        board.push_note(Note { id: uid("n"), to: recipient.id.clone(), from: session.into(), from_label: me.clone(), kind: "message".into(), path: None, text: text.to_string(), at: now, reply_until: None, delegated_reply: false });
     }
     let list = recipients.iter().map(|s| format!("«{}»", s.label)).collect::<Vec<_>>().join(", ");
-    Ok(format!("Mensaje enviado a {list}. Si está en espera, trex la despierta para que lo lea; si está trabajando, lo verá al terminar su turno. No esperes la respuesta: termina tu turno y trex te despertará cuando llegue."))
+    Ok(format!("Mensaje enviado a {list}. Si está en espera, trex la despierta; si está ocupada, un subagente puede contestar en paralelo. Si la consulta requiere al agente principal, queda pendiente. Continúa con trabajo independiente o termina el turno: trex te entregará la respuesta cuando llegue."))
 }
 
 fn call_board(board: &mut Board, project: &str, session: &str, name: &str, args: &Value, now: u64) -> Result<String, String> {
@@ -950,7 +1006,26 @@ pub async fn coordination_record_edits(app: AppHandle, project: String, session:
 #[tauri::command]
 pub async fn coordination_ack_notes(app: AppHandle, project: String, session: String, ids: Vec<String>) -> Result<(), String> {
     let root = data_dir(&app)?;
-    blocking(move || with_board(&root, &project, |board, _, _| ((), ack_notes(board, &session, &ids)))).await
+    blocking(move || with_board(&root, &project, |board, _, now| ((), ack_notes(board, &session, &ids, now)))).await
+}
+
+#[tauri::command]
+pub async fn coordination_claim_reply(app: AppHandle, project: String, session: String, id: String) -> Result<Option<ReplyContext>, String> {
+    let root = data_dir(&app)?;
+    blocking(move || with_board(&root, &project, |board, _, now| {
+        let reply = claim_reply(board, &session, &id, now);
+        let changed = reply.is_some();
+        (reply, changed)
+    })).await
+}
+
+#[tauri::command]
+pub async fn coordination_finish_reply(app: AppHandle, project: String, session: String, id: String, answer: Option<String>) -> Result<bool, String> {
+    let root = data_dir(&app)?;
+    blocking(move || with_board(&root, &project, |board, _, now| {
+        let changed = finish_reply(board, &session, &id, answer.as_deref(), now);
+        (changed, changed)
+    })).await
 }
 
 /// La persona libera una reserva desde la interfaz.
@@ -962,10 +1037,12 @@ pub async fn coordination_release(app: AppHandle, project: String, claim: String
 
 /// Herramientas de una sesión de Claude en su proyecto: coordinación y memoria de Trex.
 #[tauri::command]
-pub fn coordination_tools() -> Vec<Value> {
+pub fn coordination_tools(app: AppHandle) -> Result<Vec<Value>, String> {
     let mut list = tools();
-    list.extend(crate::memory::tools());
-    list
+    if crate::memory::enabled(&data_dir(&app)?) {
+        list.extend(crate::memory::tools());
+    }
+    Ok(list)
 }
 
 /// Herramientas de las sesiones de Claude (su servidor MCP lo sirve la ventana): las de memoria
@@ -1123,6 +1200,45 @@ mod tests {
         assert!(sync_board(&mut board, &[Presence { task: Some("Arreglar iconos".into()), ..presence("a", "Claude · Iconos") }], 6_000));
         assert!(sync_board(&mut board, &[Presence { task: Some("Arreglar iconos".into()), ..presence("a", "Claude · Iconos") }], 6_000 + BEAT_MS));
         assert!(!sync_board(&mut board, &[presence("bad id!", "x")], 0));
+    }
+
+    #[test]
+    fn delegated_reply_is_exclusive_and_goes_back_to_the_original_sender_once() {
+        let mut board = board(100);
+        text(message_tool(&mut board, "a", &json!({"to":"b","text":"¿Qué puedo hacer en paralelo?"}), 100));
+        let id = board.notes[0].id.clone();
+        assert!(claim_reply(&mut board, "a", &id, 101).is_none());
+        assert!(claim_reply(&mut board, "b", &id, 101).is_some());
+        assert!(claim_reply(&mut board, "b", &id, 102).is_none());
+        assert!(view_board(&board, 102).notes.is_empty());
+        assert!(take_notes(&mut board, "b", 102).is_empty());
+        assert!(!ack_notes(&mut board, "b", &[id.clone()], 102));
+        assert!(finish_reply(&mut board, "b", &id, Some("Revisa las pruebas de iconos."), 103));
+        assert!(!finish_reply(&mut board, "b", &id, Some("Respuesta duplicada"), 104));
+        assert!(take_notes(&mut board, "b", 104).is_empty());
+        let reply = take_notes(&mut board, "a", 104).pop().unwrap();
+        assert_eq!(reply.from, "b");
+        assert!(reply.text.contains("Respuesta del subagente:\nRevisa las pruebas de iconos."));
+        assert!(!reply.can_delegate, "a reply is for the main chat");
+    }
+
+    #[test]
+    fn failed_or_expired_delegation_returns_the_message_to_the_main_chat() {
+        for failed in [true, false] {
+            let mut board = board(100);
+            text(message_tool(&mut board, "a", &json!({"to":"b","text":"Necesito una decisión."}), 100));
+            let id = board.notes[0].id.clone();
+            assert!(claim_reply(&mut board, "b", &id, 101).is_some());
+            if failed {
+                assert!(finish_reply(&mut board, "b", &id, None, 102));
+                assert_eq!(view_board(&board, 102).notes[0].id, id);
+            }
+            let later = 101 + REPLY_LEASE_MS;
+            sync_board(&mut board, &[presence("b", "Codex · Login")], later);
+            assert!(!finish_reply(&mut board, "b", &id, Some("Respuesta tardía"), later));
+            assert!(claim_reply(&mut board, "b", &id, later).is_none());
+            assert_eq!(take_notes(&mut board, "b", later).pop().unwrap().id, id);
+        }
     }
 
     #[test]

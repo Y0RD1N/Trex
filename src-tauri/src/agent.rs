@@ -60,6 +60,7 @@ pub enum AgentEvent {
 struct AgentSession {
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     pid: u32,
+    cwd: std::path::PathBuf,
     alive: Arc<AtomicBool>,
     terminal_logs: Arc<crate::agent_terminal::TerminalLogs>,
 }
@@ -170,10 +171,14 @@ fn build_launch(req: &AgentSpawnRequest, search_path: Option<std::ffi::OsString>
 
     if shell.kind == ShellKind::Wsl {
         let cwd = windows_path_to_wsl(&req.cwd).unwrap_or_else(|| req.cwd.replace('\\', "/"));
+        let mut line = shell_line(command, profile_args, &req.flags, quote_posix);
+        // wsl.exe no reenvía esta variable desde el entorno de Windows.
+        if req.env.as_ref().and_then(|env| env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")).map(String::as_str) == Some("1") {
+            line.insert_str(0, "export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1; ");
+        }
         return Ok(Launch {
             program: shell.program,
-            args: vec!["--cd".into(), cwd, "--".into(), "bash".into(), "-lic".into(),
-                shell_line(command, profile_args, &req.flags, quote_posix)],
+            args: vec!["--cd".into(), cwd, "--".into(), "bash".into(), "-lic".into(), line],
             via_shell: true,
         });
     }
@@ -235,6 +240,11 @@ fn terminate(pid: u32, alive: Arc<AtomicBool>) {
 }
 
 impl AgentState {
+    pub(crate) fn uses_worktree(&self, path: &std::path::Path) -> Result<bool, String> {
+        let sessions = self.inner.lock().map_err(|error| error.to_string())?;
+        Ok(sessions.values().any(|session| session.cwd.starts_with(path)))
+    }
+
     pub fn spawn(
         &self,
         req: AgentSpawnRequest,
@@ -293,6 +303,8 @@ impl AgentState {
             cmd.creation_flags(0x0800_0000);
         }
 
+        let workspace_guard = crate::worktrees::workspace_lock()?;
+        let cwd = std::fs::canonicalize(&req.cwd).map_err(|error| error.to_string())?;
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("No se pudo iniciar «{}»: {e}", req.command.trim()))?;
@@ -309,8 +321,9 @@ impl AgentState {
 
         self.inner.lock().map_err(|e| e.to_string())?.insert(
             req.id.clone(),
-            AgentSession { stdin, pid, alive: alive.clone(), terminal_logs: terminal_logs.clone() },
+            AgentSession { stdin, pid, cwd, alive: alive.clone(), terminal_logs: terminal_logs.clone() },
         );
+        drop(workspace_guard);
 
         // stdout: una línea JSON por evento.
         let (stdout_done_tx, stdout_done_rx) = std::sync::mpsc::channel();

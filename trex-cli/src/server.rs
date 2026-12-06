@@ -2012,7 +2012,14 @@ impl Server {
                         {
                             return Err(error)
                         }
-                        Err(error) => (json!({"error":error.to_string()}), true),
+                        Err(error) => {
+                            let output = if let Some(conflict) = error.downcast_ref::<crate::edit_coordination::PatchConflict>() {
+                                json!({"error":error.to_string(),"editConflict":conflict.0})
+                            } else {
+                                json!({"error":error.to_string()})
+                            };
+                            (output, true)
+                        },
                     };
                     self.tool_result(&session, &session_id, message_id, &id, output, is_error)
                         .await?;
