@@ -162,6 +162,8 @@ function panelModule(env, overrides = {}) {
   const stable = evaluate("stable", env);
   const workflow = evaluate("workflow", env, { "../api": api, "./useStableCallback": stable });
   return evaluate("panel", env, { "../api": api, "../motion": evaluate("motion", env), "../hooks/useStableCallback": stable, "../hooks/useAgentWorkflow": workflow,
+    "./chat/WindowScopeDialog": { default: forbidden("window sharing outside its own dialog") },
+    "./chat/WindowActivityDialog": { default: forbidden("window activity outside its own dialog") },
     "../hooks/useHandoffDelivery": { useHandoffDelivery: () => ({ prepared: { content: "Original request" }, loading: false, sending: false }) },
     "../hooks/useClaudeChat": { useClaudeChat: forbidden("Claude hook") },
     "../hooks/useCodexChat": { useCodexChat: forbidden("Codex hook") },

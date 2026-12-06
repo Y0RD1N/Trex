@@ -84,6 +84,8 @@ export type Settings = {
   a11yEnabled: boolean;
   /** Atajos de teclado reales (Ctrl+S…): traen la ventana al frente un instante. */
   a11yKeyboard: boolean;
+  /** Compartir capturas de ventanas concretas con el modelo (Windows). */
+  a11yWindowCapture: boolean;
   profiles: LauncherProfile[];
   defaultProfileId: string;
   shell: string;

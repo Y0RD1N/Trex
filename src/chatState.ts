@@ -47,13 +47,23 @@ export type Question = {
 /** Lo que eligió la persona en cada pregunta: opciones marcadas y texto propio. */
 export type QuestionChoice = { question: string; selected: string[]; other: string };
 export type Json = Record<string, unknown>;
+export type A11yEvent = {
+  windowId: string;
+  title: string;
+  app: string;
+  tool: string;
+  reference: string;
+  control: string;
+  outcome: "done" | "verified" | "error" | "pending";
+  area: string;
+};
 
 export type ChatItem =
   | { kind: "user"; id: string; text: string; images: number; previews: string[]; providerTurnId?: string; fromQueue?: boolean; at?: number }
   | { kind: "text"; id: string; messageId: string; text: string; final: boolean }
   | { kind: "thinking"; id: string; messageId: string; text: string; final: boolean }
   | { kind: "tool"; id: string; name: string; input: Json; status: ToolStatus; output: string | null; patch: DiffLine[] | null;
-      changeStats?: { added: number; removed: number }; artifacts?: BrowserArtifact[];
+      changeStats?: { added: number; removed: number }; artifacts?: BrowserArtifact[]; a11yEvents?: A11yEvent[];
       /** When the call appeared (ms since epoch); measures task durations. */
       at?: number }
   | { kind: "permission"; id: string; toolName: string; toolUseId: string | null; input: Json;
@@ -532,7 +542,33 @@ const firstLine = (value: string, max = 120): string => {
  * `mcp_trex_a11y_a11y_click_1a2b3c4d` (Trex CLI). null si es otra.
  */
 export function a11yToolName(name: string): string | null {
-  return /trex_a11y.*?a11y_([a-z_]+?)(?:_[0-9a-f]{8})?$/.exec(name)?.[1] ?? null;
+  return /(?:^|trex_a11y.*?)a11y_([a-z_]+?)(?:_[0-9a-f]{8})?$/.exec(name)?.[1] ?? null;
+}
+
+/** Metadata copies in the last MCP text block survive providers that omit structuredContent. */
+export function a11yResult(name: string, raw: unknown): { content: unknown; events?: A11yEvent[]; text?: string } {
+  if (!a11yToolName(name)) return { content: raw };
+  const parse = (value: unknown): Json | null => {
+    if (typeof value !== "string" || value.length > 64_000 || !value.trimStart().startsWith("{")) return record(value);
+    try { return record(JSON.parse(value)); }
+    catch { return null; }
+  };
+  const envelope = parse(raw);
+  const blocks = Array.isArray(raw) ? raw : Array.isArray(envelope?.content) ? envelope.content : null;
+  const last = record(blocks?.[blocks.length - 1]);
+  const trailing = last?.type === "text" ? parse(last.text)?.trexA11yActivity : undefined;
+  const metadata = record(envelope?.structuredContent)?.trexA11yActivity ?? trailing;
+  const events = list(metadata).slice(0, 12).flatMap(value => {
+    const event = record(value);
+    if (!event || !/^w[0-9a-f]+$/i.test(text(event.window_id)) || !/^[a-z_]+$/.test(text(event.tool))) return [];
+    const outcome = event.outcome;
+    if (outcome !== "done" && outcome !== "verified" && outcome !== "error" && outcome !== "pending") return [];
+    const label = (key: string) => text(event[key]).slice(0, 120);
+    return [{ windowId: label("window_id"), title: label("title"), app: label("app"), tool: label("tool"),
+      reference: label("reference"), control: label("control"), outcome, area: label("area") } satisfies A11yEvent];
+  });
+  return { content: Array.isArray(trailing) ? blocks?.slice(0, -1) : blocks ?? raw,
+    ...(events.length ? { events, text: typeof envelope?.text === "string" ? envelope.text : undefined } : {}) };
 }
 
 /** Si la respuesta de una acción del control por accesibilidad confirma que se comprobó. */
@@ -556,6 +592,7 @@ function describeA11y(tool: string, input: Json, running: boolean): ToolSummary 
   const labels: Record<string, [ToolSummary["icon"], string, string, string]> = {
     list_windows: ["search", "Revisando", "Revisó", "las ventanas abiertas"],
     snapshot: ["read", "Leyendo", "Leyó", text(input.app) || "la ventana"],
+    screenshot: ["read", "Capturando", "Capturó", input.ref_id ? "un elemento" : input.region ? "una región" : text(input.window_id) || "la ventana"],
     find: ["search", "Buscando", "Buscó", quoted(input.name) || text(input.role) || "en la ventana"],
     get: ["read", "Leyendo", "Leyó", "un elemento"],
     wait: ["tool", "Esperando", "Esperó", typeof input.ms === "number" ? `${input.ms} ms` : "a que cambie la ventana"],
@@ -607,12 +644,34 @@ export function a11yActivity(items: readonly ChatItem[]): { app: string | null }
       if (tool.kind !== "tool" || !a11yToolName(tool.name)) continue;
       const output = typeof tool.output === "string" ? tool.output : "";
       const app = /^(?:window|New window) w[0-9A-F]+ (?:"[^"]*" \(([^)\s]+)\)|([^\s"]+) ")/m.exec(output);
-      const named = app?.[1] ?? app?.[2] ?? (text(tool.input.app) || null);
+      const events = tool.a11yEvents;
+      const named = events?.[events.length - 1]?.app || app?.[1] || app?.[2] || text(tool.input.app) || null;
       if (named) return { app: named.replace(/\.exe$/i, "") };
     }
     return { app: null };
   }
   return null;
+}
+
+export type A11yWindowHistory = { windowId: string; title: string; app: string; events: A11yEvent[] };
+
+export function a11yWindowHistory(items: readonly ChatItem[]): A11yWindowHistory[] {
+  const windows = new Map<string, A11yWindowHistory>();
+  let total = 0;
+  for (let i = items.length - 1; i >= 0 && total < 200; i--) {
+    const item = items[i];
+    if (item.kind !== "tool" || !a11yToolName(item.name)) continue;
+    for (const event of (item.a11yEvents ?? []).slice().reverse()) {
+      let group = windows.get(event.windowId);
+      if (!group) {
+        group = { windowId: event.windowId, title: event.title, app: event.app, events: [] };
+        windows.set(event.windowId, group);
+      }
+      group.events.push(event);
+      if (++total === 200) break;
+    }
+  }
+  return [...windows.values()];
 }
 
 /** Frase corta para la fila de una herramienta, en presente o en pasado. */

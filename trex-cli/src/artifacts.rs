@@ -1,5 +1,5 @@
-//! Durable, content-addressed tool artifacts. Image payloads exist only in the
-//! private store and in a transient provider request, never in normalized JSON.
+//! Durable, content-addressed tool artifacts. Image payloads stay out of
+//! normalized JSON and can be rehydrated for a provider request or a live preview.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -327,6 +327,20 @@ pub fn image_data_url(reference: &ArtifactRef) -> Result<String> {
         reference.mime_type,
         STANDARD.encode(bytes)
     ))
+}
+
+/// A small, live preview for the app. Only the artifact reference goes in the journal.
+pub(crate) fn window_preview(reference: &ArtifactRef) -> Result<Value> {
+    let bytes = read_image_at(&crate::profile::home()?.join("artifacts"), reference)?;
+    let image = image::load_from_memory_with_format(&bytes, ImageFormat::Png)?;
+    let image = if image.width().max(image.height()) > 1024 {
+        image.thumbnail(1024, 1024)
+    } else {
+        image
+    };
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80).encode_image(&image.to_rgb8())?;
+    Ok(json!({"type": "image", "mimeType": "image/jpeg", "data": STANDARD.encode(jpeg)}))
 }
 
 fn valid_hash(hash: &str) -> bool {

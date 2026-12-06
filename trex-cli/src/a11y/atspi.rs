@@ -552,6 +552,7 @@ struct Target {
 /// para saber qué es nuevo tras una acción.
 struct Entry {
     key: String,
+    locator_path: String,
     node: Node,
     obj: Obj,
     parent: Option<Obj>,
@@ -569,31 +570,34 @@ fn has_scrollbar(raws: &[Raw], index: usize) -> bool {
 }
 
 /// Convierte un árbol leído en las líneas del snapshot (sin la raíz).
-fn build(raws: &[Raw], interactive_only: bool, max_elements: usize) -> Walk {
+fn build(raws: &[Raw], interactive_only: bool, max_elements: usize, all_nodes: bool) -> Walk {
     struct Builder<'a> {
         raws: &'a [Raw],
         interactive_only: bool,
+        all_nodes: bool,
         max_elements: usize,
         entries: Vec<Entry>,
         truncated: bool,
     }
     impl Builder<'_> {
-        fn visit(&mut self, index: usize, indent: usize, path: &str) {
+        fn visit(&mut self, index: usize, indent: usize, path: &str, locator_parent: &str) {
             if self.truncated {
                 return;
             }
             let raw = &self.raws[index];
             let parent = raw.parent.map(|parent| &self.raws[parent]);
             let parent_selection = parent.is_some_and(|parent| parent.info.ifaces.has(Ifaces::SELECTION));
-            let described = describe(raw, parent_selection, has_scrollbar(self.raws, index));
+            let mut described = describe(raw, parent_selection, has_scrollbar(self.raws, index));
+            described.referenced |= super::collection_role(described.node.role);
             let role = described.node.role;
             // Barras de desplazamiento y de título: ruido para el agente (hay herramientas propias).
             if self.interactive_only && matches!(role, "scrollbar" | "titlebar" | "separator") {
                 return;
             }
             let key = if titled(role) { format!("{path}/{role}") } else { format!("{path}/{role}:{}", described.node.name) };
-            let include = described.referenced
-                || (!self.interactive_only && (!described.node.name.trim().is_empty() || described.node.value.is_some()));
+            let locator_path = super::locator_path(locator_parent, role, &described.node.name);
+            let include = self.all_nodes || described.referenced
+                || (!self.interactive_only && (matches!(role, "row" | "dataitem" | "headeritem" | "listitem" | "treeitem") || !described.node.name.trim().is_empty() || described.node.value.is_some()));
             let mut next_indent = indent;
             if include {
                 if self.entries.len() >= self.max_elements {
@@ -602,18 +606,18 @@ fn build(raws: &[Raw], interactive_only: bool, max_elements: usize) -> Walk {
                 }
                 let mut node = described.node;
                 node.depth = indent;
-                self.entries.push(Entry { key: key.clone(), node, obj: raw.obj.clone(), parent: parent.map(|parent| parent.obj.clone()), referenced: described.referenced });
+                self.entries.push(Entry { key: key.clone(), locator_path: locator_path.clone(), node, obj: raw.obj.clone(), parent: parent.map(|parent| parent.obj.clone()), referenced: described.referenced });
                 next_indent += 1;
             }
             for kid in raw.kids.clone() {
-                self.visit(kid, next_indent, &key);
+                self.visit(kid, next_indent, &key, &locator_path);
             }
         }
     }
-    let mut builder = Builder { raws, interactive_only, max_elements, entries: Vec::new(), truncated: false };
+    let mut builder = Builder { raws, interactive_only, all_nodes, max_elements, entries: Vec::new(), truncated: false };
     if let Some(root) = raws.first() {
         for kid in root.kids.clone() {
-            builder.visit(kid, 0, "");
+            builder.visit(kid, 0, "", "");
         }
     }
     Walk { entries: builder.entries, truncated: builder.truncated }
@@ -642,6 +646,9 @@ enum Outcome {
 pub struct AtspiEngine {
     bus: Bus,
     refs: HashMap<String, Target>,
+    history: super::RefHistory<WindowRef>,
+    scope: super::WindowScope,
+    batch_activity: Vec<super::Activity>,
     kept: VecDeque<u32>,
     next: u32,
     /// Proceso de cada aplicación del bus (por nombre único).
@@ -658,7 +665,7 @@ pub struct AtspiEngine {
 
 impl AtspiEngine {
     pub fn new(keyboard: bool) -> anyhow::Result<Self> {
-        Ok(Self { bus: Bus::connect()?, refs: HashMap::new(), kept: VecDeque::new(), next: 0, processes: HashMap::new(), keyboard,
+        Ok(Self { bus: Bus::connect()?, refs: HashMap::new(), history: Default::default(), scope: Default::default(), batch_activity: Vec::new(), kept: VecDeque::new(), next: 0, processes: HashMap::new(), keyboard,
             locks: Locks::default(), epoch: Instant::now(), own_input: None, portal: None, quiet: false })
     }
 
@@ -676,7 +683,9 @@ impl AtspiEngine {
 
     fn target(&self, args: &Value) -> Result<Target, ToolError> {
         let reference = args["ref_id"].as_str().ok_or_else(|| ToolError::new("INVALID_ARGS", "ref_id is required."))?;
-        self.refs.get(reference).cloned().ok_or_else(|| ToolError::new("STALE_REF", format!("Unknown or expired ref {reference}. Take a new snapshot.")))
+        let target = self.refs.get(reference).cloned().ok_or_else(|| ToolError::new("STALE_REF", format!("Unknown or expired ref {reference}. Try a11y_find with recover_ref, or take a new snapshot.")))?;
+        self.require_shared(&target.window.obj)?;
+        Ok(target)
     }
 
     fn now_ms(&self) -> u32 {
@@ -749,6 +758,35 @@ impl AtspiEngine {
         found
     }
 
+    fn window_token(&self, obj: &Obj) -> String {
+        format!("w{:X}:{}", window_key(obj), self.bus.conn().server_guid().as_str())
+    }
+
+    fn shared_owner(&self, obj: &Obj) -> Option<isize> {
+        if self.scope.allows(&self.window_token(obj)) {
+            return Some(window_key(obj));
+        }
+        let conn = self.bus.conn();
+        let relations = self.bus.block(bus::window_owners(conn, obj)).ok()?;
+        relations.into_iter().filter(|owner| owner.bus == obj.bus).find_map(|owner| {
+            self.scope.allows(&self.window_token(&owner)).then(|| window_key(&owner))
+        })
+    }
+
+    fn require_shared(&self, obj: &Obj) -> Result<(), ToolError> {
+        if self.scope.restricted() && self.shared_owner(obj).is_none() {
+            return Err(ToolError::new("WINDOW_SCOPE", "This window is not shared with this chat."));
+        }
+        Ok(())
+    }
+
+    pub(super) fn inventory(&mut self) -> Value {
+        let windows = self.windows();
+        serde_json::json!(windows.into_iter().map(|window| {
+            serde_json::json!({"token": self.window_token(&window.obj), "app": window.app, "title": window.title})
+        }).collect::<Vec<_>>())
+    }
+
     /// Ventanas de primer nivel visibles de todas las aplicaciones.
     fn windows(&mut self) -> Vec<WindowInfo> {
         let conn = self.bus.conn().clone();
@@ -785,6 +823,7 @@ impl AtspiEngine {
                 if title.is_empty() && (info.role == r::WINDOW || !info.states.has(s::SHOWING)) {
                     continue;
                 }
+                if self.require_shared(&obj).is_err() { continue; }
                 let process = self.process(&app.bus);
                 windows.push(WindowInfo {
                     key: window_key(&obj),
@@ -821,6 +860,9 @@ impl AtspiEngine {
         }).collect();
         match matches.len() {
             0 => {
+                if self.scope.restricted() {
+                    return Err(ToolError::new("NOT_FOUND", "No shared window matches this app."));
+                }
                 let hidden: Vec<String> = self.unexposed().into_iter().filter(|name| name.contains(app.as_str()) || app.contains(name.as_str())).collect();
                 if hidden.is_empty() {
                     Err(ToolError::new("NOT_FOUND", format!("No open window matches {app}. Use a11y_list_windows or a11y_launch.")))
@@ -854,6 +896,7 @@ impl AtspiEngine {
     }
 
     fn guard(&mut self, window: &WindowRef) -> Result<Option<isize>, ToolError> {
+        self.require_shared(&window.obj)?;
         let deadline = Instant::now() + PAUSE_WAIT;
         while user_active(self.window_active(window), self.idle_ms()) && Instant::now() < deadline {
             sleep(Duration::from_millis(100));
@@ -892,7 +935,7 @@ impl AtspiEngine {
     fn walk(&mut self, root: &Obj, interactive_only: bool, max_depth: usize, max_elements: usize) -> Result<Walk, ToolError> {
         let fetch = Fetch { max_depth, max_nodes: (max_elements * 12).clamp(1_500, 8_000), texts: !interactive_only, prune_hidden: true };
         let (raws, cut) = self.bus.tree(root, fetch)?;
-        let mut walk = build(&raws, interactive_only, max_elements);
+        let mut walk = build(&raws, interactive_only, max_elements, false);
         walk.truncated |= cut;
         Ok(walk)
     }
@@ -907,6 +950,7 @@ impl AtspiEngine {
             if entry.referenced {
                 let reference = format!("@s{id}:e{counter}");
                 node.reference = Some(reference.clone());
+                self.history.remember(&reference, window.clone(), &node, Some(&entry.locator_path));
                 self.refs.insert(reference, Target { obj: entry.obj, parent: entry.parent, window: window.clone() });
             }
             lines.push(format_node(&node));
@@ -941,6 +985,11 @@ impl AtspiEngine {
         let fresh: Vec<_> = self.windows().into_iter().filter(|window| !known.contains(&window.key)).take(3).collect();
         for info in fresh {
             text.push_str(&format!("\nNew window {}", info.line()));
+            if self.scope.restricted() {
+                if let Some(owner) = self.shared_owner(&info.obj).filter(|&owner| owner != info.key) {
+                    text.push_str(&format!(" (dialog of shared window w{owner:X})"));
+                }
+            }
             let Ok(walk) = self.walk(&info.obj, true, 25, NEW_WINDOW_LINES) else { continue };
             if walk.entries.is_empty() {
                 continue;
@@ -1072,7 +1121,7 @@ impl AtspiEngine {
             .filter(|window| filter.as_ref().is_none_or(|text| window.app.contains(text.as_str()) || window.app_name.contains(text.as_str()) || window.title.to_lowercase().contains(text.as_str())))
             .map(WindowInfo::line)
             .collect();
-        let hidden: Vec<String> = self.unexposed().into_iter()
+        let hidden: Vec<String> = if self.scope.restricted() { Vec::new() } else { self.unexposed() }.into_iter()
             .filter(|app| filter.as_ref().is_none_or(|text| app.contains(text.as_str()) || text.contains(app.as_str())))
             .collect();
         let mut text = if lines.is_empty() {
@@ -1087,6 +1136,9 @@ impl AtspiEngine {
     }
 
     fn snapshot(&mut self, args: &Value) -> ToolResult {
+        if args["format"] == "collection" {
+            return self.read_collection(args);
+        }
         let interactive_only = args["interactive_only"].as_bool().unwrap_or(true);
         let max_depth = args["max_depth"].as_u64().unwrap_or(25).min(60) as usize;
         let max_elements = args["max_elements"].as_u64().unwrap_or(300).clamp(1, 1000) as usize;
@@ -1161,45 +1213,124 @@ impl AtspiEngine {
     }
 
     /// Varias acciones seguidas en una llamada, con un solo informe de cambios al final.
-    fn batch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
-        let steps = args["steps"].as_array().filter(|steps| (1..=super::MAX_BATCH).contains(&steps.len()))
-            .ok_or_else(|| ToolError::new("INVALID_ARGS", format!("steps must list 1 to {} steps.", super::MAX_BATCH)))?
-            .clone();
-        let window = steps.iter().find_map(|step| match step["ref_id"].as_str() {
-            Some(reference) => self.refs.get(reference).map(|target| target.window.clone()),
-            None if step["window_id"].is_string() || step["app"].is_string() => self.resolve_window(step).ok().map(|info| info.reference()),
-            None => None,
-        });
-        let seen = window.map(|window| self.before(&window));
-        let acted: Vec<Obj> = steps.iter().filter_map(|step| step["ref_id"].as_str()).filter_map(|reference| self.refs.get(reference)).map(|target| target.obj.clone()).collect();
-        self.quiet = true;
-        let mut done = Vec::new();
-        let mut failure = None;
-        for (index, step) in steps.iter().enumerate() {
-            let tool = step["tool"].as_str().unwrap_or("").to_owned();
-            if cancel.load(Ordering::SeqCst) {
-                failure = Some((index, tool, ToolError::new("CANCELLED", "Cancelled.")));
-                break;
-            }
-            match self.call(&tool, step, cancel) {
-                Ok(text) => done.push(format!("{}. {tool}: {}", index + 1, text.trim())),
-                Err(error) => {
-                    failure = Some((index, tool, error));
-                    break;
-                }
+    fn check_guard_window(&mut self, bound: &WindowInfo, step: Option<&Value>) -> ToolResult {
+        self.require_shared(&bound.obj)?;
+        let windows = self.windows();
+        if !windows.iter().any(|window| window.obj == bound.obj) {
+            return Err(ToolError::new("WINDOW_CHANGED", "The guarded window is closed or changed identity."));
+        }
+        if let Some(step) = step {
+            let destination = if step["ref_id"].is_string() { self.target(step)?.window.obj } else { self.resolve_window(step)?.obj };
+            if destination != bound.obj {
+                return Err(ToolError::new("WINDOW_CHANGED", "This action points outside the guarded window."));
             }
         }
+        if let Some(dialog) = windows.into_iter().filter(|window| window.obj != bound.obj && window.obj.bus == bound.obj.bus).find(|window| {
+            self.bus.block(bus::window_owners(self.bus.conn(), &window.obj)).is_ok_and(|owners| owners.contains(&bound.obj))
+        }) {
+            return Err(ToolError::new("DIALOG_OPEN", format!("An associated window is open: {}. Inspect it before continuing.", dialog.line())));
+        }
+        Ok(String::new())
+    }
+
+    fn batch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        self.batch_activity.clear();
+        if let Some(problem) = super::batch_problem(args, "full", self.keyboard) {
+            return Err(ToolError::new("INVALID_ARGS", problem));
+        }
+        let steps = args["steps"].as_array().unwrap();
+        let guarded = args["guard_window"].as_str().map(|id| self.resolve_window(&serde_json::json!({"window_id": id}))).transpose()?;
+        let window = guarded.as_ref().map(|info| info.reference()).or_else(|| steps.iter().find_map(|step| {
+            if step["ref_id"].is_string() {
+                self.target(step).ok().map(|target| target.window)
+            } else if step["window_id"].is_string() || step["app"].is_string() {
+                self.resolve_window(step).ok().map(|info| info.reference())
+            } else {
+                None
+            }
+        }));
+        let seen = window.map(|window| self.before(&window));
+        let acted: Vec<_> = steps.iter().filter_map(|step| self.target(step).ok()).map(|target| target.obj).collect();
+        self.quiet = true;
+        let mut activity = Vec::<super::Activity>::new();
+        let mut last_action = None::<usize>;
+        let (done, failure) = super::execute_batch(steps, guarded.is_some(), cancel, |event| match event {
+            super::BatchEvent::Guard(step) => self.check_guard_window(guarded.as_ref().unwrap(), step),
+            super::BatchEvent::Check(check, after) => {
+                let result = self.wait(check, cancel);
+                if after && result.is_ok() {
+                    if let Some(index) = last_action { activity[index].outcome = "verified"; }
+                }
+                result
+            }
+            super::BatchEvent::Step(tool, step) => {
+                last_action = None;
+                let target = self.activity_target(tool, step);
+                let result = self.call(tool, step, cancel);
+                if let Some(target) = target {
+                    last_action = Some(activity.len());
+                    activity.push(super::Activity::new(tool, target, step, result.as_deref().ok()));
+                }
+                result
+            }
+        });
         self.quiet = false;
+        self.batch_activity = activity;
         let report = seen.map(|seen| self.changes_except(seen, &acted)).unwrap_or_default();
         let completed = if done.is_empty() { "none".to_owned() } else { format!("\n{}", done.join("\n")) };
         match failure {
             None => Ok(format!("Batch completed ({} steps):{completed}{report}", steps.len())),
-            Some((index, tool, error)) => Err(ToolError::new(error.code, format!(
-                "step {} ({tool}) failed: {}\nCompleted, do not repeat: {completed}{report}", index + 1, error.message))),
+            Some(error) => Err(ToolError::new(error.code, format!("{}\nCompleted, do not repeat: {completed}{report}", error.message))),
         }
     }
 
     /// Elementos de una ventana que coinciden con un rol y/o un nombre.
+    fn read_collection(&mut self, args: &Value) -> ToolResult {
+        let target = self.target(&serde_json::json!({"ref_id": args["root"]}))?;
+        let role = self.describe_now(&target)?.node.role;
+        if !super::collection_role(role) {
+            return Err(ToolError::new("INVALID_ARGS", "Use root with a table, grid, list or tree ref."));
+        }
+        if matches!(role, "table" | "datagrid" | "tree") {
+            if let Ok((rows, columns)) = self.bus.block(bus::table_shape(self.bus.conn(), &target.obj)) {
+                return self.read_grid(&target, role, rows, columns, args);
+            }
+        }
+        let walk = self.walk(&target.obj, false, 40, 5_000)?;
+        let nodes: Vec<_> = walk.entries.iter().map(|entry| entry.node.clone()).collect();
+        let id = self.begin_snapshot();
+        super::collection_page(&nodes, role, args, walk.truncated, |index| {
+            let entry = &walk.entries[index];
+            let reference = format!("@s{id}:e{}", index + 1);
+            self.history.remember(&reference, target.window.clone(), &entry.node, None);
+            self.refs.insert(reference.clone(), Target { obj: entry.obj.clone(), parent: entry.parent.clone(), window: target.window.clone() });
+            reference
+        })
+    }
+
+    fn read_grid(&mut self, target: &Target, role: &str, rows: i32, columns: i32, args: &Value) -> ToolResult {
+        let (first, end) = super::grid_columns(args, columns);
+        let id = self.begin_snapshot();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut next = 0;
+        let mut describe_item = |row, col| {
+            if Instant::now() >= deadline { return None; }
+            let conn = self.bus.conn();
+            let obj = self.bus.block(bus::table_item(conn, &target.obj, row, col)).ok()?;
+            if obj.is_null() || obj.bus != target.obj.bus { return None; }
+            let parent = self.bus.block(bus::parent(conn, &obj)).ok().flatten();
+            let entry = Target { obj, parent, window: target.window.clone() };
+            let node = self.describe_now(&entry).ok()?.node;
+            next += 1;
+            let reference = format!("@s{id}:e{next}");
+            self.history.remember(&reference, target.window.clone(), &node, None);
+            self.refs.insert(reference.clone(), entry);
+            Some(super::collection_item(&node, reference))
+        };
+        let headers = (first..end).map(|col| describe_item(None, col).unwrap_or(Value::Null)).collect();
+        super::grid_page(role, rows, columns, args, headers, |row, col| describe_item(Some(row), col))
+    }
+
     fn matches(&mut self, args: &Value) -> Result<(WindowInfo, Vec<Entry>), ToolError> {
         let info = self.resolve_window(args)?;
         let role = args["role"].as_str().map(str::to_lowercase).filter(|text| !text.is_empty());
@@ -1211,7 +1342,31 @@ impl AtspiEngine {
         Ok((info, found))
     }
 
+    fn recovery_entries(&mut self, locator: &super::Locator<WindowRef>) -> Result<(Vec<Entry>, &'static str), ToolError> {
+        let window = locator.window.key;
+        let info = self.resolve_window(&serde_json::json!({"window_id": format!("w{window:X}")}))?;
+        if info.obj != locator.window.obj {
+            return Err(ToolError::new("STALE_REF", "The original window has closed."));
+        }
+        let walk = self.walk(&info.obj, false, 60, 5_000)?;
+        let candidates = walk.entries.into_iter().filter(|entry| locator.matches(&entry.node));
+        super::recovery_candidates(candidates, locator.path.as_deref(), |entry| &entry.locator_path, walk.truncated)
+    }
+
+    fn recover_ref(&mut self, locator: super::Locator<WindowRef>) -> ToolResult {
+        let window = locator.window.key;
+        let (mut entries, notice) = self.recovery_entries(&locator)?;
+        for entry in &mut entries { entry.referenced = true; }
+        let id = self.begin_snapshot();
+        let contexts = super::recovery_contexts(&entries, notice, |entry| &entry.locator_path);
+        let lines = self.render(entries, &locator.window, id, 0, &mut 0);
+        super::recovery_report(notice, window, lines, contexts)
+    }
+
     fn find(&mut self, args: &Value) -> ToolResult {
+        if let Some(locator) = self.history.get(args)?.cloned() {
+            return self.recover_ref(locator);
+        }
         if args["role"].as_str().unwrap_or("").is_empty() && args["name"].as_str().unwrap_or("").is_empty() {
             return Err(ToolError::new("INVALID_ARGS", "Pass role and/or name."));
         }
@@ -1227,6 +1382,7 @@ impl AtspiEngine {
             node.depth = 0;
             node.reference = Some(reference.clone());
             lines.push(format_node(&node));
+            self.history.remember(&reference, window.clone(), &node, Some(&entry.locator_path));
             self.refs.insert(reference, Target { obj: entry.obj, parent: entry.parent, window: window.clone() });
         }
         Ok(format!("find s{id} in w{:X} · {total} matches{}\n{}", info.key,
@@ -1239,6 +1395,9 @@ impl AtspiEngine {
         let conn = self.bus.conn().clone();
         let (raw, parent_selection) = self.bus.block(async {
             let info = bus::info(&conn, &target.obj, true).await?;
+            if info.states.has(s::DEFUNCT) {
+                return Err(ToolError::new("STALE_REF", "The element was removed."));
+            }
             let mut nodes = [Raw { obj: target.obj.clone(), info, ..Raw::default() }];
             bus::extras(&conn, &mut nodes, false).await;
             let [raw] = nodes;
@@ -1317,7 +1476,55 @@ impl AtspiEngine {
         described.node.value.clone()
     }
 
+    fn wait_node(&self, target: &Target, condition: super::WaitFor<'_>) -> Result<Node, ToolError> {
+        self.require_shared(&target.window.obj)?;
+        let mut described = self.describe_now(target)?;
+        if matches!(condition, super::WaitFor::Value(_) | super::WaitFor::ValueChanged) && !described.node.states.contains(&"password") {
+            described.node.value = self.value_of(target, &described);
+        }
+        Ok(described.node)
+    }
+
     fn wait(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        if let Some(condition) = super::WaitFor::from_args(args)? {
+            let reference = args["ref_id"].as_str().unwrap_or_default();
+            let locator = self.history.locator(reference).cloned();
+            let mut target = match self.target(args) {
+                Ok(target) => Some(target),
+                Err(error) if error.code == "STALE_REF" && locator.is_some() => None,
+                Err(error) => return Err(error),
+            };
+            let mut replacement = None;
+            let outcome = condition.wait(args, cancel, || {
+                if let Some(current) = &target {
+                    match self.wait_node(current, condition) {
+                        Ok(node) => return Ok(Some(node)),
+                        Err(error) if error.code == "STALE_REF" && locator.is_some() => target = None,
+                        Err(error) => return Err(error),
+                    }
+                }
+                let locator = locator.as_ref().expect("retry requires a locator");
+                let Some(entry) = super::unique_replacement(self.recovery_entries(locator))? else { return Ok(None) };
+                let found = Target { obj: entry.obj, parent: entry.parent, window: locator.window.clone() };
+                match self.wait_node(&found, condition) {
+                    Ok(node) => {
+                        replacement = Some((entry.locator_path, entry.node));
+                        target = Some(found);
+                        Ok(Some(node))
+                    }
+                    Err(error) if error.code == "STALE_REF" => Ok(None),
+                    Err(error) => Err(error),
+                }
+            })?;
+            if let (Some((path, node)), Some(target)) = (replacement, target) {
+                let id = self.begin_snapshot();
+                let fresh = format!("@s{id}:e1");
+                self.history.remember(&fresh, target.window.clone(), &node, Some(&path));
+                self.refs.insert(fresh.clone(), target);
+                return Ok(format!("Condition met for {fresh} (recovered replacement)."));
+            }
+            return Ok(outcome);
+        }
         if let Some(ms) = args["ms"].as_u64() {
             let ms = ms.min(10_000);
             let deadline = Instant::now() + Duration::from_millis(ms);
@@ -1363,7 +1570,15 @@ impl AtspiEngine {
         }
     }
 
-    fn status(&mut self) -> ToolResult {
+    fn status(&mut self, args: &Value) -> ToolResult {
+        if args.get("window_id").is_some() || args.get("app").is_some() {
+            let window = self.resolve_window(args)?;
+            let fetch = Fetch { max_depth: 12, max_nodes: 301, texts: false, prune_hidden: true };
+            let (raws, partial) = self.bus.tree(&window.obj, fetch)?;
+            let walk = build(&raws, false, 300, true);
+            let label = format!("Diagnostic for window w{:X} {} ({})", window.key, quote(&window.title, 100), window.app);
+            return Ok(super::window_diagnostics(label, walk.entries.into_iter().map(|entry| entry.node), partial || walk.truncated));
+        }
         let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into());
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into());
         let idle = if self.idle_known() { format!("{} ms ago", self.idle_ms()) } else { "unknown (this desktop does not report it; only GNOME does)".into() };
@@ -2048,6 +2263,7 @@ focused: confirm it with a11y_press keys:\"enter\" on this window, or ask the us
     }
 
     fn launch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        if self.scope.restricted() { return Err(ToolError::new("WINDOW_SCOPE", "Open the application and share its window in Trex.")); }
         let app = args["app"].as_str().map(str::trim).filter(|app| !app.is_empty()).ok_or_else(|| ToolError::new("INVALID_ARGS", "app is required."))?.to_owned();
         let extra: Vec<String> = args["args"].as_array().map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
         // Una ventana nueva podría llevarse lo que la persona teclea: se espera una pausa.
@@ -2247,6 +2463,29 @@ fn spawn_detached(program: &Path, args: &[String]) -> std::io::Result<()> {
 }
 
 impl Engine for AtspiEngine {
+    fn take_batch_activity(&mut self) -> Vec<super::Activity> {
+        std::mem::take(&mut self.batch_activity)
+    }
+
+    fn activity_target(&mut self, tool: &str, args: &Value) -> Option<super::ActivityTarget> {
+        let reference = super::activity_reference(args);
+        if tool == "batch" || tool == "launch" || tool == "list_windows" || (reference.is_none() && args.get("window_id").is_none() && args.get("app").is_none()) {
+            return None;
+        }
+        let locator = reference.and_then(|id| self.history.locator(id)).cloned();
+        if let Some(id) = reference {
+            let window = self.refs.get(id).map(|target| target.window.clone()).or_else(|| locator.as_ref().map(|locator| locator.window.clone()))?;
+            self.require_shared(&window.obj).ok()?;
+            if args["window_id"].as_str().is_some_and(|id| parse_window_id(id) != Some(window.key)) { return None; }
+            let title = self.title(&window)?;
+            let app = self.process(&window.obj.bus);
+            return Some(super::ActivityTarget::new(window.key, &title, &app, reference, super::control_label(locator.as_ref())));
+        }
+        let info = self.resolve_window(args).ok()?;
+        Some(super::ActivityTarget::new(info.key, &info.title, &info.app, None, None))
+    }
+    fn set_scope(&mut self, scope: super::WindowScope) { self.scope = scope; }
+
     fn call(&mut self, tool: &str, args: &Value, cancel: &AtomicBool) -> ToolResult {
         match tool {
             "list_windows" => self.list_windows(args),
@@ -2254,7 +2493,7 @@ impl Engine for AtspiEngine {
             "find" => self.find(args),
             "get" => self.get(args),
             "wait" => self.wait(args, cancel),
-            "status" => self.status(),
+            "status" => self.status(args),
             "click" if args["button"].as_str() == Some("right") => self.right_click(args),
             "click" => self.click(args),
             "set_value" => self.write_value(args, args["append"].as_bool() == Some(true)),

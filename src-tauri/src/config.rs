@@ -92,6 +92,8 @@ pub struct Settings {
     pub a11y_enabled: bool,
     /// Atajos de teclado reales en el control por accesibilidad (desactivado por defecto).
     pub a11y_keyboard: bool,
+    /// Compartir capturas de ventanas concretas con el modelo (Windows).
+    pub a11y_window_capture: bool,
     pub profiles: Vec<LauncherProfile>,
     pub default_profile_id: String,
     pub shell: String,
@@ -146,6 +148,7 @@ impl Default for Settings {
             desktop_enabled: false,
             a11y_enabled: false,
             a11y_keyboard: false,
+            a11y_window_capture: false,
             // Vacío indica al frontend que debe migrar la instalación anterior.
             profiles: Vec::new(),
             default_profile_id: String::new(),
@@ -216,6 +219,7 @@ mod settings_tests {
         assert!(legacy.settings.a11y_enabled);
         assert!(serde_json::to_value(legacy).unwrap()["settings"].get("a11yEngine").is_none());
         assert!(!old.settings.a11y_keyboard, "keyboard shortcuts need explicit permission");
+        assert!(!old.settings.a11y_window_capture, "window capture needs explicit permission");
         for enabled in [false, true] {
             let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"a11yEnabled":enabled}})).unwrap();
             assert_eq!(config.settings.a11y_enabled, enabled);
@@ -443,7 +447,7 @@ static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// Escribe `bytes` en `path` sin dejarlo nunca a medias: temporal propio,
 /// volcado a disco y sustitución. Otra instancia que guarde a la vez usa otro
 /// temporal, así que gana la última entera.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let _guard = SAVE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("config.json");
     let temporary = path.with_file_name(format!("{name}.{}-{}.tmp", std::process::id(), TEMPORARY_SEQUENCE.fetch_add(1, Ordering::Relaxed)));

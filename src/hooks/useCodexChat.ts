@@ -1,6 +1,6 @@
 import { connectChrome, chromeAvailable } from "../browserConnection";
 import { agentTeamMcpConfig, trexDesktopMcpConfig } from "../api";
-import { A11Y_ACTION_TOOLS, A11Y_KEYBOARD_TOOLS, A11Y_READ_TOOLS, A11Y_SERVER, accessibilityServer } from "../accessibility";
+import { A11Y_ACTION_TOOLS, A11Y_KEYBOARD_TOOLS, A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL, A11Y_SERVER, accessibilityServer, accessibilityWindowCapture } from "../accessibility";
 import { APPS_SERVER, appToolsFor, appsFromArgs, appsServer, appsWanted } from "../apps";
 import { browserConfigForShell, chromeEnv, CHROME_SERVER, CHROME_TOKEN_ENV } from "../browser";
 import { browserMode, type BrowserMode } from "../browser";
@@ -390,9 +390,11 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
       if (!mountedRef.current || generation !== threadGenerationRef.current || binding !== browserThreadRef.current
         || (procId && readyProcessRef.current !== procId)) throw new DOMException("Envío cancelado.", "AbortError");
     };
+    const windowCapture = accessibilityWindowCapture(inboxConfigRef.current[`mcp_servers.${A11Y_SERVER}.args`]);
+    const a11yReads = windowCapture ? [...A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL] : [...A11Y_READ_TOOLS];
     const expected = [
       ...(inboxConfigRef.current["mcp_servers.trex_desktop.enabled"] === true ? [{ server: "trex_desktop", tools: browserBindingRef.current?.mode === "observe" ? [...DESKTOP_READ_TOOLS] : [...DESKTOP_READ_TOOLS, ...DESKTOP_INPUT_TOOLS] }] : []),
-      ...(a11yAttached() ? [{ server: A11Y_SERVER, tools: browserBindingRef.current?.mode === "observe" ? [...A11Y_READ_TOOLS] : [...A11Y_READ_TOOLS, ...A11Y_ACTION_TOOLS] }] : []),
+      ...(a11yAttached() ? [{ server: A11Y_SERVER, tools: browserBindingRef.current?.mode === "observe" ? a11yReads : [...a11yReads, ...A11Y_ACTION_TOOLS] }] : []),
       ...(appsAttached() ? (tools => [{ server: APPS_SERVER, tools: browserBindingRef.current?.mode === "observe" ? tools.read : [...tools.read, ...tools.action] }])(appToolsFor(attachedApps())) : []),
     ];
     for (const integration of expected) {
@@ -405,6 +407,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
       const tools = record(server?.tools);
       if (!server || server.toolsError != null || server.runtimeStatus !== undefined && server.runtimeStatus !== "connected"
         || !tools || !integration.tools.every(name => record(tools[name]))
+        || integration.server === A11Y_SERVER && !windowCapture && record(tools[A11Y_SCREENSHOT_TOOL])
         || integration.server === "trex_desktop" && browserBindingRef.current?.mode === "observe" && DESKTOP_INPUT_TOOLS.some(name => record(tools[name]))
         || integration.server === A11Y_SERVER && browserBindingRef.current?.mode === "observe" && [...A11Y_ACTION_TOOLS, ...A11Y_KEYBOARD_TOOLS].some(name => record(tools[name]))
         || integration.server === APPS_SERVER && browserBindingRef.current?.mode === "observe" && appToolsFor(attachedApps()).action.some(name => record(tools[name]))) {
@@ -546,7 +549,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await trexDesktopMcpConfig(bindingMode), shell) : null;
         if (!isCurrent()) return;
         // Experimental: where the accessibility engine cannot run, the thread starts without it, with a notice.
-        const a11yConfig = callbacks.current.a11yEnabled && !a11yUnavailable ? await accessibilityServer(bindingMode, message => notice("warn", message)) : null;
+        const a11yConfig = callbacks.current.a11yEnabled && !a11yUnavailable ? await accessibilityServer(bindingMode, message => notice("warn", message), sessionId) : null;
         if (!isCurrent()) return;
         if (callbacks.current.a11yEnabled && !a11yConfig) a11yUnavailable = true;
         const a11y = a11yConfig ? browserConfigForShell(a11yConfig, shell) : null;

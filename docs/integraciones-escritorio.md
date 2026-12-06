@@ -173,8 +173,50 @@ persona. Se activa en Ajustes → Integraciones para los chats nuevos, los
 equipos y las salas, donde también se decide si se permiten atajos de teclado.
 
 Cada chat arranca su propio servidor, `trex-agent a11y-mcp --mode plan|full`
-(servidor MCP `trex_a11y`), con herramientas `a11y_*`. Solo existe en Windows;
-en otros sistemas el chat arranca sin la integración y lo avisa.
+(servidor MCP `trex_a11y`), con herramientas `a11y_*`. Usa UI Automation en
+Windows y AT-SPI en Linux. Si el motor no está disponible, el chat arranca
+sin la integración y lo avisa.
+
+En Windows, **Permitir capturas de ventanas** habilita `a11y_screenshot` para
+los chats nuevos con accesibilidad activa, incluido el modo planificación.
+El agente pide una sola imagen de la ventana identificada por `window_id`.
+Puede acotarla con una referencia `ref_id` de esa ventana o con un rectángulo
+`region` en píxeles físicos de la ventana original. Trex recorta localmente,
+reduce la imagen a 1280 px de lado largo y muestra una miniatura en el chat.
+Windows captura la ventana sin activarla. Una ventana minimizada, protegida o
+sin imagen disponible devuelve un error para ese objetivo.
+
+Trex tapa los campos marcados como contraseña en el árbol de accesibilidad
+antes de enviar la captura. Otros datos privados visibles pueden aparecer en la
+imagen que recibe el proveedor del modelo. Para ver una pestaña concreta, usa
+la captura de la integración del navegador.
+
+En el menú del chat, **Ventanas compartidas** permite seguir con todas las
+ventanas accesibles o limitar el acceso a la selección de ese chat. Guardar
+afecta a la próxima llamada del agente, incluidas las capturas y los controles
+leídos previamente. Los diálogos aparecen asociados a su ventana compartida
+cuando el sistema o la aplicación declara esa relación.
+
+- Recupera una referencia caducada con `a11y_find({recover_ref: "@s1:e3"})`.
+  Trex busca en la ventana original y, si hay dudas, muestra candidatos con
+  referencias nuevas para que el agente revise cuál corresponde.
+- Espera una condición de un control con `a11y_wait`, su `ref_id` y uno de
+  `state`, `value` o `value_changed: true`. Si la app recrea el control,
+  Trex sigue la coincidencia única en su ventana y sección y devuelve la
+  referencia nueva. Si la coincidencia es ambigua, la espera se detiene.
+- Lee una página de una tabla, cuadrícula o lista con `a11y_snapshot`,
+  `format: "collection"` y la referencia del contenedor en `root`. Sigue
+  `next_offset` y, en una cuadrícula, `next_column_offset` cuando estén presentes.
+  En controles virtualizados solo se puede leer lo que la aplicación expone.
+- En `a11y_batch`, usa `guard_window` para limitar las acciones a una ventana y
+  detener el lote si se abre una ventana asociada. Los pasos aceptan
+  comprobaciones `before` y `after` con condiciones de `a11y_wait`.
+  Un fallo devuelve qué pasos llegaron a ejecutarse.
+- `a11y_status({window_id})` muestra qué elementos y acciones expone esa
+  ventana y señala posibles zonas visuales con poca información accesible.
+- **Actividad por ventana**, en el menú del chat, muestra las últimas
+  operaciones registradas, el control, el resultado y el alcance de las
+  capturas que el agente solicitó.
 
 ### Motor de Trex (Windows)
 

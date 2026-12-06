@@ -25,7 +25,19 @@ const guides = {
 };
 
 /** Availability is a file probe only; it never launches or configures an integration. */
-export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, a11yEnabled, onA11yChange, a11yKeyboard, onA11yKeyboardChange, integrations, onIntegrationsChange }: { cwd?: string; desktopEnabled: boolean; onDesktopChange: (enabled: boolean) => void; a11yEnabled: boolean; onA11yChange: (enabled: boolean) => void; a11yKeyboard: boolean; onA11yKeyboardChange: (enabled: boolean) => void; integrations: ApplicationIntegrations; onIntegrationsChange: (value: ApplicationIntegrations) => void }) {
+export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, a11yEnabled, onA11yChange, a11yKeyboard, onA11yKeyboardChange, a11yWindowCapture, onA11yWindowCaptureChange, integrations, onIntegrationsChange }: {
+  cwd?: string;
+  desktopEnabled: boolean;
+  onDesktopChange: (enabled: boolean) => void;
+  a11yEnabled: boolean;
+  onA11yChange: (enabled: boolean) => void;
+  a11yKeyboard: boolean;
+  onA11yKeyboardChange: (enabled: boolean) => void;
+  a11yWindowCapture: boolean;
+  onA11yWindowCaptureChange: (enabled: boolean) => void;
+  integrations: ApplicationIntegrations;
+  onIntegrationsChange: (value: ApplicationIntegrations) => void;
+}) {
   const [status, setStatus] = useState<IntegrationDependencies | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -125,9 +137,15 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
       <label className="browser-settings-toggle integration-keyboard"><span><strong>Permitir atajos de teclado <SettingInfo text={linux
         ? "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando y solo en la ventana activa; la primera vez el escritorio te pide permiso."
         : "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando: trae la ventana al frente un instante, pulsa y te devuelve el foco."} /></strong></span><input type="checkbox" role="switch" aria-label="Permitir atajos de teclado en el control por accesibilidad" checked={a11yKeyboard} onChange={event => onA11yKeyboardChange(event.currentTarget.checked)} /></label>
+      {a11y?.windowCapture && <label className="browser-settings-toggle">
+        <span><strong>Permitir capturas de ventanas <SettingInfo text="Los agentes pueden pedir una imagen de una ventana concreta, sin cambiar el foco. Se aplica al abrir o reiniciar un chat con accesibilidad activa." /></strong></span>
+        <input type="checkbox" role="switch" aria-label="Permitir capturas de ventanas" disabled={!a11yEnabled} checked={a11yWindowCapture} onChange={event => onA11yWindowCaptureChange(event.currentTarget.checked)} />
+      </label>}
       {a11yError && <p className="browser-settings-error" role="alert">{a11yError}</p>}
       {a11y && !engineReady && linux && <p className="browser-settings-note">Falta el bus de accesibilidad: instala at-spi2-core.</p>}
-      {a11yEnabled && <p className="browser-settings-note">Lo que leen en las ventanas se envía al proveedor del modelo; las contraseñas, nunca.</p>}
+      {a11yEnabled && <p className="browser-settings-note">{a11yWindowCapture && a11y?.windowCapture
+        ? "El texto y las capturas solicitadas se envían al proveedor del modelo. Trex tapa los campos que la app identifica como contraseña. Otros datos privados visibles pueden aparecer en la imagen."
+        : "El texto que leen los agentes se envía al proveedor del modelo. Trex omite el valor de los campos de contraseña."}</p>}
     </div>
     <div className="browser-settings-card"><div className="browser-settings-heading"><div><h4>Aplicaciones<SettingInfo text="Las que actives se anuncian a tus agentes al abrir o reiniciar un chat." /></h4></div><button type="button" className="btn btn-small" onClick={() => setRevision(value => value + 1)}>Comprobar</button></div>
       <div className="integration-apps">{apps.map(app => <div className={`integration-app${integrations[app.id] ? " is-enabled" : ""}`} key={app.id}>

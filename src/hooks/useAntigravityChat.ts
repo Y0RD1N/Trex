@@ -140,7 +140,7 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       const native = connection.current;
       const detection = detectedIntegrations(current.cwd);
       // Experimental: where the accessibility engine cannot run, the session starts without it, with a notice.
-      const a11y = current.a11yEnabled ? await accessibilityServer("full", message => notice("warn", message)) : null;
+      const a11y = current.a11yEnabled ? await accessibilityServer("full", message => notice("warn", message), current.sessionId) : null;
       const available = detection instanceof Promise ? await detection : detection;
       // Antigravity has no read-only planner mode here (it refuses to start as one), so the server is bound to full, like the desktop's.
       const wanted = appsWanted(current.integrations, available);

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { agentKill, agentWrite, agentTeamMcpConfig, trexDesktopMcpConfig, claudeRewindPoint, formatError } from "../api";
 import { TEAM_TOOLS, TEAM_SERVER } from "../agentTeam";
 import { browserConfigForShell } from "../browser";
-import { A11Y_READ_TOOLS, A11Y_SERVER, accessibilityServer } from "../accessibility";
+import { A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL, A11Y_SERVER, accessibilityServer } from "../accessibility";
 import { APPS_READ_TOOLS, APPS_SERVER, appToolsFor, appsServer, appsWanted } from "../apps";
 import { withoutConversationArgs } from "../chatMessages";
 import { claudeSkillText, parseClaudeCommands } from "../chatCommands";
@@ -40,7 +40,7 @@ const USAGE_INTERVAL_MS = 60_000;
 /** Herramientas de coordinación entre sesiones: solo avisan y reservan en el registro de trex, nunca tocan el proyecto. */
 // La memoria de Trex va por el mismo puente que la coordinación y, como ella, sin pedir permiso.
 const CLAUDE_COORDINATION_TOOLS = [...COORDINATION_TOOLS, ...MEMORY_TOOLS, ...PROJECT_REQUEST_TOOLS].map(name => `mcp__${INBOX_SERVER}__${name}`);
-const PLANNING_READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch", "AskUserQuestion", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", CLAUDE_INBOX_TOOL, MCP_TASK_TOOL, `mcp__${INBOX_SERVER}__trex_peers`, ...DESKTOP_READ_TOOLS.map(name => `mcp__trex_desktop__${name}`), ...A11Y_READ_TOOLS.map(name => `mcp__${A11Y_SERVER}__${name}`), ...APPS_READ_TOOLS.map(name => `mcp__${APPS_SERVER}__${name}`), ...CHROME_READ_TOOLS.map(name => `mcp__${CHROME_SERVER}__${name}`)]);
+const PLANNING_READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch", "AskUserQuestion", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", CLAUDE_INBOX_TOOL, MCP_TASK_TOOL, `mcp__${INBOX_SERVER}__trex_peers`, ...DESKTOP_READ_TOOLS.map(name => `mcp__trex_desktop__${name}`), ...[...A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL].map(name => `mcp__${A11Y_SERVER}__${name}`), ...APPS_READ_TOOLS.map(name => `mcp__${APPS_SERVER}__${name}`), ...CHROME_READ_TOOLS.map(name => `mcp__${CHROME_SERVER}__${name}`)]);
 const planningDeniedLine = (requestId: string): string => JSON.stringify({
   type: "control_response", response: { subtype: "success", request_id: requestId,
     response: { behavior: "deny", message: "Esta pestaña de planificación solo permite herramientas de lectura y preguntas; no puede conceder permisos de escritura o ejecución." } },
@@ -458,7 +458,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         finally { if (startupRef.current === startup) browserConnecting.current = false; }
         // Experimental: where the accessibility engine cannot run, the chat starts without it, with a notice.
         const a11yConfig = callbacks.current.a11yEnabled ? await whileCurrent(accessibilityServer(browserMode(chosenMode, planningOnly),
-          message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message })), startup.signal) : null;
+          message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message }), sessionId), startup.signal) : null;
         const a11y = a11yConfig ? browserConfigForShell(a11yConfig, shell) : null;
         // Blender and HyperFrames: where the CLI lacks the server, the chat starts without it, with a notice.
         const appsConfig = wantApps.length ? await whileCurrent(appsServer(browserMode(chosenMode, planningOnly), cwd, wantApps,
@@ -630,7 +630,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       const chosenMode = planningOnly ? "plan" : accessEnabled ? browserModeIntent.current ?? current.modeChoice : current.modeChoice;
       const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await whileCurrent(trexDesktopMcpConfig(browserMode(chosenMode, planningOnly)), request.signal), shell) : null;
       const a11yConfig = callbacks.current.a11yEnabled ? await whileCurrent(accessibilityServer(browserMode(chosenMode, planningOnly),
-        message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message })), request.signal) : null;
+        message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message }), sessionId), request.signal) : null;
       const a11y = a11yConfig ? browserConfigForShell(a11yConfig, shell) : null;
       const appsConfig = wantApps.length ? await whileCurrent(appsServer(browserMode(chosenMode, planningOnly), cwd, wantApps,
         message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message })), request.signal) : null;

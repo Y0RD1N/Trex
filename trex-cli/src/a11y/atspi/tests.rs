@@ -146,7 +146,7 @@ fn trees_become_snapshots_and_keys() {
         nodes[parent].kids.push(kid);
     }
     nodes[6].text = Some("hola".into());
-    let walk = build(&nodes, true, 300);
+    let walk = build(&nodes, true, 300, false);
     let lines: Vec<String> = walk.entries.iter().map(|entry| format_node(&entry.node)).collect();
     assert_eq!(lines, ["- button \"Save\" [click]", "- pane [scroll]", "  - edit value=\"hola\" [set_value]"], "scroll bars are noise");
     assert!(!walk.truncated);
@@ -154,9 +154,9 @@ fn trees_become_snapshots_and_keys() {
     assert_eq!(walk.entries[0].key, "/group/button:Save");
     assert_eq!(walk.entries[2].key, "/group/pane/edit:");
     assert_eq!(walk.entries[0].parent.as_ref(), Some(&nodes[1].obj));
-    let all = build(&nodes, false, 300);
+    let all = build(&nodes, false, 300, false);
     assert!(all.entries.iter().any(|entry| entry.node.name == "Ready"), "full reads include labels");
-    let cut = build(&nodes, true, 1);
+    let cut = build(&nodes, true, 1, false);
     assert_eq!(cut.entries.len(), 1);
     assert!(cut.truncated);
 }

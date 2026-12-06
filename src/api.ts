@@ -96,7 +96,7 @@ export const githubConnectionStatus = (): Promise<GitHubConnectionStatus> => inv
 export type DesktopStatus = { available: boolean; backend: string; coordinateSpace: string; reason: string | null; monitors: { id: number; name: string; primary: boolean; x: number; y: number; width: number; height: number; scaleFactor: number }[] };
 export const desktopStatus = (): Promise<DesktopStatus> => invoke("trex_desktop_status");
 /** Motor propio del control por accesibilidad (experimental, Windows). No abre ni lee aplicaciones. */
-export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | null };
+export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; windowCapture?: boolean; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | null };
 export const a11yStatus = (): Promise<A11yStatus> => invoke("trex_a11y_status");
 
 export const saveConfig = (config: AppConfig): Promise<AppConfig> =>
@@ -244,6 +244,7 @@ export const DEFAULT_SETTINGS: Settings = {
   desktopEnabled: false,
   a11yEnabled: false,
   a11yKeyboard: false,
+  a11yWindowCapture: false,
   profiles: initialProfiles({ claudeCommand: "claude", claudeArgs: "", launchMode: "arg" }),
   defaultProfileId: "claude-default",
   shell: "default",
@@ -490,6 +491,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     desktopEnabled: asBool(settingsRaw.desktopEnabled, false),
     a11yEnabled: asBool(settingsRaw.a11yEnabled, false),
     a11yKeyboard: asBool(settingsRaw.a11yKeyboard, false),
+    a11yWindowCapture: asBool(settingsRaw.a11yWindowCapture, false),
     profiles: [],
     defaultProfileId: asString(settingsRaw.defaultProfileId, DEFAULT_SETTINGS.defaultProfileId),
     shell: asString(settingsRaw.shell, DEFAULT_SETTINGS.shell),
@@ -631,7 +633,13 @@ export const hyperframesAdmin = (action: HyperframesAction, cwd: string): Promis
 /** Estado e instalación del puente con Blender; `open` arranca Blender con el puente (hasta un minuto). */
 export const blenderBridge = (action: BridgeAction, file?: string): Promise<BlenderBridgeStatus> => invoke("blender_bridge", { action, file: file ?? null });
 export const trexAppsMcpConfig = (mode: BrowserMode, cwd: string, apps: string[]): Promise<BrowserConfig> => invoke("trex_apps_mcp_config", { mode, cwd, apps });
-export const trexA11yMcpConfig = (mode: BrowserMode): Promise<BrowserConfig> => invoke("trex_a11y_mcp_config", { mode });
+export const trexA11yMcpConfig = (mode: BrowserMode, sessionId?: string): Promise<BrowserConfig> => invoke("trex_a11y_mcp_config", { mode, sessionId });
+
+export type A11yWindow = { token: string; app: string; title: string };
+export const a11yWindows = (sessionId: string): Promise<{ windows: A11yWindow[]; selected: string[] | null }> =>
+  invoke("trex_a11y_windows", { sessionId });
+export const saveA11yWindowScope = (sessionId: string, selected: string[] | null): Promise<void> =>
+  invoke("trex_a11y_save_scope", { sessionId, selected });
 // --- «Tu navegador»: la extensión de trex (src-tauri/src/browser_bridge.rs) ----------
 /** Qué ve el agente tras cada acción en tu navegador: nada (por defecto), un resumen, o el resumen y una captura de lo que cambió. */
 export type BrowserAfterAction = "off" | "text" | "image";

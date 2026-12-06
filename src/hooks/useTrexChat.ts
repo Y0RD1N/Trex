@@ -5,7 +5,7 @@ import { initialChatState, record, text, type Json, type OutgoingImage } from ".
 import { deliverInbox, InboxRequests, TREX_INBOX_INSTRUCTIONS, INBOX_WAKE, type QueueSnapshot } from "../messageQueue";
 import { taskInstructions } from "../chatTasks";
 import { FILE_SHARING_INSTRUCTIONS } from "../sharedFiles";
-import { accessibilityKeyboard, accessibilityServer } from "../accessibility";
+import { accessibilityKeyboard, accessibilityServer, accessibilityWindowCapture } from "../accessibility";
 import { assertIntegrationRestrictions, detectedIntegrations, integrationContext, integrationInstructions, integrationRestrictions } from "../integrations";
 import { parseTrexModels, trexReducer, trexRequest, trexResult } from "../trexChat";
 import { localId, useAgentProcess, type ChatSession, type ChatSessionOptions } from "./chatSession";
@@ -185,9 +185,15 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       const available = detection instanceof Promise ? await detection : detection;
       assertStartup(procId);
       // Experimental: the accessibility engine is requested only where it can run; otherwise a notice and the chat goes on without it.
-      const a11yConfig = current.a11yEnabled === true ? await accessibilityServer("full", message => startupNotices.push(message)) : null;
+      const a11yConfig = current.a11yEnabled === true ? await accessibilityServer("full", message => startupNotices.push(message), current.sessionId) : null;
       // Trex CLI starts the engine itself; the app only says whether shortcuts are allowed.
-      const accessibility = !a11yConfig ? false : accessibilityKeyboard(a11yConfig) ? { keyboard: true } : true;
+      const keyboard = a11yConfig && accessibilityKeyboard(a11yConfig);
+      const windowCapture = accessibilityWindowCapture(a11yConfig?.args);
+      const scopeIndex = a11yConfig?.args.indexOf("--window-scope") ?? -1;
+      const windowScope = scopeIndex >= 0 ? a11yConfig?.args[scopeIndex + 1] : undefined;
+      const accessibility = !a11yConfig ? false : keyboard || windowCapture || windowScope
+        ? { ...(keyboard ? { keyboard: true } : {}), ...(windowCapture ? { windowCapture: true } : {}),
+          ...(windowScope ? { windowScope } : {}) } : true;
       assertStartup(procId);
       // Without it the chat works as before; a failure is only a notice.
       const coordination = await coordinationServer(current.queueId ?? current.sessionId, current.cwd, current.projectRequests === true).catch(() => null);
@@ -207,6 +213,8 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       assertIntegrationRestrictions(result, current.integrations);
       if (result.instructionsApplied !== true) throw new Error("Trex CLI no confirmó las instrucciones de las herramientas. Actualiza el CLI antes de iniciar esta conversación.");
       if (current.desktopEnabled && result.desktopEnabled !== true) throw new Error("Este Trex CLI no confirmó el control de computadora. Actualiza el CLI antes de activarlo.");
+      if (windowScope && result.accessibilityEnabled === true && result.accessibilityWindowScope !== true)
+        throw new Error("Trex CLI no confirmó la selección de ventanas de este chat. Actualiza el CLI antes de iniciar la conversación.");
       if (accessibility && result.accessibilityEnabled !== true) startupNotices.push(result.accessibilityEnabled === false
         ? "El control por accesibilidad (experimental) no pudo conectarse; el chat sigue sin él."
         : "Este Trex CLI no reconoce el control por accesibilidad (experimental). Actualízalo para usarlo.");

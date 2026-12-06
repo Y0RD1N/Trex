@@ -255,7 +255,9 @@ export const ToolRow = memo(function ToolRow({ item, cwd, expanded = false, onIm
   const summary = useMemo(() => describeTool(item.name, item.input, cwd, running), [item.name, item.input, cwd, running]);
   const stats = useMemo(() => diffStats(item.patch ?? inputDiff(item.name, item.input)), [item.patch, item.name, item.input]);
   const answer = useMemo(() => answerSummary(item), [item]);
-  const verified = item.status === "done" && a11yVerified(item.name, typeof item.output === "string" ? item.output : null);
+  const events = item.a11yEvents;
+  const verified = item.status === "done" && (a11yVerified(item.name, typeof item.output === "string" ? item.output : null)
+    || !!events?.length && events.every(event => event.outcome === "verified"));
   if (item.name === "TodoWrite" && expanded) return <TodoCard input={item.input} />;
   if (item.name === "ExitPlanMode" && expanded && typeof item.input.plan === "string") return <PlanCard plan={item.input.plan} onImplement={onImplement} />;
   const description = item.name === "Bash" && typeof item.input.description === "string" ? item.input.description : undefined;
@@ -265,7 +267,7 @@ export const ToolRow = memo(function ToolRow({ item, cwd, expanded = false, onIm
       <span className="chat-tool-verb">{summary.verb}</span>
       {summary.target && <span className={`chat-tool-target${summary.icon === "run" || summary.icon === "search" ? " mono" : ""}`}>{summary.target}</span>}
       {answer && <span className={`chat-tool-answer${answer === "Sin respuesta" ? " empty" : ""}`}>{answer}</span>}
-      {verified && <span className="chat-tool-verified" title="La app conservó el cambio: se comprobó releyendo el control"><CheckIcon size={12} />verificado</span>}
+      {verified && <span className="chat-tool-verified" title="Trex comprobó el resultado en el árbol de accesibilidad"><CheckIcon size={12} />verificado</span>}
       <DiffCount added={stats.added} removed={stats.removed} />
       <StatusMark status={item.status} />
       <span className="chat-tool-chevron" aria-hidden="true"><ChevronIcon size={13} /></span>
@@ -286,16 +288,16 @@ function ToolArtifact({ artifact }: { artifact: BrowserArtifact }) {
 }
 
 /**
- * Lo que vio el agente en «Tu navegador»: una miniatura que se abre en grande. Solo dura lo que
+ * Captura de una pestaña o ventana: una miniatura que se abre en grande. Solo dura lo que
  * la sesión de trex (las imágenes no se guardan con el chat); después queda la etiqueta.
  */
 function CaptureArtifact({ id }: { id: string }) {
   const preview = useSyncExternalStore(subscribeCapturePreviews, () => capturePreview(id));
   const viewer = useImageViewer();
-  if (!preview) return <span className="chat-browser-artifact" title="Lo que vio el agente en tu navegador"><ImageIcon size={15} /><span>Captura</span></span>;
-  return <button type="button" className="chat-browser-capture" title="Lo que vio el agente en tu navegador (se envió al proveedor del modelo)"
-    onClick={() => viewer.open([{ src: preview.url, name: "Captura del navegador" }])}>
-    <img src={preview.url} alt="Captura de la pestaña que vio el agente" />
+  if (!preview) return <span className="chat-browser-artifact" title="Captura solicitada por el agente"><ImageIcon size={15} /><span>Captura</span></span>;
+  return <button type="button" className="chat-browser-capture" title="Abrir la captura solicitada por el agente"
+    onClick={() => viewer.open([{ src: preview.url, name: "Captura" }])}>
+    <img src={preview.url} alt="Captura solicitada por el agente" />
     <small>{preview.width} × {preview.height}</small>
   </button>;
 }

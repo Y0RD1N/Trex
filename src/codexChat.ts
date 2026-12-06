@@ -1,6 +1,7 @@
 import { formatClock } from "./timeFormat";
 import { browserResultArtifacts, browserToolResultText } from "./browser";
-import { chromeCaptures } from "./capturePreviews";
+import { captureResult } from "./capturePreviews";
+import { A11Y_SCREENSHOT_TOOL, A11Y_SERVER } from "./accessibility";
 import { taskToolInput } from "./taskTools";
 /**
  * Protocolo de Codex en modo chat (`codex app-server`).
@@ -12,7 +13,7 @@ import { taskToolInput } from "./taskTools";
  * vuelta. No toca la interfaz ni el backend, así que se prueba sin Tauri.
  */
 import {
-  addNotice, baseReducer, choiceAnswers, clip, diffStats, finalize, lastIndexWhere, list, liveCompletion, questionsOf, record, speedHint, text, unifiedDiffLines,
+  a11yResult, addNotice, baseReducer, choiceAnswers, clip, diffStats, finalize, lastIndexWhere, list, liveCompletion, questionsOf, record, speedHint, text, unifiedDiffLines,
   type BaseChatAction, type ChatItem, type ChatState, type Json, type ModelInfo, type OutgoingImage,
   type PermissionItem, type QuestionChoice, type ToolItem, type ToolStatus,
 } from "./chatState";
@@ -383,10 +384,10 @@ function fileTools(item: Json): ToolItem[] {
   });
 }
 
-const mcpOutput = (item: Json): string | null => {
+const mcpOutput = (item: Json, blocks: unknown): string | null => {
   const error = text(record(item.error)?.message);
   if (error) return error;
-  const content = list(record(item.result)?.content).map(record).map(block => block?.type === "text" ? text(block.text) : block?.type ? `[${text(block.type)}]` : "")
+  const content = list(Array.isArray(blocks) ? blocks : record(item.result)?.content).map(record).map(block => block?.type === "text" ? text(block.text) : block?.type ? `[${text(block.type)}]` : "")
     .filter(Boolean).join("\n");
   return content ? clip(content) : null;
 };
@@ -403,8 +404,12 @@ function itemTools(item: Json): ToolItem[] {
       const name = `mcp__${text(item.server)}__${text(item.tool)}`;
       const failed = !!item.error || record(item.result)?.isError === true;
       const taskInput = !failed && status === "done" && record(item.result) ? taskToolInput(name, input) : null;
-      return [{ kind: "tool", id, name: taskInput ? "TodoWrite" : name, input: taskInput ?? input, status: failed ? "error" : status, output: item.server === "trex_desktop" && !item.error ? browserToolResultText(record(item.result)?.content ?? item.result) : mcpOutput(item), patch: null, ...(item.server === "trex_desktop" ? { artifacts: browserResultArtifacts(item.result) } : {}),
-        ...(item.server === "trex_chrome" && !failed ? chromeCaptures(record(item.result)?.content) : {}) }];
+      const a11y = a11yResult(name, item.result);
+      return [{ kind: "tool", id, name: taskInput ? "TodoWrite" : name, input: taskInput ?? input, status: failed ? "error" : status, output: item.server === "trex_desktop" && !item.error ? browserToolResultText(record(item.result)?.content ?? item.result) : mcpOutput(item, a11y.content), patch: null,
+        ...(a11y.events ? { a11yEvents: a11y.events } : {}),
+        ...(item.server === "trex_desktop" ? { artifacts: browserResultArtifacts(item.result) } : {}),
+        ...((item.server === "trex_chrome" || item.server === A11Y_SERVER && item.tool === A11Y_SCREENSHOT_TOOL)
+          && !failed ? captureResult(record(item.result)?.content) : {}) }];
     }
     case "dynamicToolCall": {
       const output = list(item.contentItems).map(record).map(entry => text(entry?.text)).filter(Boolean).join("\n");
@@ -527,7 +532,8 @@ function applyItem(items: ChatItem[], item: Json, phase: "started" | "completed"
         const current = index ? find("tool", tool.id) : next.find(entry => entry.kind === "tool" && entry.id === tool.id);
         // La salida en directo se conserva hasta que llega la definitiva.
         const output = tool.output ?? (current?.kind === "tool" ? current.output : null);
-        next = put(next, { ...tool, output, status: phase === "history" && tool.status === "running" ? "done" : tool.status });
+        next = put(next, { ...tool, output, status: phase === "history" && tool.status === "running" ? "done" : tool.status,
+          ...(current?.kind === "tool" && current.a11yEvents && !tool.a11yEvents ? { a11yEvents: current.a11yEvents } : {}) });
       }
       return next;
     }

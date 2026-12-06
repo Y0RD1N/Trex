@@ -72,7 +72,7 @@ export function assertIntegrationRestrictions(result: unknown, raw?: Application
  * detected as missing, and the desktop when enabled.
  */
 /** Claude Code difiere las herramientas MCP: cargarlas de una vez ahorra una vuelta por herramienta. */
-const A11Y_DEFERRED_QUERY = `select:${["list_windows", "snapshot", "find", "get", "click", "set_value", "toggle", "batch", "scroll", "scroll_to", "wait", "launch", "expand", "select"]
+const A11Y_DEFERRED_QUERY = `select:${["list_windows", "snapshot", "find", "get", "click", "set_value", "toggle", "batch", "scroll", "scroll_to", "wait", "status", "launch", "expand", "select"]
   .map(tool => `mcp__trex_a11y__a11y_${tool}`).join(",")}`;
 const APP_TOOL_SUFFIXES: Record<AppId, string[]> = {
   blender: ["open", "scene", "view", "exec", "render", "undo", "run"],
@@ -131,7 +131,7 @@ export function integrationInstructions(provider: AgentProvider, context: Integr
     : "Computer control: the connected trex_desktop MCP tools take screenshots and send real mouse and keyboard input. Start with desktop_screenshot (it says how many screens there are) and verify focus before input; one screenshot covers up to 3 inputs while the screen is unchanged, capture again after changes; use region or maxEdge for cheaper captures. Never claim access when these tools are unavailable.");
   if (context.a11y) parts.push(serverGuides
     ? `Accessibility control (experimental): ${native ? "the advertised mcp_trex_a11y_* tools" : "the trex_a11y MCP tools (a11y_*)"} operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.${provider === "claude" ? ` If these tools are deferred, load the ones you need in a single ToolSearch call (${A11Y_DEFERRED_QUERY}) instead of one at a time.` : ""}`
-    : "Accessibility control (experimental): the connected trex_a11y MCP tools (a11y_*) operate apps through the accessibility tree without moving the user's mouse or keyboard: list windows, snapshot one app, act on a fresh @ref; each action reports what changed (new elements with refs, changed values), and a11y_scroll reaches content beyond the window. Line breaks show as ⏎. Never use the clipboard, shell commands or files as a workaround to put text into an app, and do not repeat secrets read from the screen.");
+    : "Accessibility control (experimental): the connected trex_a11y MCP tools (a11y_*) operate apps through the accessibility tree without moving the user's mouse or keyboard: list windows, snapshot one app, act on a fresh @ref; each action reports what changed (new elements with refs, changed values), and a11y_scroll reaches content beyond the window. Use the tree and action results for routine work. If a11y_screenshot is available, use it only when visual information is needed to complete the task and the tree or action result cannot answer the question. Capture the smallest useful area of the selected window. For browser tabs, use tab capture when available. Line breaks show as ⏎. Never use the clipboard, shell commands or files as a workaround to put text into an app, and do not repeat secrets read from the screen.");
   if (context.desktop && context.a11y) parts.push("Computer control and accessibility control are separate integrations: use the one the user asks for; if they do not say, pick the one that fits the task and say which you used.");
   return parts.join(" ");
 }

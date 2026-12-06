@@ -1719,8 +1719,6 @@ pre.chat-ask-preview-body {
   border: 0;
   background: transparent;
 }
-/* Solo la escritura marca el borde: abrir los selectores no lo hace parpadear. */
-.chat-dock:has(textarea:focus) { border-color: color-mix(in srgb, var(--accent-strong) 45%, var(--border-strong)); }
 .chat-dock > .chat-ask { border: 0; background: transparent; box-shadow: none; }
 .chat-input-row {
   display: flex;
@@ -2612,3 +2610,32 @@ pre.chat-ask-preview-body {
   color: var(--ok-text);
   font-size: var(--fs-xs);
 }
+.window-scope-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+}
+
+.window-scope-dialog label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+}
+
+.window-scope-list {
+  max-height: min(40vh, 20rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.window-activity-list {
+  max-height: min(55vh, 28rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.window-activity-list details { padding: 0.5rem 0; }
+.window-activity-list summary { cursor: pointer; }
+.window-activity-list ol { margin: 0.5rem 0; padding-inline-start: 1.5rem; }
+.window-activity-list li { padding: 0.35rem 0; }
+.window-activity-list li > div { display: flex; justify-content: space-between; gap: 0.75rem; }

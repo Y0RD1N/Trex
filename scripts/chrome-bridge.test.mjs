@@ -31,7 +31,7 @@ test("what the agent saw in the browser shows in the chat without its bytes ente
   assert.equal(artifacts[0].kind, "capture");
   assert.ok(!JSON.stringify(artifacts).includes(image.data), "no image bytes in the transcript");
   assert.deepEqual(previews.capturePreviewArtifacts([image]), artifacts, "the same capture keeps its id");
-  assert.deepEqual(previews.chromeCaptures([{ type: "text", text: "Clic hecho." }]), {}, "a result without images adds nothing");
+  assert.deepEqual(previews.captureResult([{ type: "text", text: "Clic hecho." }]), {}, "a result without images adds nothing");
   // Without image APIs (here, and while it is being made) there is no preview yet: the chat shows the label.
   assert.equal(previews.capturePreview(artifacts[0].id), null);
 

@@ -149,6 +149,12 @@ enum Command {
         /// Allow real keyboard shortcuts (a11y_press); off unless enabled in Trex settings.
         #[arg(long)]
         keyboard: bool,
+        /// Allow a11y_screenshot for individual windows on Windows.
+        #[arg(long)]
+        window_capture: bool,
+        /// Live window-sharing settings for this chat, set by the Trex app.
+        #[arg(long)]
+        window_scope: Option<std::path::PathBuf>,
         /// Accent colour (#rrggbb) of the tape drawn around the window Trex controls.
         #[arg(long)]
         accent: Option<String>,
@@ -158,6 +164,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// List shareable desktop windows for the app's window picker.
+    A11yWindows,
     Chat {
         #[command(flatten)]
         launch: Launch,
@@ -697,13 +705,14 @@ async fn run() -> Result<()> {
         }
         Command::AppsMcp { mode, cwd, apps } => trex_agent::apps_mcp::serve(&mode, cwd, &trex_agent::apps_mcp::App::parse_list(&apps)?).await?,
         Command::DesktopDoctor { json: _ } => print_json(&trex_agent::desktop::doctor().await?)?,
-        Command::A11yMcp { mode, engine: _, keyboard, accent } => {
+        Command::A11yMcp { mode, engine: _, keyboard, window_capture, window_scope, accent } => {
             if let Some(hex) = accent.as_deref() {
                 trex_agent::aura::set_accent(hex);
             }
-            tokio::task::spawn_blocking(move || trex_agent::a11y_mcp::serve(&mode, keyboard)).await??
+            tokio::task::spawn_blocking(move || trex_agent::a11y_mcp::serve(&mode, keyboard, window_capture, window_scope)).await??
         }
         Command::A11yDoctor { json: _ } => print_json(&tokio::task::spawn_blocking(trex_agent::a11y_mcp::doctor).await?)?,
+        Command::A11yWindows => print_json(&tokio::task::spawn_blocking(trex_agent::a11y::window_inventory).await??)?,
         Command::Chat { launch } => {
             let profile = selected(cli.profile)?;
             let (mut options, attachments) = launch.options(&profile)?;

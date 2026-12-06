@@ -474,6 +474,8 @@ pub fn run() {
             trex_cli::trex_desktop_status,
             trex_cli::trex_a11y_status,
             trex_cli::trex_a11y_mcp_config,
+            trex_cli::trex_a11y_windows,
+            trex_cli::trex_a11y_save_scope,
             trex_cli::trex_cli_profiles,
             trex_cli::trex_cli_models,
             trex_cli::trex_cli_save_profile,

@@ -30,7 +30,7 @@ function harness(t, extra = {}) {
     const p = JSON.parse(raw); writes.push({ process: id, ...p });
     if (p.method === "initialize" && !holdInit) respond(p, { protocolVersion: 1 });
     if (p.method === "models/list") respond(p, { models: [{ id: "deepseek", name: "DeepSeek", efforts: ["high", "max"], contextWindow: 1_000_000 }, { id: "mini", efforts: ["low"], contextWindow: 32_000 }] });
-    if (p.method === "session/start" && !holdSessionStart) respond(p, { sessionId: "session", mode: p.params.mode, model: p.params.model ?? "deepseek", effort: p.params.effort, items: [], recoveryRequired: extra.recovery, ...(p.params.accessibility ? { accessibilityEnabled: extra.accessibilityAck ?? true } : {}), instructionsApplied: Object.hasOwn(extra,"instructionsAck") ? extra.instructionsAck : true, ...(p.params.coordination && extra.coordinationAck !== null ? { coordinationEnabled: extra.coordinationAck ?? true } : {}), ...(extra.unavailable ? { unavailableMcpServers: extra.unavailable } : {}), ...(extra.compaction ? { contextManagement: { fullHistoryPreserved: true } } : {}), ...(extra.integrationAck === false ? {} : { applicationIntegrations: { github: true, blender: true, hyperframes: true, ...p.params.settings?.tools } }) });
+    if (p.method === "session/start" && !holdSessionStart) respond(p, { sessionId: "session", mode: p.params.mode, model: p.params.model ?? "deepseek", effort: p.params.effort, items: [], recoveryRequired: extra.recovery, ...(p.params.accessibility ? { accessibilityEnabled: extra.accessibilityAck ?? true, accessibilityWindowScope: p.params.accessibility?.windowScope ? extra.windowScopeAck ?? true : undefined } : {}), instructionsApplied: Object.hasOwn(extra,"instructionsAck") ? extra.instructionsAck : true, ...(p.params.coordination && extra.coordinationAck !== null ? { coordinationEnabled: extra.coordinationAck ?? true } : {}), ...(extra.unavailable ? { unavailableMcpServers: extra.unavailable } : {}), ...(extra.compaction ? { contextManagement: { fullHistoryPreserved: true } } : {}), ...(extra.integrationAck === false ? {} : { applicationIntegrations: { github: true, blender: true, hyperframes: true, ...p.params.settings?.tools } }) });
     if (p.method === "turn/start" && !holdTurn) respond(p, { accepted: true });
     if (["turn/interrupt", "permission/respond", "session/recover"].includes(p.method)) respond(p, {});
   };
@@ -229,6 +229,16 @@ test("Trex asks for the accessibility engine only where it can run and reports a
   const keyboard = harness(t, { a11yEnabled: true, accessibility: { accessibilityServer: async () => ({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full", "--keyboard"] }) } });
   await keyboard.start();
   assert.deepEqual(keyboard.writes.find(w => w.method === "session/start").params.accessibility, { keyboard: true });
+  const capture = harness(t, { a11yEnabled: true, accessibility: { accessibilityServer: async () => ({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full", "--window-capture"] }) } });
+  await capture.start();
+  assert.deepEqual(capture.writes.find(w => w.method === "session/start").params.accessibility, { windowCapture: true });
+  const scope = harness(t, { a11yEnabled: true, accessibility: { accessibilityServer: async (_mode, _warn, session) => ({
+    command: "trex-agent", args: ["a11y-mcp", "--mode", "full", "--window-scope", `X:/Trex/${session}.json`],
+  }) } });
+  await scope.start();
+  assert.deepEqual(scope.writes.find(w => w.method === "session/start").params.accessibility, { windowScope: "X:/Trex/tab.json" });
+  const oldScope = harness(t, { a11yEnabled: true, windowScopeAck: false, accessibility: { accessibilityServer: async () => ({ command: "trex-agent", args: ["--window-scope", "X:/Trex/tab.json"] }) } });
+  await assert.rejects(oldScope.start(), /no confirmó la selección de ventanas/);
   // Sin la preferencia, nada cambia.
   const off = harness(t, { accessibility: ready });
   await off.start();

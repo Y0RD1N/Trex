@@ -1,5 +1,5 @@
 /**
- * Miniaturas de lo que vio el agente en «Tu navegador» (capturas de `trex_chrome`), para que la
+ * Miniaturas de las capturas del navegador y de las ventanas, para que la
  * persona sepa qué imagen se envió al proveedor del modelo.
  *
  * Los bytes de las imágenes no entran en el estado del chat, que pesaría demasiado: aquí cada
@@ -84,8 +84,8 @@ async function thumbnail(id: string, mimeType: string, data: string): Promise<vo
   }
 }
 
-/** Para el resultado de una herramienta de `trex_chrome`: `{ artifacts }` si trae capturas, y si no, nada. */
-export function chromeCaptures(content: unknown): { artifacts?: BrowserArtifact[] } {
+/** Añade artefactos al resultado si contiene capturas. */
+export function captureResult(content: unknown): { artifacts?: BrowserArtifact[] } {
   const artifacts = capturePreviewArtifacts(content);
   return artifacts.length ? { artifacts } : {};
 }

@@ -65,6 +65,8 @@ import WorkSummary from "./chat/WorkSummary";
 import BranchMenu, { GIT_BRANCH_CHANGED } from "./chat/BranchMenu";
 import QueuedMessages from "./chat/QueuedMessages";
 import TaskPanel from "./chat/TaskPanel";
+import WindowScopeDialog from "./chat/WindowScopeDialog";
+import WindowActivityDialog from "./chat/WindowActivityDialog";
 import MemoryPanel from "./chat/MemoryPanel";
 import { AccountUsagePanel, UsageToggle } from "./AccountUsage";
 import { onUsagePanelRequest, reportLiveUsage } from "../accountUsageStore";
@@ -326,6 +328,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const [skillsError, setSkillsError] = useState<string | null>(null);
   /** Abre un menú de la bandeja desde un comando (`/model`, `/effort`, `/permissions`). */
   const [menuSignal, setMenuSignal] = useState({ model: 0, effort: 0, mode: 0 });
+  const [windowScopeOpen, setWindowScopeOpen] = useState(false);
+  const [windowActivityOpen, setWindowActivityOpen] = useState(false);
 
   const callbacks = useRef(props);
   callbacks.current = props;
@@ -1438,6 +1442,11 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   });
   const closeGit = useStableCallback((): void => closeSide(gitToggle));
   const moreActions: ComposerAction[] = [
+    ...(props.a11yEnabled || state.items.some(item => item.kind === "tool" && item.a11yEvents?.length)
+      ? [{ id: "window-activity", label: "Actividad por ventana", icon: <ListIcon size={14} />,
+        run: () => setWindowActivityOpen(true) }] : []),
+    ...(props.a11yEnabled ? [{ id: "window-scope", label: "Ventanas compartidas", icon: <SessionsIcon size={14} />,
+      run: () => setWindowScopeOpen(true) }] : []),
     ...(props.onPlanHere && provider !== "antigravity" ? [{ id: "plan", label: "Planear aquí", icon: <MapIcon size={14} />,
       hint: handoffDisabled ? handoffHint : "Prepara un plan con otro agente sin salir de este chat.", disabled: handoffDisabled, run: planHere }] : []),
     ...(props.onHandoffRequest ? [{ id: "handoff", label: "Continuar con otro agente", icon: <RotateIcon size={14} />,
@@ -1454,6 +1463,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       setDragging(false);
       addDropped(Array.from(event.dataTransfer.files));
     }}>
+    {visible && windowScopeOpen && <WindowScopeDialog sessionId={sessionId} onClose={() => setWindowScopeOpen(false)} />}
+    {visible && windowActivityOpen && <WindowActivityDialog items={state.items} onClose={() => setWindowActivityOpen(false)} />}
     <div className="chat-workspace"><div className="chat-main">
     <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
       <SharedFilesContext.Provider value={filesContext}>

@@ -1,6 +1,7 @@
 import { browserArtifacts, browserResultArtifacts } from "./browser";
+import { capturePreviewArtifacts } from "./capturePreviews";
 /** Protocolo propio de Trex CLI: la API del proveedor permanece dentro del CLI. */
-import { baseReducer, currentModel, finalize, lastIndexWhere, list, liveCompletion, normalizeEffortChoice, normalizeModelChoice, record, text,
+import { a11yResult, baseReducer, currentModel, finalize, lastIndexWhere, list, liveCompletion, normalizeEffortChoice, normalizeModelChoice, record, text,
   type BaseChatAction, type ChatItem, type ChatState, type ContextUsage, type Json, type ModelInfo } from "./chatState";
 import { addApiUsage, readApiUsage } from "./tokenUsage";
 import { withoutNotes } from "./coordination";
@@ -71,9 +72,15 @@ export function trexReducer(state: ChatState, action: TrexChatAction): ChatState
     const items = list(result.items).filter((value): value is ChatItem => {
       const item = record(value);
       return !!item && typeof item.id === "string" && ["user", "text", "thinking", "tool", "permission", "notice", "turn"].includes(text(item.kind));
-    }).map(item => item.kind === "tool" ? { ...item, name: trexToolName(item.name), artifacts: browserArtifacts(item.artifacts), input: trexToolInput(item.name, item.input) }
-      : item.kind === "permission" ? { ...item, toolName: trexToolName(item.toolName), input: trexToolInput(item.toolName, item.input) }
-      : item.kind === "user" && typeof item.text === "string" ? { ...item, text: withoutNotes(item.text) } : item);
+    }).map(item => {
+      if (item.kind === "tool") {
+        const a11y = a11yResult(item.name, item.output);
+        return { ...item, name: trexToolName(item.name), artifacts: browserArtifacts(item.artifacts), input: trexToolInput(item.name, item.input),
+          ...(a11y.events ? { a11yEvents: a11y.events, output: a11y.text ?? item.output } : {}) };
+      }
+      if (item.kind === "permission") return { ...item, toolName: trexToolName(item.toolName), input: trexToolInput(item.toolName, item.input) };
+      return item.kind === "user" && typeof item.text === "string" ? { ...item, text: withoutNotes(item.text) } : item;
+    });
     // La restauración no borra un envío reservado mientras arrancaba el proceso.
     const pending = state.items.filter(item => item.kind === "user" && state.pendingMessageIds.includes(item.id));
     const existing = new Set(items.map(item => item.id));
@@ -132,8 +139,15 @@ export function trexReducer(state: ChatState, action: TrexChatAction): ChatState
     return { ...state, items: [...state.items, { kind: "tool", id, name: trexToolName(text(p.toolName)),
       input: trexToolInput(text(p.toolName), record(p.input) ?? {}), status: "running", output: null, patch: null }] };
   }
-  if (action.method === "tool/result") return { ...state, items: state.items.map(item => item.kind === "tool" && item.id === p.id
-    ? { ...item, artifacts: browserArtifacts(p.artifacts).length ? browserArtifacts(p.artifacts) : browserResultArtifacts(record(p.output)), status: p.isError ? "error" : "done", output: typeof p.output === "string" ? p.output : JSON.stringify(p.output ?? null) } : item) };
+  if (action.method === "tool/result") return { ...state, items: state.items.map(item => {
+    if (item.kind !== "tool" || item.id !== p.id) return item;
+    const preview = p.isError ? [] : capturePreviewArtifacts([p.windowPreview]);
+    const artifacts = browserArtifacts(p.artifacts);
+    const a11y = a11yResult(item.name, p.output);
+    return { ...item, artifacts: preview.length ? preview : artifacts.length ? artifacts : browserResultArtifacts(record(p.output)),
+      status: p.isError ? "error" : "done", output: a11y.text ?? (typeof p.output === "string" ? p.output : JSON.stringify(p.output ?? null)),
+      ...(a11y.events ? { a11yEvents: a11y.events } : {}) };
+  }) };
   if (action.method === "permission/request") {
     const id = text(p.id);
     if (!id || state.items.some(item => item.id === id)) return state;

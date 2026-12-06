@@ -19,6 +19,7 @@ const BUTTON_ID: usize = 101;
 /// «Agregar» crea un botón nuevo en la ventana; «Abrir diálogo», una ventana nueva.
 const ADD_ID: usize = 105;
 const DIALOG_ID: usize = 107;
+const RECREATE_CHECK: u32 = WM_APP + 22;
 
 unsafe extern "system" fn dialog_procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
@@ -47,6 +48,20 @@ unsafe extern "system" fn wheel_procedure(hwnd: HWND, message: u32, wparam: WPAR
 unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let clicked = message == WM_COMMAND && ((wparam.0 >> 16) & 0xffff) as u32 == BN_CLICKED;
     match message {
+        RECREATE_CHECK => unsafe {
+            if let Ok(old) = GetDlgItem(Some(hwnd), 102) {
+                let _ = DestroyWindow(old);
+            }
+            let instance: HINSTANCE = GetModuleHandleW(None).unwrap().into();
+            for index in 0..wparam.0.clamp(1, 2) {
+                if let Ok(replacement) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("BUTTON"), w!("Recordar"),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                    10, 46 + index as i32 * 24, 200, 24, Some(hwnd), Some(HMENU((102 + index * 20) as _)), Some(instance), None) {
+                    SendMessageW(replacement, BM_SETCHECK, Some(WPARAM(1)), None); // BST_CHECKED
+                }
+            }
+            LRESULT(0)
+        },
         WM_COMMAND if clicked && wparam.0 & 0xffff == BUTTON_ID => {
             CLICKS.fetch_add(1, Ordering::SeqCst);
             LRESULT(0)
@@ -65,7 +80,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lp
         WM_COMMAND if clicked && wparam.0 & 0xffff == DIALOG_ID => unsafe {
             let instance: HINSTANCE = GetModuleHandleW(None).unwrap().into();
             if let Ok(dialog) = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("TrexA11yTestDialog"), w!("Trex a11y dialog"), WS_OVERLAPPEDWINDOW,
-                -4000, -3500, 300, 160, None, None, Some(instance), None) {
+                -4000, -3500, 300, 160, Some(hwnd), None, Some(instance), None) {
                 let _ = CreateWindowExW(WINDOW_EX_STYLE(0), w!("BUTTON"), w!("Cerrar"), WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_PUSHBUTTON as u32),
                     10, 10, 100, 28, Some(dialog), Some(HMENU(201 as _)), Some(instance), None);
                 let _ = ShowWindow(dialog, SW_SHOWNOACTIVATE);
@@ -84,6 +99,104 @@ struct TestWindow {
     hwnd: isize,
     thread: Option<std::thread::JoinHandle<()>>,
 }
+
+#[test]
+fn capture_regions_are_window_relative_and_out_of_bounds_requests_fail() {
+    let frame = RECT { left: -340, top: 80, right: -140, bottom: 180 };
+    assert_eq!(capture_intersection(RECT { left: -360, top: 100, right: -280, bottom: 190 }, frame), Some([0, 20, 60, 80]));
+    assert_eq!(capture_intersection(RECT { left: -360, top: 100, right: -340, bottom: 190 }, frame), None);
+    assert_eq!(requested_capture_region(&json!({"x": 40, "y": 30, "width": 160, "height": 70}), (200, 100)).unwrap(), [40, 30, 160, 70]);
+    for region in [
+        json!({"x": 41, "y": 30, "width": 160, "height": 70}),
+        json!({"x": -1, "y": 0, "width": 60, "height": 70}),
+        json!({"x": 0, "y": 0, "width": 0, "height": 70}),
+        json!({"x": 0, "y": 0, "width": u64::MAX, "height": 70}),
+    ] {
+        assert_eq!(requested_capture_region(&region, (200, 100)).unwrap_err().code, "INVALID_ARGS");
+    }
+}
+
+/// Requires an unlocked Windows desktop. The two windows belong to this test,
+/// are small, and use WS_EX_NOACTIVATE so the foreground stays with the user.
+#[test]
+#[ignore = "requires an interactive Windows desktop and Windows Graphics Capture"]
+fn captures_only_the_selected_window_redacts_passwords_and_crops() {
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject};
+
+    fn visual(name: PCWSTR, color: u32, cover: bool) -> TestWindow {
+        // Pass the static string address so the UI thread can construct PCWSTR.
+        let name = name.as_ptr() as usize;
+        let (sender, receiver) = mpsc::channel();
+        let thread = std::thread::spawn(move || unsafe {
+            let name = PCWSTR(name as *const u16);
+            let instance: HINSTANCE = GetModuleHandleW(None).unwrap().into();
+            let brush = CreateSolidBrush(COLORREF(color));
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(procedure), lpszClassName: name, hInstance: instance,
+                hbrBackground: brush, ..Default::default()
+            });
+            let extra = if cover { WS_EX_TOPMOST } else { WINDOW_EX_STYLE(0) };
+            let hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | extra, name, name, WS_OVERLAPPEDWINDOW,
+                32, 40, 260, 180, None, None, Some(instance), None).unwrap();
+            if !cover {
+                CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), w!("fake-test-password"), WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_PASSWORD as u32),
+                    20, 40, 90, 24, Some(hwnd), Some(HMENU(109 as _)), Some(instance), None).unwrap();
+                CreateWindowExW(WINDOW_EX_STYLE(0), w!("BUTTON"), w!("Capture button"), WS_CHILD | WS_VISIBLE,
+                    20, 80, 90, 24, Some(hwnd), Some(HMENU(110 as _)), Some(instance), None).unwrap();
+            }
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            sender.send(hwnd.0 as isize).unwrap();
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+            let _ = UnregisterClassW(name, Some(instance));
+            let _ = DeleteObject(brush.into());
+        });
+        TestWindow { hwnd: receiver.recv().unwrap(), thread: Some(thread) }
+    }
+
+    let _lock = REAL_WINDOWS.lock().unwrap();
+    let mut engine = UiaEngine::new(false).unwrap();
+    let front = foreground();
+    let window = visual(w!("TrexCaptureFixture"), 0x0022BB11, false);
+    let cover = visual(w!("TrexCaptureCover"), 0x00FF00FF, true);
+    let id = format!("w{:X}", window.hwnd);
+    let args = json!({"window_id": id});
+    let cancel = AtomicBool::new(false);
+    let (_, png) = engine.screenshot(&args, &cancel).unwrap();
+    let image = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert!(image.pixels().any(|pixel| pixel.0 == [0x11, 0xBB, 0x22, 255]));
+    assert!(!image.pixels().any(|pixel| pixel.0 == [255, 0, 255, 255]));
+    let hwnd = HWND(window.hwnd as _);
+    let field = unsafe { GetDlgItem(Some(hwnd), 109) }.unwrap();
+    let [x, y, width, height] = capture_intersection(window_rect(field.0 as isize).unwrap(), capture_bounds(hwnd).unwrap()).unwrap();
+    assert_eq!(image.get_pixel(x + width / 2, y + height / 2).0, [0, 0, 0, 255]);
+    let (_, cropped) = engine.screenshot(&json!({"window_id": id, "region": {"x": x, "y": y, "width": width, "height": height}}), &cancel).unwrap();
+    let cropped = image::load_from_memory(&cropped).unwrap().to_rgba8();
+    assert_eq!(cropped.dimensions(), (width, height));
+    assert!(cropped.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]));
+    let snapshot = engine.snapshot(&args).unwrap();
+    let reference = snapshot.lines().find(|line| line.contains("Capture button")).unwrap().split_whitespace().find(|word| word.starts_with('@')).unwrap();
+    let (_, button) = engine.screenshot(&json!({"window_id": id, "ref_id": reference}), &cancel).unwrap();
+    let button = image::load_from_memory(&button).unwrap();
+    let button_hwnd = unsafe { GetDlgItem(Some(hwnd), 110) }.unwrap();
+    let [_, _, w, h] = capture_intersection(window_rect(button_hwnd.0 as isize).unwrap(), capture_bounds(hwnd).unwrap()).unwrap();
+    assert_eq!((button.width(), button.height()), (w, h));
+    let wrong_window = engine.screenshot(&json!({"window_id": format!("w{:X}", cover.hwnd), "ref_id": reference}), &cancel).unwrap_err();
+    assert_eq!(wrong_window.code, "INVALID_ARGS");
+    unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) }.unwrap();
+    assert!(engine.screenshot(&args, &cancel).unwrap_err().message.contains("protects"));
+    unsafe { SetWindowDisplayAffinity(hwnd, WDA_NONE) }.unwrap();
+    let _ = unsafe { ShowWindow(hwnd, SW_SHOWMINNOACTIVE) };
+    assert!(engine.screenshot(&args, &cancel).unwrap_err().message.contains("minimized"));
+    assert_ne!(foreground(), window.hwnd);
+    assert_ne!(foreground(), cover.hwnd);
+    assert_eq!(foreground(), front);
+}
+
 impl TestWindow {
     fn open() -> Self {
         let (sender, receiver) = mpsc::channel();
@@ -174,6 +287,111 @@ fn reference(snapshot: &str, role: &str, name: &str) -> String {
         .find(|line| line.contains(&format!(" {role}")) && line.contains(name) && line.contains('@'))
         .unwrap_or_else(|| panic!("no {role} {name} in:\n{snapshot}"));
     line.split_whitespace().find(|word| word.starts_with('@')).unwrap().to_owned()
+}
+
+#[test]
+fn wait_follows_a_recreated_control_and_stops_on_ambiguity() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::new(false).unwrap();
+    let args = json!({"window_id": format!("w{:X}", window.hwnd)});
+    let snapshot = engine.run("snapshot", &args).unwrap();
+    let original = reference(&snapshot, "checkbox", "Recordar");
+    let hwnd = window.hwnd;
+    let update = std::thread::spawn(move || {
+        sleep(Duration::from_millis(300));
+        unsafe { PostMessageW(Some(HWND(hwnd as _)), RECREATE_CHECK, WPARAM(1), LPARAM(0)) }.unwrap();
+    });
+    let result = engine.run("wait", &json!({"ref_id": original, "state": "checked", "timeout_ms": 3000}));
+    update.join().unwrap();
+    let result = result.unwrap();
+    assert!(result.contains("recovered replacement"), "{result}");
+    let recovered = result.split_whitespace().find(|word| word.starts_with('@')).unwrap();
+    let _ = unsafe { SendMessageW(HWND(hwnd as _), RECREATE_CHECK, Some(WPARAM(2)), None) };
+    let error = engine.run("wait", &json!({"ref_id": recovered, "state": "checked", "timeout_ms": 3000})).unwrap_err();
+    assert_eq!(error.code, "AMBIGUOUS", "{error:?}");
+}
+
+#[test]
+fn guarded_batch_verifies_conditions_and_stops_after_a_dialog_opens() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::new(false).unwrap();
+    let window_id = format!("w{:X}", window.hwnd);
+    let snapshot = engine.run("snapshot", &json!({"window_id": window_id})).unwrap();
+    let check = reference(&snapshot, "checkbox", "Recordar");
+    let dialog = reference(&snapshot, "button", "Abrir diálogo");
+    let error = engine.run("batch", &json!({"guard_window": window_id, "steps": [
+        {"tool": "toggle", "ref_id": check, "state": "on", "before": {"ref_id": check, "state": "checked"}},
+    ]})).unwrap_err();
+    assert_eq!(error.code, "TIMEOUT");
+    assert!(error.message.contains("Completed, do not repeat: none"));
+    let error = engine.run("batch", &json!({"guard_window": window_id, "steps": [
+        {"tool": "toggle", "ref_id": check, "state": "on", "after": {"ref_id": check, "state": "checked"}},
+        {"tool": "click", "ref_id": dialog},
+        {"tool": "toggle", "ref_id": check, "state": "off"},
+    ]})).unwrap_err();
+    assert_eq!(error.code, "DIALOG_OPEN", "{error:?}");
+    assert!(error.message.contains("After check: Condition met"), "{error:?}");
+    assert!(error.message.contains("2. click") && !error.message.contains("3. toggle"), "{error:?}");
+    let activity = engine.take_batch_activity();
+    assert_eq!(activity.len(), 2);
+    assert_eq!(activity[0].outcome, "verified");
+    assert!(engine.run("get", &json!({"ref_id": check, "property": "states"})).unwrap().split_whitespace().any(|state| state == "checked"));
+}
+
+#[test]
+fn window_diagnostics_report_real_controls_and_obey_scope() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::new(false).unwrap();
+    let args = json!({"window_id": format!("w{:X}", window.hwnd)});
+    let status = engine.run("status", &args).unwrap();
+    let report: Value = serde_json::from_str(status.lines().last().unwrap()).unwrap();
+    assert!(report["readable_elements"].as_u64().unwrap() > 0);
+    assert!(report["actions"]["toggle"].as_u64().unwrap() > 0);
+    engine.set_scope(super::super::WindowScope(Some(HashSet::new())));
+    assert_eq!(engine.run("status", &args).unwrap_err().code, "WINDOW_SCOPE");
+}
+
+#[test]
+fn recover_wait_paginate_and_share_only_the_selected_windows() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let other = TestWindow::open();
+    let id = format!("w{:X}", window.hwnd);
+    let other_id = format!("w{:X}", other.hwnd);
+    let mut engine = UiaEngine::new(false).unwrap();
+    let args = json!({"window_id": id});
+    let snapshot = engine.run("snapshot", &args).unwrap();
+    let old = reference(&snapshot, "checkbox", "Recordar");
+    let private_snapshot = engine.run("snapshot", &json!({"window_id": other_id})).unwrap();
+    let private_ref = reference(&private_snapshot, "checkbox", "Recordar");
+    let token = window_identity(window.hwnd).unwrap().0;
+    let cfg = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(cfg.path(), serde_json::to_vec(&[token]).unwrap()).unwrap();
+    engine.set_scope(super::super::WindowScope::load(Some(cfg.path())).unwrap());
+    let listed = engine.run("list_windows", &json!({})).unwrap();
+    assert!(listed.contains(&id) && !listed.contains(&other_id), "{listed}");
+    assert_eq!(engine.run("get", &json!({"ref_id": private_ref})).unwrap_err().code, "WINDOW_SCOPE");
+    assert_eq!(engine.screenshot(&json!({"window_id": other_id}), &AtomicBool::new(false)).unwrap_err().code, "WINDOW_SCOPE");
+    for _ in 0..KEEP_SNAPSHOTS {
+        engine.run("snapshot", &args).unwrap();
+    }
+    assert_eq!(engine.run("get", &json!({"ref_id": old})).unwrap_err().code, "STALE_REF");
+    let recovered = engine.run("find", &json!({"recover_ref": old})).unwrap();
+    assert!(recovered.starts_with("Recovered one matching control"), "{recovered}");
+    let fresh = reference(&recovered, "checkbox", "Recordar");
+    assert!(engine.run("wait", &json!({"ref_id": fresh, "state": "unchecked", "timeout_ms": 0})).is_ok());
+    let list = engine.run("find", &json!({"window_id": id, "role": "list"})).unwrap();
+    let list = reference(&list, "list", "");
+    let page = engine.run("snapshot", &json!({"root": list, "format": "collection", "offset": 1, "max_elements": 2})).unwrap();
+    let page: Value = serde_json::from_str(&page).unwrap();
+    assert_eq!(page["rows"][0]["name"], "Fila 02");
+    assert_eq!(page["next_offset"], 3);
+    let dialog = reference(&engine.run("snapshot", &args).unwrap(), "button", "Abrir diálogo");
+    let report = engine.run("click", &json!({"ref_id": dialog})).unwrap();
+    assert!(report.contains("dialog of shared window"), "{report}");
 }
 
 #[test]

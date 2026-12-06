@@ -22,21 +22,21 @@ use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use windows::core::{AgileReference, Interface, BOOL, BSTR, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, FILETIME, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetLastInputInfo, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, LASTINPUTINFO, VIRTUAL_KEY,
 };
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SendMessageTimeoutW, BM_CLICK, SMTO_ABORTIFHUNG, SW_SHOWNOACTIVATE, WM_GETOBJECT,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowDisplayAffinity, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    GetWindow, GW_OWNER, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SendMessageTimeoutW, BM_CLICK, SMTO_ABORTIFHUNG, SW_SHOWNOACTIVATE, WM_GETOBJECT,
     WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
 };
 
@@ -277,7 +277,7 @@ fn describe(element: &IUIAutomationElement) -> Described {
     };
     let editable = matches!(role, "edit" | "document") && has(UIA_IsKeyboardFocusablePropertyId);
     Described {
-        referenced: !actions.is_empty() || editable || focused,
+        referenced: !actions.is_empty() || editable || focused || super::collection_role(role),
         node: Node { depth: 0, reference: None, role, name, value: value_text, states, actions },
     }
 }
@@ -610,6 +610,9 @@ pub struct UiaEngine {
     places: IUIAutomationCacheRequest,
     keeps_focus: bool,
     refs: HashMap<String, Target>,
+    history: super::RefHistory<(isize, u32)>,
+    scope: super::WindowScope,
+    batch_activity: Vec<super::Activity>,
     kept: VecDeque<u32>,
     next: u32,
     process_names: HashMap<u32, String>,
@@ -654,7 +657,7 @@ impl UiaEngine {
             places.AddProperty(UIA_BoundingRectanglePropertyId)?;
             tree.SetTreeScope(TreeScope_Subtree)?;
             tree.SetTreeFilter(&view)?;
-            Ok(Self { automation, view, walker, tree, single, places, keeps_focus, refs: HashMap::new(), kept: VecDeque::new(), next: 0, process_names: HashMap::new(),
+            Ok(Self { automation, view, walker, tree, single, places, keeps_focus, refs: HashMap::new(), history: Default::default(), scope: Default::default(), batch_activity: Vec::new(), kept: VecDeque::new(), next: 0, process_names: HashMap::new(),
                 keyboard, locks: Locks::default(), highlighter: None, highlight_started: false, woken: HashSet::new(), own_input: None, quiet: false, acting: 0 })
         }
     }
@@ -673,7 +676,9 @@ impl UiaEngine {
 
     fn target(&self, args: &Value) -> Result<Target, ToolError> {
         let reference = args["ref_id"].as_str().ok_or_else(|| ToolError::new("INVALID_ARGS", "ref_id is required."))?;
-        self.refs.get(reference).cloned().ok_or_else(|| ToolError::new("STALE_REF", format!("Unknown or expired ref {reference}. Take a new snapshot.")))
+        let target = self.refs.get(reference).cloned().ok_or_else(|| ToolError::new("STALE_REF", format!("Unknown or expired ref {reference}. Try a11y_find with recover_ref, or take a new snapshot.")))?;
+        self.require_shared(target.window)?;
+        Ok(target)
     }
 
     fn process_name(&mut self, pid: u32) -> String {
@@ -702,8 +707,35 @@ impl UiaEngine {
         WindowInfo { hwnd, title, app, state: Some(state) }
     }
 
+    fn shared_owner(&self, window: isize) -> Option<isize> {
+        let (_, pid, _) = window_identity(window)?;
+        let mut current = window;
+        for _ in 0..12 {
+            let (identity, owner_pid, _) = window_identity(current)?;
+            if owner_pid != pid { return None; }
+            if self.scope.allows(&identity) { return Some(current); }
+            current = unsafe { GetWindow(HWND(current as _), GW_OWNER) }.ok()?.0 as isize;
+        }
+        None
+    }
+
+    fn require_shared(&self, window: isize) -> Result<(), ToolError> {
+        if self.scope.restricted() && self.shared_owner(window).is_none() {
+            return Err(ToolError::new("WINDOW_SCOPE", "This window is not shared with this chat."));
+        }
+        Ok(())
+    }
+
     fn windows(&mut self) -> Result<Vec<WindowInfo>, ToolError> {
-        Ok(top_windows().into_iter().map(|facts| self.info(facts)).collect())
+        let allowed: Vec<_> = top_windows().into_iter().filter(|facts| self.require_shared(facts.0).is_ok()).collect();
+        Ok(allowed.into_iter().map(|facts| self.info(facts)).collect())
+    }
+
+    pub(super) fn inventory(&mut self) -> Result<Value, ToolError> {
+        Ok(serde_json::json!(self.windows()?.into_iter().filter_map(|window| {
+            let (token, _, _) = window_identity(window.hwnd)?;
+            Some(serde_json::json!({"token": token, "app": window.app, "title": window.title}))
+        }).collect::<Vec<_>>()))
     }
 
     /// El elemento de UI Automation de una ventana.
@@ -716,6 +748,7 @@ impl UiaEngine {
         if let Some(id) = args["window_id"].as_str() {
             let hwnd = isize::from_str_radix(id.trim_start_matches(['w', 'W']), 16)
                 .map_err(|_| ToolError::new("INVALID_ARGS", format!("Invalid window_id {id}.")))?;
+            self.require_shared(hwnd)?;
             return window_facts(hwnd).map(|facts| self.info(facts))
                 .ok_or_else(|| ToolError::new("NOT_FOUND", format!("Window {id} is no longer open. Use a11y_list_windows.")));
         }
@@ -743,6 +776,7 @@ impl UiaEngine {
     /// sobre la que usa otro agente de Trex.
     /// Si la persona la está usando, se espera un poco a que haga una pausa.
     fn guard(&mut self, window: isize) -> Result<isize, ToolError> {
+        self.require_shared(window)?;
         let deadline = Instant::now() + PAUSE_WAIT;
         let mut waiting = false;
         while user_active(foreground(), window, self.idle_ms()) && Instant::now() < deadline {
@@ -828,6 +862,10 @@ impl UiaEngine {
 
     /// Recorre una ventana o un elemento con una sola llamada entre procesos.
     fn walk(&mut self, root: &IUIAutomationElement, window: isize, interactive_only: bool, max_depth: usize, max_elements: usize) -> Result<Walk, ToolError> {
+        self.walk_elements(root, window, interactive_only, max_depth, max_elements, false)
+    }
+
+    fn walk_elements(&mut self, root: &IUIAutomationElement, window: isize, interactive_only: bool, max_depth: usize, max_elements: usize, all_nodes: bool) -> Result<Walk, ToolError> {
         if self.wake_chromium(window) {
             // Chromium construye el árbol de la página al primer pedido y tarda un
             // momento: se pide, se espera y se lee de nuevo (solo la primera vez).
@@ -835,8 +873,8 @@ impl UiaEngine {
             sleep(Duration::from_millis(1_200));
         }
         let cached = unsafe { root.BuildUpdatedCache(&self.tree) }.map_err(failure)?;
-        let mut walk = Walk { interactive_only, max_depth, max_elements, entries: Vec::new(), truncated: false };
-        walk.children(&cached, 0, 0, "");
+        let mut walk = Walk { interactive_only, all_nodes, max_depth, max_elements, entries: Vec::new(), truncated: false, depth_limited: false };
+        walk.children(&cached, 0, 0, "", "");
         Ok(walk)
     }
 
@@ -850,7 +888,7 @@ impl UiaEngine {
             if entry.referenced {
                 let reference = format!("@s{id}:e{counter}");
                 node.reference = Some(reference.clone());
-                self.refs.insert(reference, Target { element: entry.element, window });
+                self.remember_ref(reference, Target { element: entry.element, window }, &node, Some(&entry.locator_path));
             }
             lines.push(format_node(&node));
         }
@@ -880,7 +918,7 @@ impl UiaEngine {
         const SHELL: [&str; 6] = ["explorer.exe", "shellexperiencehost.exe", "searchhost.exe", "textinputhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"];
         let front = foreground();
         let mut text = String::new();
-        let fresh: Vec<_> = top_windows().into_iter().filter(|facts| !known.contains(&facts.0)).collect();
+        let fresh: Vec<_> = top_windows().into_iter().filter(|facts| !known.contains(&facts.0) && self.require_shared(facts.0).is_ok()).collect();
         let mut shown = 0;
         for facts in fresh {
             if shown == 3 {
@@ -892,6 +930,11 @@ impl UiaEngine {
             }
             shown += 1;
             text.push_str(&format!("\nNew window {}", info.line(front)));
+            if self.scope.restricted() {
+                if let Some(owner) = self.shared_owner(info.hwnd).filter(|&owner| owner != info.hwnd) {
+                    text.push_str(&format!(" (dialog of shared window w{owner:X})"));
+                }
+            }
             let Ok(root) = self.element(&info) else { continue };
             let Ok(walk) = self.walk(&root, info.hwnd, true, 25, NEW_WINDOW_LINES) else { continue };
             if walk.entries.is_empty() {
@@ -1125,6 +1168,9 @@ impl UiaEngine {
     }
 
     fn snapshot(&mut self, args: &Value) -> ToolResult {
+        if args["format"] == "collection" {
+            return self.read_collection(args);
+        }
         let interactive_only = args["interactive_only"].as_bool().unwrap_or(true);
         let max_depth = args["max_depth"].as_u64().unwrap_or(25).min(60) as usize;
         let max_elements = args["max_elements"].as_u64().unwrap_or(300).clamp(1, 1000) as usize;
@@ -1169,6 +1215,51 @@ impl UiaEngine {
 
     /// El texto visible de una ventana o de una parte, sin referencias, por
     /// páginas de líneas: lo más barato para leer una página o un documento.
+    fn read_collection(&mut self, args: &Value) -> ToolResult {
+        let target = self.target(&json_ref(&args["root"]))?;
+        let role = role(unsafe { target.element.CurrentControlType() }.map_err(failure)?);
+        if !super::collection_role(role) {
+            return Err(ToolError::new("INVALID_ARGS", "Use root with a table, grid, list or tree ref."));
+        }
+        if let Some(grid) = pattern::<IUIAutomationGridPattern>(&target.element, UIA_GridPatternId) {
+            return self.read_grid(&target, &grid, role, args);
+        }
+        let walk = self.walk(&target.element, target.window, false, 40, 5_000)?;
+        let nodes: Vec<_> = walk.entries.iter().map(|entry| entry.node.clone()).collect();
+        let id = self.begin_snapshot();
+        super::collection_page(&nodes, role, args, walk.truncated, |index| {
+            let entry = &walk.entries[index];
+            let reference = format!("@s{id}:e{}", index + 1);
+            self.remember_ref(reference.clone(), Target { element: entry.element.clone(), window: target.window }, &entry.node, None);
+            reference
+        })
+    }
+
+    fn read_grid(&mut self, target: &Target, grid: &IUIAutomationGridPattern, role: &str, args: &Value) -> ToolResult {
+        let rows = unsafe { grid.CurrentRowCount() }.map_err(failure)?.max(0);
+        let columns = unsafe { grid.CurrentColumnCount() }.map_err(failure)?.max(0);
+        let (start, end) = super::grid_columns(args, columns);
+        let id = self.begin_snapshot();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut next = 0;
+        let mut describe_item = |element: IUIAutomationElement| {
+            let cached = unsafe { element.BuildUpdatedCache(&self.single) }.ok()?;
+            let node = describe(&cached).node;
+            next += 1;
+            let reference = format!("@s{id}:e{next}");
+            self.remember_ref(reference.clone(), Target { element, window: target.window }, &node, None);
+            Some(super::collection_item(&node, reference))
+        };
+        let headers = pattern::<IUIAutomationTablePattern>(&target.element, UIA_TablePatternId)
+            .and_then(|table| unsafe { table.GetCurrentColumnHeaders() }.ok())
+            .map(|headers| (start..end).map(|col| unsafe { headers.GetElement(col) }.ok().and_then(&mut describe_item).unwrap_or(Value::Null)).collect())
+            .unwrap_or_default();
+        super::grid_page(role, rows, columns, args, headers, |row, col| {
+            if Instant::now() >= deadline { return None; }
+            unsafe { grid.GetItem(row, col) }.ok().and_then(&mut describe_item)
+        })
+    }
+
     fn read_text(&mut self, root: &IUIAutomationElement, window: isize, header: &str, args: &Value, max_depth: usize) -> ToolResult {
         let limit = args["max_elements"].as_u64().unwrap_or(300).clamp(1, 1000) as usize;
         let offset = args["offset"].as_u64().unwrap_or(0) as usize;
@@ -1208,43 +1299,83 @@ impl UiaEngine {
 
     /// Varias acciones seguidas en una llamada, con un solo informe de cambios
     /// al final. Para en el primer fallo y dice qué pasos se completaron.
-    fn batch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
-        let steps = args["steps"].as_array().filter(|steps| (1..=super::MAX_BATCH).contains(&steps.len()))
-            .ok_or_else(|| ToolError::new("INVALID_ARGS", format!("steps must list 1 to {} steps.", super::MAX_BATCH)))?
-            .clone();
-        // El informe es de la ventana del primer paso que nombra una.
-        let window = steps.iter().find_map(|step| match step["ref_id"].as_str() {
-            Some(reference) => self.refs.get(reference).map(|target| target.window),
-            None if step["window_id"].is_string() || step["app"].is_string() => self.resolve_window(step).ok().map(|info| info.hwnd),
-            None => None,
-        });
-        let seen = window.map(|window| self.before(window));
-        // Lo que tocan los pasos ya lo dice su resultado: el informe final no lo repite.
-        let acted: Vec<IUIAutomationElement> = steps.iter().filter_map(|step| step["ref_id"].as_str()).filter_map(|reference| self.refs.get(reference)).map(|target| target.element.clone()).collect();
-        self.quiet = true;
-        let mut done = Vec::new();
-        let mut failure = None;
-        for (index, step) in steps.iter().enumerate() {
-            let tool = step["tool"].as_str().unwrap_or("").to_owned();
-            if cancel.load(Ordering::SeqCst) {
-                failure = Some((index, tool, ToolError::new("CANCELLED", "Cancelled.")));
-                break;
-            }
-            match self.call(&tool, step, cancel) {
-                Ok(text) => done.push(format!("{}. {tool}: {}", index + 1, text.trim())),
-                Err(error) => {
-                    failure = Some((index, tool, error));
-                    break;
-                }
+    fn check_guard_window(&mut self, bound: &WindowInfo, identity: &str, step: Option<&Value>) -> ToolResult {
+        self.require_shared(bound.hwnd)?;
+        if window_identity(bound.hwnd).is_none_or(|(current, _, _)| current != identity)
+            || window_facts(bound.hwnd).is_none()
+        {
+            return Err(ToolError::new("WINDOW_CHANGED", "The guarded window is closed or changed identity."));
+        }
+        if let Some(step) = step {
+            let destination = if step["ref_id"].is_string() { self.target(step)?.window } else { self.resolve_window(step)?.hwnd };
+            if destination != bound.hwnd {
+                return Err(ToolError::new("WINDOW_CHANGED", "This action points outside the guarded window."));
             }
         }
+        if let Some(dialog) = self.windows()?.into_iter().find(|window| {
+            let mut owner = window.hwnd;
+            for _ in 0..12 {
+                let Ok(parent) = (unsafe { GetWindow(HWND(owner as _), GW_OWNER) }) else { return false };
+                owner = parent.0 as isize;
+                if owner == bound.hwnd { return true; }
+            }
+            false
+        }) {
+            return Err(ToolError::new("DIALOG_OPEN", format!("An associated window is open: {}. Inspect it before continuing.", dialog.line(foreground()))));
+        }
+        Ok(String::new())
+    }
+
+    fn batch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        self.batch_activity.clear();
+        if let Some(problem) = super::batch_problem(args, "full", self.keyboard) {
+            return Err(ToolError::new("INVALID_ARGS", problem));
+        }
+        let steps = args["steps"].as_array().unwrap();
+        let guarded = args["guard_window"].as_str().map(|id| self.resolve_window(&serde_json::json!({"window_id": id}))).transpose()?;
+        let identity = guarded.as_ref().map(|info| window_identity(info.hwnd).map(|(token, _, _)| token)
+            .ok_or_else(|| ToolError::new("WINDOW_CHANGED", "Cannot confirm the guarded window identity."))).transpose()?;
+        let window = guarded.as_ref().map(|info| info.hwnd).or_else(|| steps.iter().find_map(|step| {
+            if step["ref_id"].is_string() {
+                self.target(step).ok().map(|target| target.window)
+            } else if step["window_id"].is_string() || step["app"].is_string() {
+                self.resolve_window(step).ok().map(|info| info.hwnd)
+            } else {
+                None
+            }
+        }));
+        let seen = window.map(|window| self.before(window));
+        let acted: Vec<_> = steps.iter().filter_map(|step| self.target(step).ok()).map(|target| target.element).collect();
+        self.quiet = true;
+        let mut activity = Vec::<super::Activity>::new();
+        let mut last_action = None::<usize>;
+        let (done, failure) = super::execute_batch(steps, guarded.is_some(), cancel, |event| match event {
+            super::BatchEvent::Guard(step) => self.check_guard_window(guarded.as_ref().unwrap(), identity.as_deref().unwrap(), step),
+            super::BatchEvent::Check(check, after) => {
+                let result = self.wait(check, cancel);
+                if after && result.is_ok() {
+                    if let Some(index) = last_action { activity[index].outcome = "verified"; }
+                }
+                result
+            }
+            super::BatchEvent::Step(tool, step) => {
+                last_action = None;
+                let target = self.activity_target(tool, step);
+                let result = self.call(tool, step, cancel);
+                if let Some(target) = target {
+                    last_action = Some(activity.len());
+                    activity.push(super::Activity::new(tool, target, step, result.as_deref().ok()));
+                }
+                result
+            }
+        });
         self.quiet = false;
+        self.batch_activity = activity;
         let report = seen.map(|seen| self.changes_except(seen, &acted)).unwrap_or_default();
         let completed = if done.is_empty() { "none".to_owned() } else { format!("\n{}", done.join("\n")) };
         match failure {
             None => Ok(format!("Batch completed ({} steps):{completed}{report}", steps.len())),
-            Some((index, tool, error)) => Err(ToolError::new(error.code, format!(
-                "step {} ({tool}) failed: {}\nCompleted, do not repeat: {completed}{report}", index + 1, error.message))),
+            Some(error) => Err(ToolError::new(error.code, format!("{}\nCompleted, do not repeat: {completed}{report}", error.message))),
         }
     }
 
@@ -1272,7 +1403,38 @@ impl UiaEngine {
         Ok((info, found))
     }
 
+    fn remember_ref(&mut self, reference: String, target: Target, node: &Node, path: Option<&str>) {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(HWND(target.window as _), Some(&mut pid)) };
+        self.history.remember(&reference, (target.window, pid), node, path);
+        self.refs.insert(reference, target);
+    }
+
+    fn recovery_entries(&mut self, locator: &super::Locator<(isize, u32)>) -> Result<(Vec<Entry>, &'static str), ToolError> {
+        let (window, pid) = locator.window;
+        let info = self.resolve_window(&serde_json::json!({"window_id": format!("w{window:X}")}))?;
+        if window_facts(window).is_none_or(|facts| facts.2 != pid) {
+            return Err(ToolError::new("STALE_REF", "The original window has closed."));
+        }
+        let walk = self.walk(&self.element(&info)?, window, false, 60, 5_000)?;
+        let candidates = walk.entries.into_iter().filter(|entry| locator.matches(&entry.node));
+        super::recovery_candidates(candidates, locator.path.as_deref(), |entry| &entry.locator_path, walk.truncated || walk.depth_limited)
+    }
+
+    fn recover_ref(&mut self, locator: super::Locator<(isize, u32)>) -> ToolResult {
+        let window = locator.window.0;
+        let (mut entries, notice) = self.recovery_entries(&locator)?;
+        for entry in &mut entries { entry.referenced = true; }
+        let id = self.begin_snapshot();
+        let contexts = super::recovery_contexts(&entries, notice, |entry| &entry.locator_path);
+        let lines = self.render(entries, window, id, 0, &mut 0);
+        super::recovery_report(notice, window, lines, contexts)
+    }
+
     fn find(&mut self, args: &Value) -> ToolResult {
+        if let Some(locator) = self.history.get(args)?.cloned() {
+            return self.recover_ref(locator);
+        }
         if args["role"].as_str().unwrap_or("").is_empty() && args["name"].as_str().unwrap_or("").is_empty() {
             return Err(ToolError::new("INVALID_ARGS", "Pass role and/or name."));
         }
@@ -1285,7 +1447,7 @@ impl UiaEngine {
             let reference = format!("@s{id}:e{}", index + 1);
             described.node.reference = Some(reference.clone());
             lines.push(format_node(&described.node));
-            self.refs.insert(reference, Target { element, window: info.hwnd });
+            self.remember_ref(reference, Target { element, window: info.hwnd }, &described.node, None);
         }
         Ok(format!("find s{id} in w{:X} · {total} matches{}\n{}", info.hwnd,
             if total > limit { format!(", first {limit}") } else { String::new() },
@@ -1339,7 +1501,58 @@ impl UiaEngine {
         }
     }
 
+    fn wait_node(&self, target: &Target, condition: super::WaitFor<'_>) -> Result<Node, ToolError> {
+        self.require_shared(target.window)?;
+        let element = unsafe { target.element.BuildUpdatedCache(&self.single) }.map_err(failure)?;
+        let mut node = describe(&element).node;
+        if matches!(condition, super::WaitFor::Value(_) | super::WaitFor::ValueChanged)
+            && !node.states.contains(&"password") && node.value.is_none()
+            && cached_bool(&element, UIA_IsValuePatternAvailablePropertyId)
+        {
+            node.value = cached_text(&element, UIA_ValueValuePropertyId);
+        }
+        Ok(node)
+    }
+
     fn wait(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        if let Some(condition) = super::WaitFor::from_args(args)? {
+            let reference = args["ref_id"].as_str().unwrap_or_default();
+            let locator = self.history.locator(reference).cloned();
+            let mut target = match self.target(args) {
+                Ok(target) => Some(target),
+                Err(error) if error.code == "STALE_REF" && locator.is_some() => None,
+                Err(error) => return Err(error),
+            };
+            let mut replacement = None;
+            let outcome = condition.wait(args, cancel, || {
+                if let Some(current) = &target {
+                    match self.wait_node(current, condition) {
+                        Ok(node) => return Ok(Some(node)),
+                        Err(error) if error.code == "STALE_REF" && locator.is_some() => target = None,
+                        Err(error) => return Err(error),
+                    }
+                }
+                let locator = locator.as_ref().expect("retry requires a locator");
+                let Some(entry) = super::unique_replacement(self.recovery_entries(locator))? else { return Ok(None) };
+                let found = Target { element: entry.element, window: locator.window.0 };
+                match self.wait_node(&found, condition) {
+                    Ok(node) => {
+                        replacement = Some((entry.locator_path, entry.node));
+                        target = Some(found);
+                        Ok(Some(node))
+                    }
+                    Err(error) if error.code == "STALE_REF" => Ok(None),
+                    Err(error) => Err(error),
+                }
+            })?;
+            if let (Some((path, node)), Some(target)) = (replacement, target) {
+                let id = self.begin_snapshot();
+                let fresh = format!("@s{id}:e1");
+                self.remember_ref(fresh.clone(), target, &node, Some(&path));
+                return Ok(format!("Condition met for {fresh} (recovered replacement)."));
+            }
+            return Ok(outcome);
+        }
         if let Some(ms) = args["ms"].as_u64() {
             let ms = ms.min(10_000);
             let deadline = Instant::now() + Duration::from_millis(ms);
@@ -1385,12 +1598,18 @@ impl UiaEngine {
         }
     }
 
-    fn status(&mut self) -> ToolResult {
+    fn status(&mut self, args: &Value) -> ToolResult {
+        if args.get("window_id").is_some() || args.get("app").is_some() {
+            let window = self.resolve_window(args)?;
+            let walk = self.walk_elements(&self.element(&window)?, window.hwnd, false, 12, 300, true)?;
+            let label = format!("Diagnostic for window w{:X} {} ({})", window.hwnd, quote(&window.title, 100), window.app);
+            return Ok(super::window_diagnostics(label, walk.entries.into_iter().map(|entry| entry.node), walk.truncated || walk.depth_limited));
+        }
         Ok(format!(
             "engine: trex (Windows UI Automation)\nactions keep the user's focus: {}\nkeyboard shortcuts: {}\nuser last input: {} ms ago\nforeground window: w{:X}\nlive refs: {}",
             if self.keeps_focus { "yes" } else { "no (older Windows: windows may come to the front)" },
             if self.keyboard { "allowed (a11y_press)" } else { "disabled in Trex settings" },
-            self.idle_ms(), foreground(), self.refs.len()
+            self.idle_ms(), if self.require_shared(foreground()).is_ok() { foreground() } else { 0 }, self.refs.len()
         ))
     }
 
@@ -1830,6 +2049,7 @@ Nothing new came into view.");
     }
 
     fn launch(&mut self, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        if self.scope.restricted() { return Err(ToolError::new("WINDOW_SCOPE", "Open the application and share its window in Trex.")); }
         let app = args["app"].as_str().filter(|app| !app.trim().is_empty()).ok_or_else(|| ToolError::new("INVALID_ARGS", "app is required."))?;
         // Una ventana nueva podría llevarse lo que la persona teclea: se espera una pausa.
         let deadline = Instant::now() + PAUSE_WAIT;
@@ -1948,6 +2168,7 @@ fn json_ref(value: &Value) -> Value {
 /// sirve para saber qué es nuevo tras una acción.
 struct Entry {
     key: String,
+    locator_path: String,
     node: Node,
     element: IUIAutomationElement,
     referenced: bool,
@@ -1956,24 +2177,27 @@ struct Entry {
 /// Recorrido en memoria del subárbol cacheado.
 struct Walk {
     interactive_only: bool,
+    all_nodes: bool,
     max_depth: usize,
     max_elements: usize,
     entries: Vec<Entry>,
     truncated: bool,
+    depth_limited: bool,
 }
 impl Walk {
-    fn children(&mut self, parent: &IUIAutomationElement, depth: usize, indent: usize, path: &str) {
+    fn children(&mut self, parent: &IUIAutomationElement, depth: usize, indent: usize, path: &str, locator_parent: &str) {
         let Ok(children) = (unsafe { parent.GetCachedChildren() }) else { return };
         for index in 0..unsafe { children.Length() }.unwrap_or(0) {
             if self.truncated {
                 return;
             }
             let Ok(child) = (unsafe { children.GetElement(index) }) else { continue };
-            self.visit(&child, depth + 1, indent, path);
+            self.visit(&child, depth + 1, indent, path, locator_parent);
         }
     }
-    fn visit(&mut self, element: &IUIAutomationElement, depth: usize, indent: usize, path: &str) {
+    fn visit(&mut self, element: &IUIAutomationElement, depth: usize, indent: usize, path: &str, locator_parent: &str) {
         if depth > self.max_depth {
+            self.depth_limited = true;
             return;
         }
         let described = describe(element);
@@ -1985,9 +2209,9 @@ impl Walk {
         // El nombre de un contenedor o de un documento (a menudo el título de la
         // ventana o de la página, que cambia solo) no forma parte de las claves.
         let key = if titled(role) { format!("{path}/{role}") } else { format!("{path}/{role}:{}", described.node.name) };
-        let inner = key.clone();
-        let include = described.referenced
-            || (!self.interactive_only && (!described.node.name.trim().is_empty() || described.node.value.is_some()));
+        let locator_path = super::locator_path(locator_parent, role, &described.node.name);
+        let include = self.all_nodes || described.referenced
+            || (!self.interactive_only && (matches!(role, "row" | "dataitem" | "headeritem" | "listitem" | "treeitem") || !described.node.name.trim().is_empty() || described.node.value.is_some()));
         let mut next_indent = indent;
         if include {
             if self.entries.len() >= self.max_elements {
@@ -1996,14 +2220,200 @@ impl Walk {
             }
             let mut node = described.node;
             node.depth = indent;
-            self.entries.push(Entry { key: key.clone(), node, element: element.clone(), referenced: described.referenced });
+            self.entries.push(Entry { key: key.clone(), locator_path: locator_path.clone(), node, element: element.clone(), referenced: described.referenced });
             next_indent += 1;
         }
-        self.children(element, depth, next_indent, &inner);
+        self.children(element, depth, next_indent, &key, &locator_path);
+    }
+}
+
+fn window_identity(window: isize) -> Option<(String, u32, u32)> {
+    let mut pid = 0;
+    let thread = unsafe { GetWindowThreadProcessId(HWND(window as _), Some(&mut pid)) };
+    if thread == 0 || pid == 0 { return None; }
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let mut creation = FILETIME::default();
+    let mut exit = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    let result = unsafe { GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user) };
+    let _ = unsafe { CloseHandle(process) };
+    result.ok()?;
+    let started = u64::from(creation.dwHighDateTime) << 32 | u64::from(creation.dwLowDateTime);
+    Some((format!("w{window:X}:{pid:X}:{thread:X}:{started:X}"), pid, thread))
+}
+
+fn capture_bounds(hwnd: HWND) -> Result<RECT, ToolError> {
+    let unavailable = |message| ToolError::new("CAPTURE_UNAVAILABLE", message);
+    if unsafe { IsIconic(hwnd) }.as_bool() {
+        return Err(unavailable("The window is minimized. Capture it when it is open."));
+    }
+    let mut affinity = 0;
+    if unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) }.is_ok() && affinity != 0 {
+        return Err(unavailable("Windows protects this window from capture."));
+    }
+    let mut bounds = RECT::default();
+    unsafe {
+        DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, (&mut bounds as *mut RECT).cast(), size_of::<RECT>() as u32)
+    }.map_err(|_| unavailable("Windows did not report the visible frame bounds."))?;
+    if bounds.right <= bounds.left || bounds.bottom <= bounds.top {
+        return Err(unavailable("Window has no visible area."));
+    }
+    Ok(bounds)
+}
+
+/// Window-relative physical pixels, clipped to the compositor's frame.
+fn capture_intersection(rect: RECT, frame: RECT) -> Option<[u32; 4]> {
+    let (left, top) = (rect.left.max(frame.left), rect.top.max(frame.top));
+    let (right, bottom) = (rect.right.min(frame.right), rect.bottom.min(frame.bottom));
+    (right > left && bottom > top).then(|| [
+        (left - frame.left) as u32, (top - frame.top) as u32, (right - left) as u32, (bottom - top) as u32,
+    ])
+}
+
+fn element_capture_region(target: &Target, bounds: RECT) -> Result<[u32; 4], ToolError> {
+    let invalid = || ToolError::new("ELEMENT_NOT_VISIBLE", "The element has no visible area in this window. Scroll to it or take a fresh snapshot.");
+    let offscreen = unsafe { target.element.CurrentIsOffscreen() }.map_err(failure)?;
+    if offscreen.as_bool() {
+        return Err(invalid());
+    }
+    let rect = unsafe { target.element.CurrentBoundingRectangle() }.map_err(failure)?;
+    capture_intersection(rect, bounds).ok_or_else(invalid)
+}
+
+fn requested_capture_region(region: &Value, size: (u32, u32)) -> Result<[u32; 4], ToolError> {
+    let invalid = || ToolError::new("INVALID_ARGS", "region must contain x, y, width and height in original window pixels, and fit entirely inside the window.");
+    if region.as_object().is_none_or(|fields| fields.len() != 4) {
+        return Err(invalid());
+    }
+    let number = |key: &str| region[key].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(invalid);
+    let (x, y, width, height) = (number("x")?, number("y")?, number("width")?, number("height")?);
+    if width == 0 || height == 0 || width > size.0 || height > size.1 || x > size.0 - width || y > size.1 - height {
+        return Err(invalid());
+    }
+    Ok([x, y, width, height])
+}
+
+fn password_masks(automation: &IUIAutomation, root: &IUIAutomationElement, frame: RECT) -> Result<Vec<[u32; 4]>, ToolError> {
+    let error = |_| ToolError::new("REDACTION_UNAVAILABLE", "Could not check password fields in this window.");
+    unsafe {
+        let condition = automation.CreatePropertyCondition(UIA_IsPasswordPropertyId, &VARIANT::from(true)).map_err(error)?;
+        let cache = automation.CreateCacheRequest().map_err(error)?;
+        cache.AddProperty(UIA_BoundingRectanglePropertyId).map_err(error)?;
+        cache.AddProperty(UIA_IsOffscreenPropertyId).map_err(error)?;
+        let fields = root.FindAllBuildCache(TreeScope_Subtree, &condition, &cache).map_err(error)?;
+        let mut masks = Vec::new();
+        for index in 0..fields.Length().map_err(error)? {
+            let field = fields.GetElement(index).map_err(error)?;
+            let mut rect = field.CachedBoundingRectangle().map_err(error)?;
+            if rect.right <= rect.left || rect.bottom <= rect.top {
+                if field.CachedIsOffscreen().map_err(error)?.as_bool() {
+                    continue;
+                }
+                return Err(ToolError::new("REDACTION_UNAVAILABLE", "A visible password field has no usable bounds."));
+            }
+            rect.left = rect.left.saturating_sub(3);
+            rect.top = rect.top.saturating_sub(3);
+            rect.right = rect.right.saturating_add(3);
+            rect.bottom = rect.bottom.saturating_add(3);
+            masks.extend(capture_intersection(rect, frame));
+        }
+        masks.sort_unstable();
+        Ok(masks)
     }
 }
 
 impl Engine for UiaEngine {
+    fn take_batch_activity(&mut self) -> Vec<super::Activity> {
+        std::mem::take(&mut self.batch_activity)
+    }
+
+    fn activity_target(&mut self, tool: &str, args: &Value) -> Option<super::ActivityTarget> {
+        let reference = super::activity_reference(args);
+        if tool == "batch" || tool == "launch" || tool == "list_windows" || (reference.is_none() && args.get("window_id").is_none() && args.get("app").is_none()) {
+            return None;
+        }
+        let locator = reference.and_then(|id| self.history.locator(id)).cloned();
+        let info = if let Some(id) = reference {
+            let window = self.refs.get(id).map(|target| target.window).or_else(|| locator.as_ref().map(|locator| locator.window.0))?;
+            self.require_shared(window).ok()?;
+            let facts = window_facts(window)?;
+            if locator.as_ref().is_some_and(|locator| locator.window.1 != facts.2) { return None; }
+            self.info(facts)
+        } else {
+            self.resolve_window(args).ok()?
+        };
+        if args["window_id"].as_str().is_some_and(|id| !id.eq_ignore_ascii_case(&format!("w{:X}", info.hwnd))) { return None; }
+        Some(super::ActivityTarget::new(info.hwnd, &info.title, &info.app, reference, super::control_label(locator.as_ref())))
+    }
+    fn set_scope(&mut self, scope: super::WindowScope) { self.scope = scope; }
+
+    fn screenshot(&mut self, args: &Value, cancel: &AtomicBool) -> Result<(String, Vec<u8>), ToolError> {
+        let Some(id) = args["window_id"].as_str().filter(|id| !id.is_empty()) else {
+            return Err(ToolError::new("INVALID_ARGS", "Pass an exact window_id from a11y_list_windows."));
+        };
+        if args.as_object().is_some_and(|args| args.keys().any(|key| !matches!(key.as_str(), "window_id" | "ref_id" | "region")))
+            || args.get("ref_id").is_some() && args.get("region").is_some()
+        {
+            return Err(ToolError::new("INVALID_ARGS", "Pass window_id and optionally either ref_id or region."));
+        }
+        let Some(facts) = top_windows().into_iter().find(|facts| format!("w{:X}", facts.0).eq_ignore_ascii_case(id)) else {
+            return Err(ToolError::new("NOT_FOUND", "Window is no longer available. Use a11y_list_windows."));
+        };
+        self.require_shared(facts.0)?;
+        let pid = facts.2;
+        let window = self.info(facts);
+        let hwnd = HWND(window.hwnd as _);
+        let bounds = capture_bounds(hwnd)?;
+        let size = ((bounds.right - bounds.left) as u32, (bounds.bottom - bounds.top) as u32);
+        let target = args.get("ref_id").map(|_| self.target(args)).transpose()?;
+        if target.as_ref().is_some_and(|target| target.window != window.hwnd) {
+            return Err(ToolError::new("INVALID_ARGS", "ref_id belongs to a different window."));
+        }
+        let region = if let Some(target) = &target {
+            Some(element_capture_region(target, bounds)?)
+        } else {
+            args.get("region").map(|rect| requested_capture_region(rect, size)).transpose()?
+        };
+        let root = self.element(&window)?;
+        if self.wake_chromium(window.hwnd) {
+            // Chrome and Electron can initially omit web controls until their
+            // accessibility provider has had time to populate its tree.
+            let _ = unsafe { root.BuildUpdatedCache(&self.places) };
+            sleep(Duration::from_millis(1_200));
+        }
+        let masks = password_masks(&self.automation, &root, bounds)?;
+        crate::aura::window_look(window.hwnd);
+        let mut image = super::capture::window_image(hwnd, size, cancel)
+            .map_err(|error| ToolError::new("CAPTURE_UNAVAILABLE", error.to_string()))?;
+        if window_facts(window.hwnd).is_none_or(|facts| facts.2 != pid)
+            || capture_bounds(hwnd)? != bounds || password_masks(&self.automation, &root, bounds)? != masks
+            || target.as_ref().is_some_and(|target| element_capture_region(target, bounds).ok() != region)
+        {
+            return Err(ToolError::new("WINDOW_CHANGED", "Window, target or password field geometry changed during capture. Try again after the window settles."));
+        }
+        for [x, y, width, height] in masks {
+            for row in y..y + height {
+                for col in x..x + width {
+                    image.put_pixel(col, row, image::Rgba([0, 0, 0, 255]));
+                }
+            }
+        }
+        let encoding_error = |error: anyhow::Error| ToolError::new("CAPTURE_UNAVAILABLE", error.to_string());
+        let mut frame = crate::desktop::frame(image::DynamicImage::ImageRgba8(image), region, 1280)
+            .map_err(encoding_error)?;
+        if frame.png.len() > 4 * 1024 * 1024 {
+            // Leave room for PNG overhead even with high-entropy content.
+            frame = crate::desktop::frame(image::DynamicImage::ImageRgba8(frame.pixels), None, 960)
+                .map_err(encoding_error)?;
+        }
+        let source = region.map_or(String::new(), |[x, y, w, h]| format!(" · crop x={x} y={y} width={w} height={h}"));
+        Ok((format!(
+            "Window w{:X} {} ({}) · image {}×{} px · original window {}×{} px{source}",
+            window.hwnd, quote(&window.title, 100), window.app, frame.width, frame.height, size.0, size.1
+        ), frame.png))
+    }
+
     fn call(&mut self, tool: &str, args: &Value, cancel: &AtomicBool) -> ToolResult {
         match tool {
             "list_windows" => self.list_windows(args),
@@ -2011,7 +2421,7 @@ impl Engine for UiaEngine {
             "find" => self.find(args),
             "get" => self.get(args),
             "wait" => self.wait(args, cancel),
-            "status" => self.status(),
+            "status" => self.status(args),
             "click" if args["button"].as_str() == Some("right") => self.right_click(args),
             "click" => self.click(args),
             "set_value" => self.write_value(args, if args["append"].as_bool() == Some(true) { "type" } else { "set_value" }),

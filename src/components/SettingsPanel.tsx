@@ -3,10 +3,11 @@ import IntegrationSettings from "./IntegrationSettings";
 import RemoteSettings from "./RemoteSettings";
 import VoiceSettings from "./VoiceSettings";
 /** Ajustes por tema, con cambios en borrador y opciones técnicas desplegables. */
-import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { DEFAULT_FONT_FAMILY, clamp } from "../api";
 import AccentPicker from "./AccentPicker";
 import { APPEARANCE_OPTIONS, applyTheme, normalizeAppearance, type Appearance } from "../theme";
+import { getInterfaceZoom, INTERFACE_ZOOM_LEVELS, onInterfaceZoomChange, setInterfaceZoom } from "../interfaceZoom";
 import type { AppInfo, ClaudeInfo, Settings } from "../types";
 import { useDialog } from "./DialogProvider";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
@@ -84,6 +85,7 @@ const ABOUT = { id: "about", label: "Acerca de trex", icon: <InfoIcon size={16} 
 const groupOf = (section: SectionId) => GROUPS.find(group => group.pages.includes(section)) ?? ABOUT;
 
 export default function SettingsPanel({ entering, leaving, surfaceRef, settings, cwd, appInfo, claudeInfo, codexInfo, initialSection = "appearance", onSave, onClose, onRedetect, cliUpdates, onUpdateCli }: Props) {
+  const interfaceZoom = useSyncExternalStore(onInterfaceZoomChange, getInterfaceZoom);
   const dialog = useDialog();
   const id = useId();
   const [draft, setDraft] = useState<Settings>(settings);
@@ -291,6 +293,12 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 </div>
                 <WorkspaceAppearance settings={draft} onChange={patch} />
                 <div className="settings-block">
+                  <SettingField label="Zoom de la interfaz" hint="También puedes usar Ctrl + rueda del ratón.">
+                    <Select aria-label="Zoom de la interfaz" value={String(interfaceZoom)} onChange={value => setInterfaceZoom(Number(value))}
+                      options={INTERFACE_ZOOM_LEVELS.map(level => ({ value: String(level), label: `${level} %` }))} />
+                  </SettingField>
+                </div>
+                <div className="settings-block">
                   <SettingField label="Formato de hora">
                     <Select aria-label="Formato de hora" value={draft.timeFormat} onChange={value => patch({ timeFormat: value === "12h" ? "12h" : "24h" })}
                       options={[{ value: "24h", label: "24 horas · 17:40" }, { value: "12h", label: "12 horas · 05:40 p. m." }]} />
@@ -345,7 +353,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
               {item.id === "profiles" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
 
               {item.id === "browser" && section === "browser" && <div className="browser-settings"><ChromeBridgeSettings /></div>}
-              {item.id === "integrations" && section === "integrations" && <IntegrationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} desktopEnabled={draft.desktopEnabled} onDesktopChange={desktopEnabled => patch({ desktopEnabled })} a11yEnabled={draft.a11yEnabled} onA11yChange={a11yEnabled => patch({ a11yEnabled })} a11yKeyboard={draft.a11yKeyboard} onA11yKeyboardChange={a11yKeyboard => patch({ a11yKeyboard })} />}
+              {item.id === "integrations" && section === "integrations" && <IntegrationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} desktopEnabled={draft.desktopEnabled} onDesktopChange={desktopEnabled => patch({ desktopEnabled })} a11yEnabled={draft.a11yEnabled} onA11yChange={a11yEnabled => patch({ a11yEnabled })} a11yKeyboard={draft.a11yKeyboard} onA11yKeyboardChange={a11yKeyboard => patch({ a11yKeyboard })} a11yWindowCapture={draft.a11yWindowCapture} onA11yWindowCaptureChange={a11yWindowCapture => patch({ a11yWindowCapture })} />}
 
               {item.id === "remote" && section === "remote" && <RemoteSettings />}
               {item.id === "voice" && section === "voice" && <VoiceSettings />}

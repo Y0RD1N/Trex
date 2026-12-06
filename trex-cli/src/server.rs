@@ -172,6 +172,13 @@ struct Active {
     message_id: String,
     cancel: CancellationToken,
 }
+#[derive(Clone, Default, PartialEq, Eq)]
+struct AccessibilityOptions {
+    keyboard: bool,
+    window_capture: bool,
+    window_scope: Option<PathBuf>,
+}
+
 struct Session {
     path: PathBuf,
     _lock: File,
@@ -181,7 +188,7 @@ struct Session {
     tools: tools::ToolRegistry,
     /// Control por accesibilidad (experimental): None si no se pidió; si se
     /// pidió, si el motor propio llegó a conectarse.
-    accessibility: Option<bool>,
+    accessibility: Option<(AccessibilityOptions, bool)>,
     /// Coordinación con las otras sesiones del proyecto: la conexión pedida y si
     /// llegó a conectarse.
     coordination: Option<(crate::coordination::CoordinationConfig, bool)>,
@@ -737,22 +744,26 @@ impl Server {
             Some(Value::Bool(value)) => *value,
             _ => bail!("desktopEnabled must be a boolean"),
         };
-        // true, o {keyboard} cuando además se permiten los atajos de teclado. Un
+        // true, o un objeto con permisos adicionales. Un
         // nombre de motor (configuraciones antiguas) también vale: siempre es el propio.
         let accessibility = match params.get("accessibility") {
             None | Some(Value::Null) | Some(Value::Bool(false)) => None,
-            Some(Value::Bool(true)) => Some(false),
+            Some(Value::Bool(true)) => Some(AccessibilityOptions::default()),
             Some(Value::String(engine)) => {
                 crate::a11y_mcp::known_engine(engine)?;
-                Some(false)
+                Some(AccessibilityOptions::default())
             }
             Some(Value::Object(options)) => {
                 if let Some(engine) = options.get("engine").and_then(Value::as_str) {
                     crate::a11y_mcp::known_engine(engine)?;
                 }
-                Some(options.get("keyboard").and_then(Value::as_bool).unwrap_or(false))
+                Some(AccessibilityOptions {
+                    keyboard: options.get("keyboard").and_then(Value::as_bool).unwrap_or(false),
+                    window_capture: cfg!(windows) && options.get("windowCapture").and_then(Value::as_bool) == Some(true),
+                    window_scope: optional(&params["accessibility"], "windowScope")?.map(PathBuf::from),
+                })
             }
-            _ => bail!("accessibility must be a boolean or {{keyboard}}"),
+            _ => bail!("accessibility must be a boolean or {{keyboard, windowCapture}}"),
         };
         let cwd = fs::canonicalize(required(params, "cwd")?)
             .context("cwd must be an existing directory")?;
@@ -775,7 +786,7 @@ impl Server {
                 "mode is fixed for this live session; restart the process to change mode"
             );
             ensure!(data.desktop_enabled == desktop_enabled, "desktop configuration is fixed for this live session; restart the process to change it");
-            ensure!(session.accessibility.is_some() == accessibility.is_some(), "accessibility configuration is fixed for this live session; restart the process to change it");
+            ensure!(session.accessibility.as_ref().map(|(options, _)| options) == accessibility.as_ref(), "accessibility configuration is fixed for this live session; restart the process to change it");
             ensure!(
                 session.tools.team_config() == &team,
                 "team binding is immutable for this live session; restart the process to change it"
@@ -792,8 +803,9 @@ impl Server {
                 "session instructions are immutable for this live session; restart the process to change them");
             let mut summary = self.session_summary(&data).await;
             summary["instructionsApplied"] = json!(instructions.is_some());
-            if let Some(connected) = session.accessibility {
+            if let Some((options, connected)) = &session.accessibility {
                 summary["accessibilityEnabled"] = json!(connected);
+                summary["accessibilityWindowScope"] = json!(*connected && options.window_scope.is_some());
             }
             if let Some((_, connected)) = &session.coordination {
                 summary["coordinationEnabled"] = json!(connected);
@@ -907,28 +919,37 @@ impl Server {
         }
         // Motor de accesibilidad propio (este mismo ejecutable). Va en modo full: el
         // modo plan de la sesión ya oculta y rechaza lo que no es lectura.
-        let accessibility = if let Some(keyboard) = accessibility {
+        let accessibility = if let Some(options) = accessibility {
             let mut args: Vec<String> = vec!["a11y-mcp".into(), "--mode".into(), "full".into()];
-            if keyboard {
+            if options.keyboard {
                 args.push("--keyboard".into());
+            }
+            if let Some(path) = &options.window_scope {
+                args.push("--window-scope".into());
+                args.push(path.to_str().context("window scope path must be UTF-8")?.to_owned());
+            }
+            let mut read_only_tools: Vec<String> = crate::a11y::READ_TOOLS.iter().map(|tool| format!("{}{tool}", crate::a11y_mcp::PREFIX)).collect();
+            if options.window_capture {
+                args.push("--window-capture".into());
+                read_only_tools.push(format!("{}{}", crate::a11y_mcp::PREFIX, crate::a11y::SCREENSHOT_TOOL));
             }
             let config = crate::settings::McpServer {
                 name: "trex_a11y".into(),
                 command: std::env::current_exe()?,
                 args,
                 env: Vec::new(),
-                read_only_tools: crate::a11y::READ_TOOLS.iter().map(|tool| format!("{}{tool}", crate::a11y_mcp::PREFIX)).collect(),
+                read_only_tools,
                 enabled: true,
                 app_owned: false,
             };
             match crate::mcp::McpProvider::connect(&config, &data.cwd, &settings.shell).await {
                 Ok(provider) => {
                     mcp.push(provider);
-                    Some(true)
+                    Some((options, true))
                 }
                 Err(_) => {
                     unavailable.push(config.name);
-                    Some(false)
+                    Some((options, false))
                 }
             }
         } else {
@@ -1010,7 +1031,7 @@ impl Server {
                 .with_team(team.clone())
                 .with_session_instructions(instructions.clone())
                 .with_role_instructions(role_instructions.clone()),
-            accessibility,
+            accessibility: accessibility.clone(),
             coordination: coordination.clone(),
             chrome,
         });
@@ -1021,8 +1042,9 @@ impl Server {
         let mut summary = self.session_summary(&data).await;
         summary["unavailableMcpServers"] = json!(unavailable);
         summary["instructionsApplied"] = json!(instructions.is_some());
-        if let Some(connected) = accessibility {
+        if let Some((options, connected)) = accessibility {
             summary["accessibilityEnabled"] = json!(connected);
+            summary["accessibilityWindowScope"] = json!(connected && options.window_scope.is_some());
         }
         if let Some((_, connected)) = &coordination {
             summary["coordinationEnabled"] = json!(connected);
@@ -2166,8 +2188,8 @@ impl Server {
         output: Value,
         is_error: bool,
     ) -> Result<()> {
-        let params = json!({"sessionId":session_id,"messageId":message_id,"id":id,"output":output,"isError":is_error,"artifacts":output.get("artifacts").cloned().unwrap_or_else(||json!([]))});
-        {
+        let mut params = json!({"sessionId":session_id,"messageId":message_id,"id":id,"output":output,"isError":is_error,"artifacts":output.get("artifacts").cloned().unwrap_or_else(||json!([]))});
+        let show_preview = {
             let mut data = session.data.lock().await;
             let before = data.clone();
             record_result(&mut data, id, &output, is_error)?;
@@ -2177,6 +2199,15 @@ impl Server {
             if let Err(error) = session.persist(&mut data) {
                 *data = before;
                 return Err(error);
+            }
+            !is_error
+                && session.accessibility.as_ref().is_some_and(|(options, connected)| options.window_capture && *connected)
+                && data.executions.get(id).is_some_and(|call| call.name.starts_with("mcp_trex_a11y_a11y_screenshot_"))
+        };
+        if show_preview {
+            let reference = serde_json::from_value::<artifacts::ArtifactRef>(params["artifacts"][0].clone()).ok();
+            if let Some(preview) = reference.and_then(|reference| artifacts::window_preview(&reference).ok()) {
+                params["windowPreview"] = preview;
             }
         }
         self.notification("tool/result", params);

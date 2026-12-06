@@ -929,7 +929,7 @@ pub async fn trex_a11y_status() -> Result<serde_json::Value, String> {
 /// arrancar. Antes comprueba que se pueda usar, para avisar en el chat en vez de
 /// arrancar un servidor que fallaría.
 #[tauri::command]
-pub async fn trex_a11y_mcp_config(app: tauri::AppHandle, mode: String) -> Result<serde_json::Value, String> {
+pub async fn trex_a11y_mcp_config(app: tauri::AppHandle, mode: String, session_id: Option<String>) -> Result<serde_json::Value, String> {
     let fixed_mode = match mode.as_str() {
         "observe" => "plan",
         "qa" | "full" => "full",
@@ -946,8 +946,57 @@ pub async fn trex_a11y_mcp_config(app: tauri::AppHandle, mode: String) -> Result
     if settings.a11y_keyboard {
         args.push("--keyboard".into());
     }
+    if settings.a11y_window_capture && status["windowCapture"] == true {
+        args.push("--window-capture".into());
+    }
+    if let Some(session_id) = session_id {
+        let path = accessibility_scope_path(&app, &session_id)?;
+        if status["windowScope"] == true {
+            args.extend(["--window-scope".into(), path.to_str().ok_or("Ruta de ventanas compartidas no válida.")?.to_owned()]);
+        } else if path.try_exists().map_err(|error| error.to_string())? {
+            return Err("Actualiza Trex CLI para aplicar la selección de ventanas de este chat.".into());
+        }
+    }
     args.extend(aura_accent(&settings.theme).into_iter().flatten());
     Ok(serde_json::json!({"command":command,"args":args}))
+}
+
+fn accessibility_scope_path(app: &tauri::AppHandle, session_id: &str) -> Result<std::path::PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    if session_id.is_empty() || session_id.len() > 512 {
+        return Err("Identificador de chat no válido.".into());
+    }
+    let key = format!("{:x}", Sha256::digest(session_id.as_bytes()));
+    Ok(crate::config::config_path(app)?.with_file_name(format!("a11y-windows-{key}.json")))
+}
+
+/// Window inventory is for the local picker. The agent has its own scoped list.
+#[tauri::command]
+pub async fn trex_a11y_windows(app: tauri::AppHandle, session_id: String) -> Result<serde_json::Value, String> {
+    let path = accessibility_scope_path(&app, &session_id)?;
+    crate::blocking(move || {
+        let selected: Option<Vec<String>> = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.to_string()),
+        };
+        let windows: serde_json::Value = parse_json(&invoke_cli(&["a11y-windows"], None)?)?;
+        Ok(serde_json::json!({"windows": windows, "selected": selected}))
+    }).await
+}
+
+#[tauri::command]
+pub async fn trex_a11y_save_scope(app: tauri::AppHandle, session_id: String, selected: Option<Vec<String>>) -> Result<(), String> {
+    let path = accessibility_scope_path(&app, &session_id)?;
+    if selected.as_ref().is_some_and(|tokens| tokens.len() > 100 || tokens.iter().any(|token| {
+        token.is_empty() || token.len() > 128 || !token.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b':')
+    })) {
+        return Err("La selección de ventanas no es válida.".into());
+    }
+    crate::blocking(move || {
+        let json = serde_json::to_vec(&selected).map_err(|error| error.to_string())?;
+        crate::config::write_atomic(&path, &json).map_err(|error| error.to_string())
+    }).await
 }
 
 /// Si el motor propio se puede usar aquí, o por qué no.

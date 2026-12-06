@@ -1,5 +1,5 @@
 /** Translate only ACP events from the selected session into the existing chat UI. */
-import { baseReducer, finalize, list, liveCompletion, normalizeEffortChoice, normalizeModelChoice, record, text,
+import { a11yResult, a11yToolName, baseReducer, finalize, list, liveCompletion, normalizeEffortChoice, normalizeModelChoice, record, text,
   type BaseChatAction, type ChatItem, type ChatState, type Json, type ModelInfo } from "./chatState";
 import { parseTaskPlan } from "./taskTools";
 import { withoutNotes } from "./coordination";
@@ -165,13 +165,18 @@ export function antigravityReducer(state: ChatState, action: AntigravityAction):
     const id = `acp:${namespace}:tool:${nativeId}`, index = state.items.findIndex(i => i.id === id && i.kind === "tool");
     const before = index < 0 ? null : state.items[index];
     const parsed = acpTool(u), status = u.status === "failed" || record(u.rawOutput)?.isError === true ? "error" : u.status === "completed" ? "done" : "running";
-    const output = u.rawOutput != null ? acpOutputText(u.rawOutput)
-      : Array.isArray(u.content) ? u.content.map(v => text(record(record(v)?.content)?.text)).filter(Boolean).join("\n") : null;
-    let item: Extract<ChatItem, { kind: "tool" }> = { kind: "tool", id, name: u.title || u.toolName ? parsed.name : before?.kind === "tool" ? before.name : parsed.name,
+    const name = u.title || u.toolName ? parsed.name : before?.kind === "tool" ? before.name : parsed.name;
+    const a11y = a11yResult(name, u.rawOutput ?? (Array.isArray(u.content) ? u.content.map(v => record(v)?.content) : undefined));
+    const output = a11y.text ?? (a11y.events && Array.isArray(a11y.content) ? acpOutputText({ content: a11y.content })
+      : u.rawOutput != null ? acpOutputText(u.rawOutput)
+        : Array.isArray(u.content) ? u.content.map(v => text(record(record(v)?.content)?.text)).filter(Boolean).join("\n") : null);
+    let item: Extract<ChatItem, { kind: "tool" }> = { kind: "tool", id, name,
       input: u.rawInput ? parsed.input : before?.kind === "tool" ? before.input : parsed.input,
       status: record(u.rawOutput)?.isError === true ? "error" : u.status ? status : before?.kind === "tool" ? before.status : status, output: output ?? (before?.kind === "tool" ? before.output : null), patch: null,
+      a11yEvents: a11y.events ?? (before?.kind === "tool" ? before.a11yEvents : undefined),
       artifacts: [...browserResultArtifacts(record(u.rawOutput)),
-        ...(/trex_chrome/.test(parsed.name) ? capturePreviewArtifacts(record(u.rawOutput)?.content) : [])] };
+        ...((/trex_chrome/.test(parsed.name) || a11yToolName(parsed.name) === "screenshot") && status !== "error"
+          ? capturePreviewArtifacts(record(u.rawOutput)?.content) : [])] };
     // ACP implementations may replace the MCP tool's name with a friendly
     // title. The accepted app result is still an exact, validated task plan.
     if (item.status === "done") {

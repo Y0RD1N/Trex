@@ -23,15 +23,22 @@ test("the app expects exactly the tools the engine publishes", async () => {
   assert.deepEqual([...accessibility.A11Y_ACTION_TOOLS], (await rustList("ACTION_TOOLS", "a11y/mod.rs")).map(name => prefix + name));
   assert.deepEqual([...accessibility.A11Y_KEYBOARD_TOOLS], (await rustList("KEYBOARD_TOOLS", "a11y/mod.rs")).map(name => prefix + name));
   // Nunca entrada física del ratón: eso es el control de computadora, otra integración.
-  for (const hidden of ["a11y_mouse_click", "a11y_hover", "a11y_drag", "a11y_clipboard_get", "a11y_screenshot"]) {
+  for (const hidden of ["a11y_mouse_click", "a11y_hover", "a11y_drag", "a11y_clipboard_get"]) {
     assert.ok(![...accessibility.A11Y_READ_TOOLS, ...accessibility.A11Y_ACTION_TOOLS].includes(hidden), hidden);
   }
+  const engine = await readFile(new URL("../trex-cli/src/a11y/mod.rs", import.meta.url), "utf8");
+  assert.equal(accessibility.A11Y_SCREENSHOT_TOOL, prefix + /pub const SCREENSHOT_TOOL: &str = "([a-z_]+)"/.exec(engine)[1]);
+  assert.ok(!accessibility.A11Y_READ_TOOLS.includes(accessibility.A11Y_SCREENSHOT_TOOL), "window capture is an optional read");
 });
 
 test("accessibility control is opt-in and announced only when the gateway is attached", () => {
   assert.equal(normalizeConfig({}).settings.a11yEnabled, false);
   assert.equal(normalizeConfig({ settings: { a11yEnabled: true } }).settings.a11yEnabled, true);
   assert.equal(normalizeConfig({ settings: { a11yEnabled: "yes" } }).settings.a11yEnabled, false);
+  assert.equal(normalizeConfig({}).settings.a11yWindowCapture, false);
+  assert.equal(normalizeConfig({ settings: { a11yWindowCapture: true } }).settings.a11yWindowCapture, true);
+  assert.equal(accessibility.accessibilityWindowCapture(["--window-capture"]), true);
+  assert.equal(accessibility.accessibilityWindowCapture(["--keyboard"]), false);
   // Solo hay el motor propio: un motor guardado de versiones anteriores se ignora.
   assert.equal("a11yEngine" in normalizeConfig({ settings: { a11yEngine: "agent-desktop", a11yEnabled: true } }).settings, false);
   assert.equal(normalizeConfig({ settings: { a11yEngine: "agent-desktop", a11yEnabled: true } }).settings.a11yEnabled, true);
@@ -109,4 +116,25 @@ test("keyboard shortcuts travel with the gateway only when allowed", async () =>
   assert.equal(normalizeConfig({ settings: { a11yKeyboard: true } }).settings.a11yKeyboard, true);
   assert.equal(accessibility.accessibilityKeyboard({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full", "--keyboard"] }), true);
   assert.equal(accessibility.accessibilityKeyboard({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full"] }), false);
+});
+
+test("window activity keeps the actual capture region and groups actions without input values", async () => {
+  const chat = await load("chatState");
+  const make = (tool, input, event) => {
+    const name = `mcp__trex_a11y__a11y_${tool}`;
+    const data = { trexA11yActivity: [{ ...event, tool }] };
+    const activity = chat.a11yResult(name, [{ type: "text", text: "Done" }, { type: "text", text: JSON.stringify(data) }]);
+    assert.equal(activity.content.length, 1);
+    return { kind: "tool", name, input, a11yEvents: activity.events };
+  };
+  const items = [
+    make("set_value", { value: "private-field-value" }, { window_id: "w10", title: "Formulario", outcome: "verified", reference: "@s1:e1" }),
+    make("wait", {}, { window_id: "w20", title: "Agenda", outcome: "done" }),
+    make("screenshot", {}, { window_id: "w10", title: "Formulario", outcome: "done", area: "element x=10 y=2 width=80 height=30" }),
+  ];
+  const windows = chat.a11yWindowHistory(items);
+  assert.deepEqual(windows.map(window => window.windowId), ["w10", "w20"]);
+  assert.equal(windows[0].events[0].area, "element x=10 y=2 width=80 height=30");
+  assert.equal(windows[0].events[1].outcome, "verified");
+  assert.doesNotMatch(JSON.stringify(windows), /private-field-value/);
 });

@@ -20,6 +20,7 @@ pub const EDITABLE_TEXT: &str = "org.a11y.atspi.EditableText";
 pub const TEXT: &str = "org.a11y.atspi.Text";
 pub const VALUE: &str = "org.a11y.atspi.Value";
 pub const SELECTION: &str = "org.a11y.atspi.Selection";
+const TABLE: &str = "org.a11y.atspi.Table";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// Plazo de una llamada normal, y de una acción (que puede abrir un diálogo modal).
@@ -539,6 +540,32 @@ pub async fn parent(conn: &Connection, obj: &Obj) -> Result<Option<Obj>, ToolErr
     let pair = <(String, OwnedObjectPath)>::try_from(value).map_err(|error| ToolError::new("ACTION_FAILED", error.to_string()))?;
     let parent = Obj::from_pair(pair);
     Ok((!parent.is_null()).then_some(parent))
+}
+
+pub async fn window_owners(conn: &Connection, obj: &Obj) -> Result<Vec<Obj>, ToolError> {
+    const SUBWINDOW_OF: u32 = 12;
+    const POPUP_FOR: u32 = 15;
+    let relations: Vec<(u32, Vec<(String, OwnedObjectPath)>)> =
+        call(conn, obj, ACCESSIBLE, "GetRelationSet", &()).await?;
+    Ok(relations.into_iter().filter(|(relation, _)| matches!(*relation, SUBWINDOW_OF | POPUP_FOR))
+        .flat_map(|(_, owners)| owners).map(Obj::from_pair).filter(|owner| !owner.is_null()).collect())
+}
+
+pub async fn table_shape(conn: &Connection, obj: &Obj) -> Result<(i32, i32), ToolError> {
+    let (rows, columns) = tokio::join!(get_on(conn, obj, TABLE, "NRows"), get_on(conn, obj, TABLE, "NColumns"));
+    fn dimension(value: OwnedValue) -> Result<i32, ToolError> {
+        i32::try_from(value).map(|n| n.max(0)).map_err(|_| ToolError::new("ACTION_FAILED", "Invalid accessible table dimension."))
+    }
+    Ok((dimension(rows?)?, dimension(columns?)?))
+}
+
+pub async fn table_item(conn: &Connection, obj: &Obj, row: Option<i32>, column: i32) -> Result<Obj, ToolError> {
+    let pair = if let Some(row) = row {
+        call(conn, obj, TABLE, "GetAccessibleAt", &(row, column)).await?
+    } else {
+        call(conn, obj, TABLE, "GetColumnHeader", &(column,)).await?
+    };
+    Ok(Obj::from_pair(pair))
 }
 
 pub async fn index_in_parent(conn: &Connection, obj: &Obj) -> Result<i32, ToolError> {

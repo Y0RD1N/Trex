@@ -1,6 +1,7 @@
 import { formatClock } from "./timeFormat";
 import { browserResultArtifacts, browserToolResultText } from "./browser";
-import { chromeCaptures } from "./capturePreviews";
+import { captureResult } from "./capturePreviews";
+import { A11Y_SCREENSHOT_TOOL, A11Y_SERVER } from "./accessibility";
 /**
  * Protocolo de Claude Code en modo chat (`claude -p` con stream-json).
  *
@@ -10,7 +11,7 @@ import { chromeCaptures } from "./capturePreviews";
  * toca la interfaz ni el backend, así que se prueba sin Tauri.
  */
 import {
-  addNotice, baseReducer, choiceAnswers, finalize, initialChatState, lastIndexWhere, list, liveCompletion, record, resultText, text,
+  a11yResult, addNotice, baseReducer, choiceAnswers, finalize, initialChatState, lastIndexWhere, list, liveCompletion, record, resultText, text,
   type BaseChatAction, type ChatItem, type ChatState, type ContextUsage, type DiffLine, type Json, type ModelInfo, type OutgoingImage,
   type QuestionChoice,
 } from "./chatState";
@@ -224,13 +225,16 @@ function applyUser(state: ChatState, event: Json, fromHistory: boolean): ChatSta
       const answers = record(toolResult?.answers);
       const response = text(toolResult?.response).trim();
       const taskInput = block.is_error === true ? null : taskToolInput(current.name, current.input);
+      const a11y = a11yResult(current.name, block.content);
       items[index] = { ...current, status: block.is_error === true ? "error" : "done",
         ...(taskInput ? { name: "TodoWrite" } : {}),
         input: taskInput ?? (answers ? { ...current.input, answers, ...(response ? { response } : {}) }
           : toolResult?.type === "create" ? { ...current.input, changeKind: "add" } : current.input),
-        output: answers ? answerText(answers) : current.name.startsWith("mcp__trex_desktop__") ? browserToolResultText(block.content) : resultText(block.content),
+        output: answers ? answerText(answers) : current.name.startsWith("mcp__trex_desktop__") ? browserToolResultText(block.content) : resultText(a11y.content),
+        ...(a11y.events ? { a11yEvents: a11y.events } : {}),
         ...(current.name.startsWith("mcp__trex_desktop__") ? { artifacts: browserResultArtifacts({ content: block.content }) } : {}),
-        ...(current.name.startsWith("mcp__trex_chrome__") && block.is_error !== true ? chromeCaptures(block.content) : {}),
+        ...((current.name.startsWith("mcp__trex_chrome__") || current.name === `mcp__${A11Y_SERVER}__${A11Y_SCREENSHOT_TOOL}`)
+          && block.is_error !== true ? captureResult(block.content) : {}),
         patch: patchLines(toolResult?.structuredPatch) ?? current.patch };
     } else if (block.type === "text") {
       const value = text(block.text);

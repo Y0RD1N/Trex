@@ -888,6 +888,58 @@ for (const provider of ["claude", "codex"]) test(`${provider}: desktop screensho
   assert.ok(item); assert.doesNotMatch(JSON.stringify(item),new RegExp(imageBytes));
 });
 
+for (const provider of ["claude", "codex", "trex"]) test(`${provider}: window screenshot yields a preview without storing image bytes in chat items`, async t => {
+  const h = harness(t, provider);
+  await h.ready(); assert.equal(await send(h), true); h.render();
+  const id = "window-tool", args = { window_id: "wABC" };
+  if (provider === "claude") {
+    h.line({ type: "assistant", uuid: "window-message", message: { id: "window-message", content: [
+      { type: "tool_use", id, name: "mcp__trex_a11y__a11y_screenshot", input: args },
+    ] } });
+    h.line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: imageResult.content }] } });
+  } else if (provider === "codex") {
+    h.line({ method: "item/completed", params: { threadId: h.conversation, turnId: h.turn, item: {
+      type: "mcpToolCall", id, server: "trex_a11y", tool: "a11y_screenshot", arguments: args, status: "completed", result: imageResult,
+    } } });
+  } else {
+    const params = { sessionId: h.conversation, messageId: h.userWrites.at(-1).params.messageId, id };
+    h.line({ method: "tool/start", params: { ...params, toolName: "mcp_trex_a11y_a11y_screenshot_1a2b3c4d", input: args } });
+    h.line({ method: "tool/result", params: { ...params, artifacts: [artifact], output: { text: "Window wABC" }, windowPreview: imageResult.content[0] } });
+  }
+  const tool = h.state.items.find(item => item.kind === "tool" && item.id === id);
+  assert.equal(tool?.artifacts?.[0]?.kind, "capture");
+  assert.doesNotMatch(JSON.stringify(tool), new RegExp(imageBytes));
+});
+
+for (const provider of ["claude", "codex", "trex"]) test(`${provider}: window activity retains guarded steps separately from tool text`, async t => {
+  const h = harness(t, provider);
+  await h.ready(); assert.equal(await send(h), true); h.render();
+  const id = "window-activity", input = { guard_window: "wABC", steps: [{ tool: "click", ref_id: "@s2:e1" }] };
+  const metadata = { trexA11yActivity: [{ window_id: "wABC", title: "Pedidos", app: "orders.exe", tool: "click",
+    reference: "@s2:e1", control: "Abrir", outcome: "verified" }] };
+  const output = "Batch completed (1 steps)";
+  const content = [{ type: "text", text: output }, { type: "text", text: JSON.stringify(metadata) }];
+  if (provider === "claude") {
+    h.line({ type: "assistant", uuid: "activity-message", message: { id: "activity-message", content: [
+      { type: "tool_use", id, name: "mcp__trex_a11y__a11y_batch", input },
+    ] } });
+    h.line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content }] } });
+  } else if (provider === "codex") {
+    h.line({ method: "item/completed", params: { threadId: h.conversation, turnId: h.turn, item: {
+      type: "mcpToolCall", id, server: "trex_a11y", tool: "a11y_batch", arguments: input, status: "completed", result: { content, structuredContent: metadata },
+    } } });
+  } else {
+    const params = { sessionId: h.conversation, messageId: h.userWrites.at(-1).params.messageId, id };
+    h.line({ method: "tool/start", params: { ...params, toolName: "mcp_trex_a11y_a11y_batch_1a2b3c4d", input } });
+    h.line({ method: "tool/result", params: { ...params, output: { text: output, structuredContent: metadata } } });
+  }
+  const item = h.state.items.find(item => item.kind === "tool" && item.id === id);
+  assert.equal(item?.output, output);
+  assert.equal(item?.a11yEvents?.[0].windowId, "wABC");
+  assert.equal(item?.a11yEvents?.[0].control, "Abrir");
+  assert.equal(item?.a11yEvents?.[0].outcome, "verified");
+});
+
 test("Codex planner refuses a desktop server that advertises input tools", async t => {
   const h = harness(t, "codex", { desktopEnabled: true, planningOnly: true,
     api: { trexDesktopMcpConfig: async () => ({ command: "trex-agent", args: ["desktop-mcp", "--mode", "plan"] }) },
@@ -935,6 +987,18 @@ const A11Y_ACTIONS = ["a11y_click", "a11y_set_value", "a11y_toggle", "a11y_expan
 const a11yInstructions = (provider, h) => provider === "claude"
   ? (flags => flags[flags.indexOf("--append-system-prompt") + 1])(h.spawns.at(-1).request.flags)
   : h.writes.filter(write => ["thread/start", "thread/resume"].includes(write.method)).at(-1).params.developerInstructions;
+
+test("Codex planning confirms the optional window capture grant against the live catalog", async t => {
+  const start = (enabled, advertised) => harness(t, "codex", {
+    desktopEnabled: false, a11yEnabled: true, planningOnly: true,
+    accessibility: { accessibilityServer: async () => ({ command: "trex-agent", args: ["a11y-mcp", "--mode", "plan", ...(enabled ? ["--window-capture"] : [])] }) },
+    mcpStatus: { data: [{ name: "trex_a11y", runtimeStatus: "connected",
+      tools: Object.fromEntries([...A11Y_READ, ...(advertised ? ["a11y_screenshot"] : [])].map(name => [name, { name }])) }] },
+  });
+  assert.equal(await send(start(true, true)), true);
+  assert.equal(await send(start(true, false)), false);
+  assert.equal(await send(start(false, true)), false);
+});
 
 for (const provider of ["claude", "codex"]) test(`${provider}: accessibility gateway binds to the permission mode and restarts for planning`, async t => {
   const calls = [];
