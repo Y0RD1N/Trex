@@ -58,7 +58,7 @@ pub(crate) fn root(provider: &str, dir: &str) -> PathBuf {
             })
         })
 }
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     let normalize = |value: &str| {
         let path = value.replace('\\', "/").trim_end_matches('/').to_string();
         if cfg!(windows) {
@@ -165,12 +165,12 @@ fn metadata(path: &Path, provider: &str, cwd: &str, updated_at: u64) -> Option<C
                     title = clean_title(text);
                 }
             }
-            if !directory.is_empty() && !same_path(&directory, cwd) {
+            if !cwd.is_empty() && !directory.is_empty() && !same_path(&directory, cwd) {
                 return None;
             }
         }
     }
-    if !valid_id(&id) || !same_path(&directory, cwd) {
+    if !valid_id(&id) || directory.is_empty() || !cwd.is_empty() && !same_path(&directory, cwd) {
         return None;
     }
     if title.is_empty() {
@@ -233,6 +233,47 @@ pub fn list(provider: &str, config_dir: &str, cwd: &str) -> Result<Vec<Conversat
     result.truncate(100);
     Ok(result)
 }
+/// Busca solo mensajes visibles de las conversaciones de las carpetas registradas.
+pub(crate) fn search_messages(provider: &str, config_dir: &str, projects: &[String], needle: &str)
+    -> Vec<(Conversation, String, String, String)> {
+    if !["claude", "codex"].contains(&provider) || projects.is_empty() { return Vec::new(); }
+    let root = root(provider, config_dir);
+    let mut paths = Vec::new();
+    files(&root.join(if provider == "codex" { "sessions" } else { "projects" }), 0, &mut paths);
+    paths.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+    let mut remaining = 32 * 1024 * 1024;
+    let mut results = Vec::new();
+    for (path, time) in paths.into_iter().take(700) {
+        if remaining == 0 || results.len() >= 50 { break; }
+        let Some(conversation) = metadata(&path, provider, "", time) else { continue };
+        if !projects.iter().any(|cwd| same_path(cwd, &conversation.cwd)) { continue; }
+        let Ok(file) = fs::File::open(path) else { continue };
+        let bytes = file.metadata().map_or(0, |meta| meta.len()).min(2 * 1024 * 1024).min(remaining);
+        remaining -= bytes;
+        let mut matches = Vec::new();
+        for line in BufReader::new(file.take(bytes)).lines().map_while(Result::ok) {
+            let Ok(value) = serde_json::from_str::<Value>(&line) else { continue };
+            let (role, message, id) = if provider == "claude" {
+                (value["type"].as_str(), &value["message"], value["uuid"].as_str())
+            } else if value["type"] == "response_item" && value["payload"]["type"] == "message" {
+                (value["payload"]["role"].as_str(), &value["payload"], value["payload"]["id"].as_str())
+            } else { continue };
+            let Some(role @ ("user" | "assistant")) = role else { continue };
+            let content = &message["content"];
+            let original = content.as_str().map(str::to_string).unwrap_or_else(|| content.as_array().into_iter().flatten()
+                .filter(|block| matches!(block["type"].as_str(), Some("text" | "input_text" | "output_text")))
+                .filter_map(|block| block["text"].as_str()).collect::<Vec<_>>().join("\n"));
+            let safe = crate::handoff::sanitize_handoff_text(&original);
+            if let Some(excerpt) = crate::chat_workspace::snippet(&safe, needle) {
+                matches.push((conversation.clone(), id.unwrap_or_default().to_string(),
+                    if role == "user" { "user" } else { "text" }.into(), excerpt));
+            }
+        }
+        results.extend(matches.into_iter().rev().take(50 - results.len()));
+    }
+    results
+}
+
 /// Texto máximo de cada resultado de herramienta al mostrar el historial.
 const HISTORY_TEXT_LIMIT: usize = 30_000;
 /// Mensajes más recientes que se devuelven de una conversación larga.

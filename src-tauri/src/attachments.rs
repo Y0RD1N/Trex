@@ -41,17 +41,23 @@ pub(crate) fn image_type(bytes: &[u8]) -> Option<&'static str> {
 }
 
 pub(crate) fn read_image(path: &std::path::Path) -> Result<ImageData, String> {
+    read_image_limited(path, FILE_MAX_BYTES)
+}
+
+fn read_image_limited(path: &std::path::Path, limit: u64) -> Result<ImageData, String> {
     let metadata = std::fs::metadata(path).map_err(|e| format!("No se pudo leer «{}»: {e}", path.display()))?;
     if !metadata.is_file() {
         return Err(format!("«{}» no es un archivo.", path.display()));
     }
-    if metadata.len() > FILE_MAX_BYTES {
-        return Err("La imagen pesa más de 20 MB.".into());
+    let size_error = || format!("La imagen pesa más de {} MB.", limit / (1024 * 1024));
+    if metadata.len() > limit {
+        return Err(size_error());
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
     std::fs::File::open(path)
-        .and_then(|file| file.take(FILE_MAX_BYTES).read_to_end(&mut bytes))
+        .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
         .map_err(|e| format!("No se pudo leer «{}»: {e}", path.display()))?;
+    if bytes.len() as u64 > limit { return Err(size_error()); }
     let media_type = image_type(&bytes).ok_or("Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.")?;
     Ok(ImageData {
         media_type: media_type.into(),
@@ -61,8 +67,11 @@ pub(crate) fn read_image(path: &std::path::Path) -> Result<ImageData, String> {
 }
 
 #[tauri::command]
-pub async fn read_image_file(path: String) -> Result<ImageData, String> {
-    tauri::async_runtime::spawn_blocking(move || read_image(std::path::Path::new(&path)))
+pub async fn read_image_file(path: String, project: Option<String>) -> Result<ImageData, String> {
+    tauri::async_runtime::spawn_blocking(move || match project {
+        Some(project) => read_image_limited(&crate::shared_files::project_preview_path(&path, &project)?, 4 * 1024 * 1024),
+        None => read_image(std::path::Path::new(&path)),
+    })
         .await
         .map_err(|e| e.to_string())?
 }

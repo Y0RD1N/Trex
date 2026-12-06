@@ -1,7 +1,10 @@
 /**
  * Ajustes del Markdown de las respuestas, sin interfaz para poder probarlos.
  */
-export type HastNode = { type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+export type HastNode = {
+  type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[];
+  position?: { start: { offset?: number }; end: { offset?: number } };
+};
 
 export const nodeText = (node: HastNode | undefined): string =>
   !node ? "" : node.type === "text" ? node.value ?? "" : (node.children ?? []).map(nodeText).join("");
@@ -52,6 +55,20 @@ export function codeLanguage(node: HastNode | undefined): string | false | undef
 
 /** Abre o cierra un bloque de código cercado (``` o ~~~, hasta 3 espacios). */
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** The Markdown parser also creates code nodes for fences that have yet to close. */
+export function closedCodeFence(source: string, node: HastNode | undefined): boolean {
+  const start = node?.position?.start.offset;
+  const end = node?.position?.end.offset;
+  if (start === undefined || end === undefined || end <= start) return false;
+  const block = source.slice(start, end).split(/\r?\n/);
+  const opening = FENCE.exec(block[0])?.[1];
+  if (!opening || block.length < 3) return false;
+  const last = block[block.length - 1].replace(/^(?:[ \t]*>[ \t]?)+/, "").trim();
+  if (last.length < opening.length || [...last].some(character => character !== opening[0])) return false;
+  // Un cierre que el parser dejó dentro del código era contenido sangrado.
+  return nodeText(node).trimEnd().split(/\r?\n/).pop()?.trim() !== last;
+}
+
 /** Una línea que empieza un elemento de lista: no se corta una lista entre sus elementos. */
 const LIST_ITEM = /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
 /**

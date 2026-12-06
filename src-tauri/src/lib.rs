@@ -14,6 +14,7 @@ mod output_flow;
 mod cli_updates;
 mod clipboard;
 mod conversations;
+mod chat_workspace;
 mod coordination;
 mod codex_models;
 mod files;
@@ -489,6 +490,10 @@ pub fn run() {
             clipboard::write_clipboard,
             clipboard::paste_clipboard_image,
             conversations::list_conversations,
+            chat_workspace::chat_workspace_index,
+            chat_workspace::chat_workspace_search,
+            chat_workspace::chat_workspace_history,
+            chat_workspace::chat_workspace_files,
             conversations::read_conversation,
             conversations::claude_rewind_point,
             handoff::prepare_handoff,
@@ -519,6 +524,7 @@ pub fn run() {
             project_requests::project_request_reassign,
             project_requests::project_request_retry,
             project_requests::project_request_assign,
+            project_requests::project_request_workspace,
             project_requests::project_request_begin,
             project_requests::project_request_sent,
             project_requests::project_request_tools,
@@ -535,6 +541,8 @@ pub fn run() {
             cli_updates::claude_update_channel,
             cli_updates::update_cli,
             git::git_branch,
+            git::git_turn_state,
+            git::git_turn_committed,
             git_panel::git_project_status,
             git_panel::git_project_diff,
             git_panel::git_project_action,

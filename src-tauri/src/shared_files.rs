@@ -140,11 +140,44 @@ pub(crate) fn read_prefix(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+fn local_absolute(path: &Path) -> bool {
+    if !path.is_absolute() { return false; }
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        return matches!(path.components().next(), Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)));
+    }
+    #[cfg(not(windows))]
+    true
+}
+
+/// Automatic previews read only local files whose resolved path is inside the project.
+pub(crate) fn project_preview_path(path: &str, project: &str) -> Result<PathBuf, String> {
+    let denied = || "La vista previa automática solo puede leer archivos locales del proyecto.".to_owned();
+    let (path, root) = (Path::new(path), Path::new(project));
+    if !local_absolute(path) || !local_absolute(root) {
+        return Err(denied());
+    }
+    let root = root.canonicalize().map_err(|_| denied())?;
+    let path = path.canonicalize().map_err(|_| denied())?;
+    if !local_absolute(&root) || !local_absolute(&path) || !path.starts_with(&root) || !root.is_dir() {
+        return Err(denied());
+    }
+    Ok(path)
+}
+
 /// Contenido de un archivo compartido para verlo en la app (texto, código o PDF).
 /// Viaja en binario, sin base64: la ventana sabe por el tamaño si se cortó.
 #[tauri::command]
-pub async fn read_file_preview(path: String, limit: u64) -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(move || read_prefix(&expand(&path), limit).map(tauri::ipc::Response::new))
+pub async fn read_file_preview(path: String, limit: u64, project: Option<String>) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (path, limit) = match project {
+            Some(project) => (project_preview_path(&path, &project)?, limit.min(256 * 1024 + 1)),
+            None => (expand(&path), limit),
+        };
+        read_prefix(&path, limit).map(tauri::ipc::Response::new)
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -200,6 +233,14 @@ mod tests {
         assert_eq!(read_prefix(&file, 1024).unwrap(), b"%PDF-1.7 hola");
         assert!(read_prefix(&dir, 10).is_err());
         assert!(read_prefix(&dir.join("no-existe.txt"), 10).is_err());
+        let project = dir.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let mockup = project.join("mockup.html");
+        std::fs::write(&mockup, b"<h1>Demo</h1>").unwrap();
+        assert_eq!(project_preview_path(mockup.to_str().unwrap(), project.to_str().unwrap()).unwrap(), mockup.canonicalize().unwrap());
+        assert!(project_preview_path(file.to_str().unwrap(), project.to_str().unwrap()).is_err());
+        let escape = project.join("../informe.pdf");
+        assert!(project_preview_path(escape.to_str().unwrap(), project.to_str().unwrap()).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -79,7 +79,7 @@ import { remoteBridge } from "./remoteBridge";
 import { filterProjects, includeAddedProject, normalizeProjectFilter, type ProjectFilter } from "./projectFilter";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { defaultProfile, launchForProfile, profilesForInstallation, restoreLaunch } from "./profiles";
-import { defaultChangeChat, projectChatsStore, projectKey, projectRequestAssign, projectRequestsStore, type ProjectRequest } from "./projectRequests";
+import { automaticChatTurns, defaultChangeChat, persist, projectChatsStore, projectKey, projectRequestAssign, projectRequestFinish, projectRequestWorkspace, projectRequestsStore, type ProjectRequest } from "./projectRequests";
 import { applyDesign } from "./visualDesign";
 import { syncWindowMaterial } from "./windowMaterial";
 import { applyTimeFormat } from "./timeFormat";
@@ -120,9 +120,11 @@ import { requestUsagePanel } from "./accountUsageStore";
 import type { CliId, UpdateKind, UpdateNotice } from "./cliUpdates";
 import { useAgentUpdates } from "./hooks/useAgentUpdates";
 import { useChromeBridge } from "./hooks/useChromeBridge";
+import type { ChatJump, MessageMatch, WorkspaceSection } from "./chatWorkspace";
 // Ajustes, paleta y diálogos poco frecuentes: en su propio fragmento (ver lazyComponent).
 const SettingsPanel = lazyComponent(() => import("./components/SettingsPanel"));
 const CommandPalette = lazyComponent(() => import("./components/CommandPalette"));
+const ChatWorkspaceDialog = lazyComponent(() => import("./components/ChatWorkspaceDialog"));
 const RecoverConversations = lazyComponent(() => import("./components/RecoverConversations"));
 const UsageDialog = lazyComponent(() => import("./components/UsageDialog"));
 const AgentWorkflowDialog = lazyComponent(() => import("./components/AgentWorkflowDialog"));
@@ -242,6 +244,10 @@ function AppShell() {
   // El uso vive en la pestaña «Uso» del chat; sin un chat a la vista, en su ventana.
   const openUsage = useCallback(() => { if (!requestUsagePanel()) setUsageOpen(true); }, []);
   const [recoveryOpen,setRecoveryOpen] = useState(false);
+  const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection | null>(null);
+  const [chatJump, setChatJump] = useState<{ session: string; jump: ChatJump } | null>(null);
+  const workspaceSurfaceRef = useRef<HTMLDivElement>(null);
+  const workspacePresence = usePresence(workspaceSection, 160, workspaceSurfaceRef);
   const [handoffDialog, setHandoffDialog] = useState<{ context: HandoffContext; prepared: PreparedHandoff | null; loading: boolean; error: string | null } | null>(null);
   const [handoffSubmitting, setHandoffSubmitting] = useState(false);
   const handoffGeneration = useRef(0);
@@ -441,6 +447,7 @@ function AppShell() {
     chatMode: tab.chatMode,
     chatModel: tab.chatModel ?? null,
     chatEffort: tab.chatEffort ?? null,
+    workspace: tab.workspace,
     handoff: normalizeHandoffReference(tab.handoff),
     workflow: normalizeAgentWorkflow(tab.workflow),
     agentRoom: normalizeAgentRoom(tab.agentRoom),
@@ -531,7 +538,7 @@ function AppShell() {
       // Recrea las pestañas de la sesión anterior (mismo proyecto y comando).
       const restored = persisted.map((tab) => {
         const launch = restoreLaunch(tab, settings);
-        return { ...buildTab(tab.projectId, launch.command ? tab.kind : "shell", tab.subtitle, settings), ...launch, id:tab.id ?? newSessionId(), conversationId:tab.conversationId ?? null, chatMode: tab.chatMode ?? null, chatModel: tab.chatModel ?? null, chatEffort: tab.chatEffort ?? null, handoff: tab.handoff ?? null, handoffRestored: !!tab.handoff?.pending, workflow: restoreAgentWorkflow(tab.workflow), agentRoom: restoreAgentRoom(tab.agentRoom), agentTeam: restoreAgentTeam(tab.agentTeam) };
+        return { ...buildTab(tab.projectId, launch.command ? tab.kind : "shell", tab.subtitle, settings), ...launch, id:tab.id ?? newSessionId(), conversationId:tab.conversationId ?? null, chatMode: tab.chatMode ?? null, chatModel: tab.chatModel ?? null, chatEffort: tab.chatEffort ?? null, workspace: tab.workspace, handoff: tab.handoff ?? null, handoffRestored: !!tab.handoff?.pending, workflow: restoreAgentWorkflow(tab.workflow), agentRoom: restoreAgentRoom(tab.agentRoom), agentTeam: restoreAgentTeam(tab.agentTeam) };
       });
       setTabs(restored);
       // Proyecto activo: el persistido si tiene pestañas restauradas; si no, el de la primera.
@@ -797,7 +804,9 @@ function AppShell() {
   // --- Pestañas ---------------------------------------------------------------
 
   // `background`: la pestaña se abre sin cambiar de proyecto ni de pestaña (el chat que trex abre para un encargo).
-  const openTab = useCallback((projectId: string, profileId: string | null, conversation?: Conversation, handoff?: HandoffReference, model?: string | null, workflow?: AgentWorkflow, room?: AgentRoom, team?: AgentTeam, background = false) => {
+  const openTab = useCallback((projectId: string, profileId: string | null, conversation?: Conversation, handoff?: HandoffReference, model?: string | null, workflow?: AgentWorkflow, room?: AgentRoom, team?: AgentTeam, background = false, delegated?: {
+    id: string; title: string; source?: TabState; workspace?: string;
+  }) => {
     const currentConfig = configRef.current;
     if (!currentConfig) return;
     const settings = currentConfig.settings;
@@ -805,6 +814,7 @@ function AppShell() {
 
     const profile = profileId ? profilesForInstallation(settings, trexInstalledRef.current).find(item => item.id === profileId) : null;
     if (profileId && !profile && !workflow) return;
+    if (delegated?.source && profile?.provider !== delegated.source.kind) return;
     const sameKind = tabsRef.current.filter(
       (tab) => tab.projectId === projectId && tab.profileId === (profile?.id ?? null),
     );
@@ -849,6 +859,20 @@ function AppShell() {
       const chat = profile.provider !== "codex" || codexChatSupported(tab.args);
       if (!chat) Object.assign(tab,resumedLaunch(tab,profile.provider,conversation.id));
       tab.conversationId = conversation.id; tab.subtitle = conversation.title;
+    }
+    if (delegated) {
+      tab.id = delegated.id;
+      tab.subtitle = delegated.title;
+      tab.workspace = delegated.workspace;
+      const source = delegated.source;
+      if (source && usesChatView(source)) {
+        tab.chatMode = source.chatMode ?? currentConfig.ui.chatModes?.[source.kind] ?? defaultAgentPermission(source.kind);
+        tab.chatModel = source.chatModel ?? null;
+        tab.chatEffort = source.chatEffort ?? null;
+        tab.chatFast = source.chatFast ?? null;
+        Object.assign(tab, { command: source.command, args: source.args, shell: source.shell,
+          launchMode: source.launchMode, env: source.env });
+      }
     }
     // Actualiza el espejo al instante para numerar bien aperturas seguidas.
     const nextTabs = [...tabsRef.current, tab];
@@ -1362,6 +1386,24 @@ function AppShell() {
     setActiveTabId(tab.id);
   }, [selectProject, showToast]);
 
+  const openWorkspaceMessage = useCallback((match: MessageMatch) => {
+    const location = match.location;
+    const current = configRef.current;
+    const project = current?.projects.find(item => item.id === location.projectId);
+    const profile = current && profilesForInstallation(current.settings, trexInstalledRef.current)
+      .find(item => item.id === location.profileId);
+    const existing = tabsRef.current.find(tab => !tab.exited && tab.projectId === location.projectId
+      && tab.profileId === location.profileId && tab.conversationId === location.conversationId);
+    const session = existing?.id ?? (project && profile ? openTab(project.id, profile.id, {
+      id: location.conversationId, provider: profile.provider, title: location.title,
+      cwd: location.cwd, updatedAt: Date.now(),
+    }, undefined, undefined, undefined, undefined, undefined, false, location.cwd !== project.path
+      ? { id: newSessionId(), title: location.title, workspace: location.cwd } : undefined) : undefined);
+    if (!session) { showToast("El proyecto o la cuenta de esta conversación ya no están disponibles."); return; }
+    setChatJump({ session, jump: { itemId: match.itemId, snippet: match.snippet, role: match.role, file: match.file } });
+    openSession(session);
+  }, [openSession, openTab, showToast]);
+
   /** Un chat nuevo en otro proyecto para un encargo, sin cambiar de pestaña. Devuelve su sesión. Usa la cuenta
    *  del último chat abierto en ese proyecto o, si no hay ninguno, la predeterminada; su modo es el de siempre. */
   const openProjectChat = useCallback((projectId: string): string | null => {
@@ -1384,8 +1426,10 @@ function AppShell() {
     const existing = tabsRef.current.find(tab => !tab.exited && tab.profileId === profile.id && tab.conversationId === request.conversation);
     setSearch("");
     if (existing) { selectProject(existing.projectId); setActiveTabId(existing.id); return; }
-    openTab(project.id, profile.id, { id: request.conversation, provider: profile.provider, title: `Pregunta de ${request.fromName}`,
-      cwd: project.path, updatedAt: request.finishedAt ?? request.updatedAt });
+    openTab(project.id, profile.id, { id: request.conversation, provider: profile.provider, title: request.chatTitle ?? `Pregunta de ${request.fromName}`,
+      cwd: request.workspace ?? project.path, updatedAt: request.finishedAt ?? request.updatedAt },
+      undefined, undefined, undefined, undefined, undefined, false, request.chatTitle
+        ? { id: newSessionId(), title: request.chatTitle, workspace: request.workspace } : undefined);
   }, [openTab, selectProject, showToast]);
 
   const toggleNotificationSound = useCallback(() => {
@@ -1549,7 +1593,7 @@ function AppShell() {
       resetFont: resetFontSize,
     },
     { enabled: config !== null && workspaceReady, settingsOpen: settingsPresence.value !== null,
-      modalOpen: palettePresence.value !== null || launcherPresence.value !== null || usagePresence.value !== null || recoveryPresence.value !== null || imagePreviewPresence.value !== null || handoffPresence.value !== null || workflowPresence.value !== null,
+      modalOpen: workspacePresence.value !== null || palettePresence.value !== null || launcherPresence.value !== null || usagePresence.value !== null || recoveryPresence.value !== null || imagePreviewPresence.value !== null || handoffPresence.value !== null || workflowPresence.value !== null,
       bindings:config?.settings.shortcuts,
       // Sin carpetas de proyectos el atajo no existe: la combinación sigue llegando a la terminal.
       inactive: config?.settings.projectLauncher.roots.length ? undefined : LAUNCHER_INACTIVE },
@@ -1590,6 +1634,34 @@ function AppShell() {
       if (request.kind !== "change" || request.status !== "approved" || request.toSession) continue;
       const assigned = assignedChanges.current.get(request.id);
       if (assigned === null) continue;
+      if (request.chatTitle) {
+        const id = `t-${request.id}`;
+        const source = tabsRef.current.find(tab => tab.id === request.fromSession && tab.projectId === request.toProjectId);
+        assignedChanges.current.set(request.id, null);
+        void (async () => {
+          const restored = tabsRef.current.find(tab => tab.id === id);
+          if (!restored) {
+            if (!source || !usesChatView(source) || !source.profileId || source.exited || source.agentRoom || source.agentTeam || source.workflow)
+              throw new Error("El chat de origen ya no está disponible para abrir el encargo con su cuenta.");
+            if (automaticChatTurns.has(source.id))
+              throw new Error("Abre chats nuevos desde un encargo que hayas pedido en el chat de origen.");
+            const workspace = request.isolated ? await projectRequestWorkspace(request.id) : source.workspace;
+            if (!projectRequestsStore.get().some(entry => entry.id === request.id && entry.status === "approved")) return;
+            if (!openTab(source.projectId, source.profileId, undefined, undefined, undefined, undefined, undefined, undefined, true,
+              { id, title: request.chatTitle!, source, workspace }))
+              throw new Error("La cuenta del chat de origen ya no está disponible.");
+          }
+          // Los reintentos usan siempre la misma pestaña, incluso después de restaurar Trex.
+          const result = await persist(() => projectRequestAssign(request.id, id, source?.profileId ?? restored?.profileId ?? undefined));
+          if (!result) assignedChanges.current.set(request.id, id);
+        })().catch(error => {
+          void projectRequestFinish(request.id, "failed", formatError(error), null).catch(reason => {
+            assignedChanges.current.delete(request.id);
+            console.warn(formatError(reason));
+          });
+        });
+        continue;
+      }
       const free = request.newChat ? null : defaultChangeChat(projectChatsStore.get(), request.toProjectId)?.session;
       const chat = assigned ?? free ?? openProjectChat(request.toProjectId);
       if (!chat) { assignedChanges.current.set(request.id, null); continue; }
@@ -1599,7 +1671,7 @@ function AppShell() {
         assignedChanges.current.set(request.id, chat);
       });
     }
-  }), [openProjectChat]);
+  }), [openProjectChat, openTab]);
   // Mensajes entre agentes: van al chat del otro proyecto que tiene sentido (el que mandó el mensaje que
   // contestan, el que ya habló con quien escribe, o el libre de ese proyecto) y pasan a otro si ese chat se
   // cerró. Sin ningún chat abierto en ese proyecto esperan a que abras uno: no se arranca un agente solo para leerlos.
@@ -1745,6 +1817,9 @@ function AppShell() {
     {id:"split",label:split ? "Unir terminales" : "Dividir terminales",group:"Acciones",shortcut:config.settings.shortcuts.toggleSplit,run:toggleSplit,disabled:!activeProject || !projectTabs.length},
     {id:"grid",label:"Cuatro terminales · cuadrícula 2 × 2",group:"Acciones",run:()=>changeSplit("grid"),disabled:!activeProject || !projectTabs.length},
     {id:"rotate",label:"Cambiar división horizontal / vertical",group:"Acciones",run:()=>{if(split) changeSplit(split.direction === "columns" ? "rows" : "columns");},disabled:!split || split.direction === "grid"},
+    {id:"attention",label:"Bandeja de atención",group:"Conversaciones",run:()=>setWorkspaceSection("attention")},
+    {id:"search-chat-content",label:"Buscar en conversaciones",group:"Conversaciones",run:()=>setWorkspaceSection("search")},
+    {id:"deliveries",label:"Entregables del proyecto",group:"Conversaciones",run:()=>setWorkspaceSection("files"),disabled:!activeProject},
     {id:"recover",label:"Recuperar conversación",group:"Acciones",shortcut:config.settings.shortcuts.recoverSessions,run:()=>setRecoveryOpen(true),disabled:!activeProject},
     {id:"usage",label:"Ver uso de las cuentas",detail:"Sesión de 5 horas y semana de cada perfil",group:"Acciones",run:openUsage},
     {id:"settings",label:"Abrir ajustes",group:"Acciones",shortcut:config.settings.shortcuts.toggleSettings,run:openSettings},
@@ -1834,6 +1909,8 @@ function AppShell() {
           onOpenSettings={openSettings}
           onOpenProfiles={openProfiles}
           onCommandPalette={() => setPaletteOpen(true)}
+          onAttention={() => setWorkspaceSection("attention")}
+          waitingCount={tabs.filter(tab => tab.activity === "waiting" && !tab.exited).length}
           onRecover={() => setRecoveryOpen(true)}
           onChangeSplit={changeSplit}
           splitDirection={displayedSplit?.direction ?? null}
@@ -1888,6 +1965,7 @@ function AppShell() {
                     profileId={tab.profileId}
                     profileName={tab.profileName}
                     sessionTitle={sessionLabel(tab)}
+                    jump={chatJump?.session === tab.id ? chatJump.jump : undefined}
                     handoff={tab.handoff}
                     handoffRestored={tab.handoffRestored}
                     workflow={tab.workflow}
@@ -1900,7 +1978,7 @@ function AppShell() {
                     onHandoffConsumed={handoffConsumed}
                     provider={tab.kind}
                     sessionId={tab.id}
-                    cwd={project.path}
+                    cwd={tab.workspace ?? project.path}
                     projectName={project.name}
                     command={tab.command}
                     args={tab.args}
@@ -2030,6 +2108,11 @@ function AppShell() {
         profiles={availableProfiles} settings={config.settings} onClose={closeHandoff}
         onContinue={continueHandoff} submitting={handoffSubmitting}
         entering={handoffPresence.entering} leaving={handoffPresence.leaving} surfaceRef={handoffSurfaceRef} />}
+      {workspacePresence.value && <Suspense fallback={null}><ChatWorkspaceDialog
+        initial={workspacePresence.value} onClose={() => setWorkspaceSection(null)} tabs={tabs} projects={config.projects}
+        profiles={config.settings.profiles} shell={config.settings.shell}
+        projectId={activeProjectId} onSession={openSession} onMessage={openWorkspaceMessage}
+        surfaceRef={workspaceSurfaceRef} entering={workspacePresence.entering} leaving={workspacePresence.leaving} /></Suspense>}
       {palettePresence.value && <Suspense fallback={null}><CommandPalette commands={paletteCommands} onClose={()=>setPaletteOpen(false)}
         surfaceRef={paletteSurfaceRef} entering={palettePresence.entering} leaving={palettePresence.leaving} /></Suspense>}
       {launcherPresence.value && <Suspense fallback={null}><ProjectLauncher projects={config.projects} roots={config.settings.projectLauncher.roots}

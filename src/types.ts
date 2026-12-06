@@ -160,6 +160,7 @@ export type UiStateExtended = UiState & {
 
 export type PersistedTab = {
   id?: string;
+  workspace?: string;
   projectId: string;
   kind: TabKind;
   subtitle: string;
@@ -247,6 +248,8 @@ export type SpawnRequest = {
 
 /** Pestaña viva en la interfaz (estado de React, no persistido tal cual). */
 export type TabState = SessionLaunch & {
+  /** Carpeta del worktree de un encargo. El proyecto conserva el grupo de sesiones. */
+  workspace?: string;
   agentTeam?: AgentTeam | null;
   workflow?: AgentWorkflow | null;
   agentRoom?: AgentRoom | null;

@@ -62,6 +62,8 @@ import { useRemoteSession } from "../remoteBridge";
 import { currentActivity, lastActivityAt, pendingItem, remoteDetail, remoteNeed, remoteStatus, type RemoteFile } from "../remoteProtocol";
 import Suggestions from "./chat/Suggestions";
 import WorkSummary from "./chat/WorkSummary";
+import { useChatGitChanges } from "../hooks/useChatGitChanges";
+import { indexChat, sharedDeliveries, type ChatJump } from "../chatWorkspace";
 import BranchMenu, { GIT_BRANCH_CHANGED } from "./chat/BranchMenu";
 import QueuedMessages from "./chat/QueuedMessages";
 import TaskPanel from "./chat/TaskPanel";
@@ -81,10 +83,10 @@ import type { TerminalOwner } from "../agentTerminals";
 import { useCoordination, type Coordination } from "../hooks/useCoordination";
 import { coordinationHub, notesBlock, notesFor, PEER_WAKE, peersOf, peerTurnNotes, WAKE_LIMIT, withNotes } from "../coordination";
 import PeerSessions, { PeerMessage } from "./chat/PeerSessions";
-import { ProjectAnswerMessage, ProjectQuestions } from "./chat/ProjectQuestions";
+import { DelegatedChatCard, ProjectAnswerMessage, ProjectQuestions } from "./chat/ProjectQuestions";
 import { IncomingChanges, ProjectChangeMessage, ProjectMessageCard } from "./chat/ProjectChanges";
 import {
-  answersMessage, answerTurn, changeTurn, messagesTurn, messageTurn, persist, projectRequestReassign, projectRequestSent, projectRequestsDelivered,
+  automaticChatTurns, answersMessage, answerTurn, changeTurn, messagesTurn, messageTurn, persist, projectRequestReassign, projectRequestSent, projectRequestsDelivered,
   projectRequestsSnapshot, requestChats, requestDeliverable, type ProjectRequest,
 } from "../projectRequests";
 import { useIncomingChanges } from "../hooks/useIncomingChanges";
@@ -114,6 +116,7 @@ export type ChatViewProps = ChatSessionOptions & {
   profileId?: string | null;
   profileName?: string | null;
   sessionTitle?: string;
+  jump?: ChatJump;
   handoff?: HandoffReference | null;
   handoffRestored?: boolean;
   workflow?: AgentWorkflow | null;
@@ -519,6 +522,20 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   }, [visible, resizeInput]);
 
   const running = state.pendingTurns > 0;
+  const gitChanges = useChatGitChanges(cwd, state, !props.historyReadOnly && !props.planningOnly);
+  const indexedId = state.sessionId ?? conversationId;
+  const indexedProfile = props.profileId;
+  const indexedProject = props.projectId;
+  const indexedTitle = props.sessionTitle;
+  useEffect(() => {
+    if (running || !indexedId || !indexedProfile || !indexedProject || !deferredItems.length) return;
+    const timer = window.setTimeout(() => {
+      void indexChat({ projectId: indexedProject, projectName, profileId: indexedProfile,
+        conversationId: indexedId, sessionId, cwd, title: indexedTitle || "Conversación" }, deferredItems)
+        .catch(error => console.warn("Índice de conversaciones", error));
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [running, indexedId, indexedProfile, indexedProject, indexedTitle, projectName, sessionId, cwd, deferredItems]);
   const workflowLocked = !!props.inputLocked || props.workflow?.role === "planner" && props.workflow.status === "transferring";
   const hasDirectQueue = !!session.queue.snapshot.outbox?.length;
   const hasQueued = session.queue.snapshot.messages.length > 0 || !!session.queue.snapshot.receipt || hasDirectQueue;
@@ -592,6 +609,17 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const answerWake = useRef({ sending: false, attempted: "", announced: "" });
   // Este chat puede recibir respuestas: mientras está montado, las suyas no se quedan sin dueño.
   const requestSession = coordination?.session ?? null;
+  useLayoutEffect(() => {
+    if (!requestSession) return;
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const item = state.items[i];
+      if (item.kind !== "user") continue;
+      if (peerTurnNotes(item.text) || answerTurn(item.text) || changeTurn(item.text) || messageTurn(item.text)) automaticChatTurns.add(requestSession);
+      else automaticChatTurns.delete(requestSession);
+      break;
+    }
+    return () => { automaticChatTurns.delete(requestSession); };
+  }, [requestSession, state.items]);
   useEffect(() => requestSession ? requestChats.register(requestSession) : undefined, [requestSession]);
   // Una pestaña restaurada que no se ha mostrado no tiene proceso: la respuesta la arranca.
   const { onWake } = props;
@@ -1138,6 +1166,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       // muestra solo lo que escribió la persona. Un comando del proveedor va tal cual.
       const coordination = props.coordination;
       const notes = coordination && !command ? await coordination.pending().catch(() => []) : [];
+      await gitChanges.prepare();
       const accepted = await session.send(withNotes(notes, message), images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview),
         notes.length ? message : undefined);
       if (accepted === false) restoreUnsent();
@@ -1348,6 +1377,41 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       revealingTask.current = false;
     });
   };
+  const jump = props.jump;
+  const target = useMemo(() => {
+    if (!visible || !jump) return null;
+    const exact = threadItems.find(item => item.id === jump.itemId);
+    if (exact) return exact.id;
+    const query = jump.snippet.replace(/^…/, "").trim().slice(0, 45).toLowerCase();
+    if (jump.file && !jump.file.capture) {
+      return threadItems.find(item => item.kind === "text" && sharedDeliveries(item.text, cwd).some(file => file.path === jump.file!.path))?.id ?? null;
+    }
+    if (!query || jump.file) return null;
+    return threadItems.find(item => item.kind === jump.role && (item.kind === "user" || item.kind === "text")
+      && item.text.toLowerCase().includes(query))?.id ?? null;
+  }, [jump, visible, threadItems, cwd]);
+  const lastJump = useRef<ChatJump | null>(null);
+  useEffect(() => {
+    if (!visible || !jump || target || state.process !== "ready" || lastJump.current === jump) return;
+    const timer = window.setTimeout(() => {
+      lastJump.current = jump;
+      callbacks.current.onMessage("Se abrió la conversación. El mensaje no está entre los que cargó el proveedor.");
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [visible, jump, target, state.process]);
+  useLayoutEffect(() => {
+    if (!jump || !target || lastJump.current === jump) return;
+    if (threadItems.findIndex(item => item.id === target) < threadStart) { setAnchorId(target); return; }
+    const frame = requestAnimationFrame(() => {
+      const element = threadRef.current?.querySelector<HTMLElement>("[data-workspace-target]");
+      if (!element) return;
+      lastJump.current = jump;
+      element.scrollIntoView({ block: "center" });
+      element.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, target, threadItems, threadStart]);
+
   const rows = useMemo(() => {
     // Las filas de herramientas con un permiso pendiente se sustituyen por la tarjeta.
     const askingFor = new Set(threadItems.flatMap(item => item.kind === "permission" && item.state === "pending" && item.toolUseId ? [item.toolUseId] : []));
@@ -1386,17 +1450,25 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
             <div className="chat-message-author"><AgentIcon kind={label.provider} size={13} /><span>{label.label}</span></div>{response}</div> : response;
         }
         case "thinking": return <Thinking key={item.id} text={item.text} />;
-        case "tool": return asked(item.id) ? null : <div key={item.id} data-plan-source={["TodoWrite", "TaskCreate", "TaskUpdate"].includes(item.name) ? item.id : undefined}><ToolRow item={item} cwd={cwd}
+        case "tool": {
+          const delegated = (item.name === "trex_open_chat" || item.name.endsWith("__trex_open_chat"))
+            ? sessionRequests.find(request => request.chatTitle && request.key === item.input.key) : undefined;
+          if (delegated) return <DelegatedChatCard key={item.id} request={delegated} onOpen={props.onOpenSession} />;
+          return asked(item.id) ? null : <div key={item.id} data-plan-source={["TodoWrite", "TaskCreate", "TaskUpdate"].includes(item.name) ? item.id : undefined}><ToolRow item={item} cwd={cwd}
           expanded={!tasks.length && item.id === latestTodos || item.id === latestPlan}
           onImplement={item.id === latestPlan && planReady ? implementPlan : undefined} /></div>;
+        }
         // Las preguntas se responden en el panel que sustituye a la caja de mensaje.
         case "permission": return item.state !== "pending" || item.toolName === "AskUserQuestion" ? null
           : <PermissionCard key={item.id} item={item} cwd={cwd} agent={agent.name} onAnswer={answer} />;
         case "notice": return <Notice key={item.id} tone={item.tone} text={item.text} />;
         case "turn": return <WorkSummary key={item.id} summary={summaries.get(item.id)!} durationMs={item.durationMs}
-          startedAt={item.startedAt} endedAt={item.endedAt} usage={item.usage} animate={animate} />;
+          startedAt={item.startedAt} endedAt={item.endedAt} usage={item.usage} animate={animate} observed={gitChanges.turns[item.id.replace(/^history-/, "")]} />;
       }
     });
+    const targetIndex = target ? visibleItems.findIndex(item => item.id === target) : -1;
+    if (targetIndex >= 0) rendered[targetIndex] = <div key={target} data-workspace-target tabIndex={-1}
+      className="chat-workspace-target">{rendered[targetIndex]}</div>;
     return activityGroups(visibleItems, props.itemLabels).map(group => {
       if (!group.author) return rendered[group.start];
       const items = visibleItems.slice(group.start, group.end);
@@ -1407,7 +1479,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         {props.onOpenSubagent ? null : rendered.slice(group.start, group.end).filter((_row, at) => items[at].kind !== "user")}</SubagentActivity>;
     });
   }, [threadItems, threadStart, enterFrom, provider, editingId, running, submittingEdit, busy, responseOrigins, summaries, latestTodos, latestPlan,
-    planReady, cwd, agent.name, beginEdit, resendMessage, regenerateMessage, implementPlan, answer, props.historyReadOnly, props.itemLabels, props.onOpenSubagent, props.planningOnly, mode, session, tasks.length]);
+    planReady, cwd, agent.name, beginEdit, resendMessage, regenerateMessage, implementPlan, answer, props.historyReadOnly, props.itemLabels, props.onOpenSubagent, props.planningOnly, mode, session, tasks.length, target, gitChanges.turns, sessionRequests, props.onOpenSession]);
   const stderrTail = state.stderr.slice(-6).join("\n");
   // Una pestaña sin contenido (sin equipo o sin repositorio) no se muestra.
   // Otras sesiones vivas en este proyecto: su pestaña solo existe mientras las haya.

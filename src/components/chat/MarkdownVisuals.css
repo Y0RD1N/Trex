@@ -1,0 +1,87 @@
+.mermaid-render-mount {
+  position: fixed;
+  inset: 0 auto auto -99999px;
+  width: 960px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.chat-diagram {
+  margin-block: 0.75rem;
+}
+
+.chat-diagram-picture {
+  overflow: auto;
+  max-height: 28rem;
+  padding: 1rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.chat-diagram-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.chat-inline-image button {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--bg-inset);
+  cursor: zoom-in;
+}
+
+.chat-inline-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 26rem;
+  object-fit: contain;
+}
+
+.chat-html-preview {
+  position: relative;
+  aspect-ratio: 5 / 3;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-inset);
+}
+
+.chat-html-preview iframe {
+  display: block;
+  width: 800px;
+  height: 480px;
+  border: 0;
+  background: #fff;
+  color-scheme: light;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.chat-html-preview button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.chat-html-preview button:focus-visible {
+  outline-offset: -3px;
+}
+
+.chat-diagram summary {
+  width: fit-content;
+  margin-block-start: 0.5rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}

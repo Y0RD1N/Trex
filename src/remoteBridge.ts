@@ -69,6 +69,10 @@ class RemoteBridge {
     };
   }
 
+  sessionNeed(id: string): RemoteSession["need"] {
+    return this.entries.get(id)?.summary().need ?? null;
+  }
+
   setProjectOrder(ids: string[]): void {
     const next = new Map(ids.map((id, index) => [id, index]));
     if (next.size === this.projectOrder.size && [...next].every(([id, index]) => this.projectOrder.get(id) === index)) return;

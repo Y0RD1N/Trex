@@ -3,6 +3,18 @@ import test from "node:test";
 import { load } from "./ts-loader.mjs";
 
 const markdown = await load("chatMarkdown");
+
+test("visual blocks wait for a matching closing fence", () => {
+  const match = (lines, start = 0) => {
+    const block = lines.join("\n");
+    return markdown.closedCodeFence(block, { type: "element", position: { start: { offset: start }, end: { offset: block.length } } });
+  };
+  assert.equal(match(["```mermaid", "flowchart LR", "A --> B"]), false);
+  assert.equal(match(["````mermaid", "flowchart LR", "```"]), false);
+  assert.equal(match(["```mermaid", "flowchart LR", "``` código"]), false);
+  assert.equal(match(["~~~mermaid", "flowchart LR", "~~~~"]), true);
+  assert.equal(match(["> ```mermaid", "> flowchart LR", "> ```"], 2), true);
+});
 const text = (value) => ({ type: "text", value });
 const element = (tagName, children, properties = {}) => ({ type: "element", tagName, properties, children });
 const transform = (tree) => { markdown.rehypeCallouts()(tree); return tree; };

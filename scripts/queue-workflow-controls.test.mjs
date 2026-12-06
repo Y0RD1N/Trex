@@ -8,13 +8,14 @@ import { load } from "./ts-loader.mjs";
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
-  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice"];
+  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "chatWorkspace"];
 const dependencies = Object.fromEntries(await Promise.all(names.map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
 // Questions to other projects stay off: no chat has any pending answer.
 dependencies["../hooks/useSessionRequests"] = { useSessionRequests: () => [], useProjectOrphans: () => [], useIncomingMessages: () => [] };
 dependencies["../hooks/useIncomingChanges"] = { useIncomingChanges: () => ({ requests: [], sending: () => false }) };
+dependencies["../hooks/useChatGitChanges"] = { useChatGitChanges: () => ({ prepare: async () => {}, turns: {} }) };
 // Voice dictation stays off: the microphone button is idle and never opens the microphone.
 dependencies["../hooks/useDictation"] = { useDictation: () => ({ active: false, starting: false, error: null, toggle: () => {}, stop: () => {} }) };
 dependencies["../browserConnection"] = { syncChromeMode: () => {}, chromeAvailable: () => false, connectChromeStdio: async () => null, connectChrome: async () => null };

@@ -14,13 +14,15 @@
  * calculan por bloque de código y se memorizan, con un resaltador que se carga
  * aparte y se crea una sola vez (`chatHighlight`).
  */
-import { createElement, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createContext, createElement, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { codeLanguage, markdownBlocks, nodeText, rehypeCallouts, type HastNode } from "../../chatMarkdown";
+import { closedCodeFence, codeLanguage, markdownBlocks, nodeText, rehypeCallouts, type HastNode } from "../../chatMarkdown";
 import { attachmentsOf, isLocalFileHref, localFilePath, remarkLocalPaths } from "../../sharedFiles";
-import { FileCards, FileLink, SharedFilesContext } from "./SharedFiles";
+import { FileCards, FileLink, InlineImage, SharedFilesContext } from "./SharedFiles";
+import MermaidDiagram from "./MermaidDiagram";
+import "./MarkdownVisuals.css";
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, SparkIcon } from "../Icons";
 import { writeClipboard } from "../../api";
 
@@ -164,8 +166,20 @@ const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeCallouts];
 /** Además de lo que permite react-markdown, los enlaces `file://` y las rutas de Windows (archivos compartidos). */
 const urlTransform = (url: string): string => isLocalFileHref(url) ? url : defaultUrlTransform(url);
 
+const MarkdownSource = createContext("");
+const LinkedContent = createContext(false);
+
 const components: Components = {
-  pre: ({ node, children }) => <CodeBlock node={node as HastNode | undefined}>{children}</CodeBlock>,
+  pre: function Code({ node, children }) {
+    const source = useContext(MarkdownSource);
+    const block = node as HastNode | undefined;
+    const code = block?.children?.find(child => child.tagName === "code");
+    const codeView = <CodeBlock node={block}>{children}</CodeBlock>;
+    if (codeLanguage(code) === "mermaid" && closedCodeFence(source, block)) {
+      return <MermaidDiagram source={nodeText(code)} codeView={codeView} />;
+    }
+    return codeView;
+  },
   blockquote: ({ className, children }) => {
     const kind = className?.split(" ").find(name => CALLOUTS[name]);
     if (!kind) return <blockquote>{children}</blockquote>;
@@ -176,34 +190,37 @@ const components: Components = {
   },
   p: function Paragraph({ node, children }) {
     const { cwd } = useContext(SharedFilesContext);
-    const files = attachmentsOf(node as HastNode | undefined, cwd);
+    const files = attachmentsOf(node as HastNode | undefined, cwd, true);
     return files ? <FileCards items={files} /> : <p>{children}</p>;
   },
   ul: function List({ node, children, className }) {
     const { cwd } = useContext(SharedFilesContext);
-    const files = attachmentsOf(node as HastNode | undefined, cwd);
+    const files = attachmentsOf(node as HastNode | undefined, cwd, true);
     return files ? <FileCards items={files} /> : <ul className={className}>{children}</ul>;
   },
   ol: function OrderedList({ node, children, className, start }) {
     const { cwd } = useContext(SharedFilesContext);
-    const files = attachmentsOf(node as HastNode | undefined, cwd);
+    const files = attachmentsOf(node as HastNode | undefined, cwd, true);
     return files ? <FileCards items={files} /> : <ol className={className} start={start}>{children}</ol>;
   },
   a: function Link({ href, children }) {
     const { cwd } = useContext(SharedFilesContext);
     const path = safeUrl(href) ? null : localFilePath(href, cwd);
-    if (path) return <FileLink path={path}>{children}</FileLink>;
+    const content = <LinkedContent.Provider value>{children}</LinkedContent.Provider>;
+    if (path) return <FileLink path={path}>{content}</FileLink>;
     const url = safeUrl(href);
     return <a href={url ?? undefined} title={url ?? undefined} onClick={event => {
       event.preventDefault();
       if (url) void openUrl(url).catch(() => undefined);
-    }}>{children}</a>;
+    }}>{content}</a>;
   },
   img: function Image({ src, alt }) {
     const { cwd } = useContext(SharedFilesContext);
+    const linked = useContext(LinkedContent);
     const path = typeof src === "string" && !safeUrl(src) ? localFilePath(src, cwd) : null;
-    if (path) return <FileLink path={path}>{alt || path}</FileLink>;
+    if (path) return <InlineImage path={path} alt={alt || ""} linked={linked} />;
     const url = safeUrl(typeof src === "string" ? src : undefined);
+    if (linked) return <span>{alt || url}</span>;
     return url
       ? <a href={url} onClick={event => { event.preventDefault(); void openUrl(url).catch(() => undefined); }}>{alt || url}</a>
       : <span>{alt}</span>;
@@ -213,7 +230,9 @@ const components: Components = {
 
 /** Un trozo de Markdown; memorizado para que los bloques que no cambian no se vuelvan a interpretar. */
 const MarkdownBlock = memo(function MarkdownBlock({ text }: { text: string }) {
-  return <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components} urlTransform={urlTransform}>{text}</ReactMarkdown>;
+  return <MarkdownSource.Provider value={text}>
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components} urlTransform={urlTransform}>{text}</ReactMarkdown>
+  </MarkdownSource.Provider>;
 });
 
 /**

@@ -45,6 +45,9 @@ export type ProjectRequest = {
   toSession?: string;
   /** Encargos: el agente pidió que lo haga un chat nuevo de ese proyecto, no el que esté abierto. */
   newChat?: boolean;
+  chatTitle?: string;
+  isolated?: boolean;
+  workspace?: string;
   /** Mensajes: el mensaje que contesta (la respuesta vuelve al chat que lo mandó). */
   replyTo?: string;
   /** Encargos: archivos que editó ese agente y su `git diff --stat`, medidos por trex. */
@@ -67,7 +70,7 @@ export type ProjectRequest = {
   finishedAt?: number;
 };
 
-export const PROJECT_REQUEST_TOOLS = ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_project_requests"] as const;
+export const PROJECT_REQUEST_TOOLS = ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_open_chat", "trex_project_requests"] as const;
 export const isProjectRequestTool = (name: unknown): boolean => (PROJECT_REQUEST_TOOLS as readonly unknown[]).includes(name);
 
 /** Abierta: aún puede llegar una respuesta o un informe. */
@@ -92,8 +95,10 @@ export const projectRequestFinish = (id: string, status: "answered" | "failed" |
   usage: UsageTotals | null = null, files: string[] | null = null): Promise<ProjectRequest> =>
   invoke("project_request_finish", { id, status, report, conversation, usage, files });
 /** El chat `session` del otro proyecto recibe un encargo o un mensaje (lo elige la ventana, nunca el modelo). */
-export const projectRequestAssign = (id: string, session: string): Promise<ProjectRequest> =>
-  invoke("project_request_assign", { id, session });
+export const projectRequestAssign = (id: string, session: string, profile?: string): Promise<ProjectRequest> =>
+  invoke("project_request_assign", { id, session, profile });
+
+export const projectRequestWorkspace = (id: string): Promise<string> => invoke("project_request_workspace", { id });
 
 /** Repite una escritura en el diario si falla (p. ej., estaba ocupado): perderla dejaría una petición colgada horas. */
 export async function persist<T>(write: () => Promise<T>, attempts = 3): Promise<T | null> {
@@ -117,6 +122,9 @@ export const projectRequestCancel = (id: string): Promise<ProjectRequest> => inv
 export const projectRequestsDelivered = (ids: string[]): Promise<void> => invoke("project_requests_delivered", { ids });
 /** Definiciones MCP para un chat de Claude; vacías si está apagado o si ese chat está contestando. */
 export const projectRequestTools = (project: string, session: string): Promise<Json[]> => invoke("project_request_tools", { project, session });
+
+// La ventana conserva si el turno que origina una petición fue automático, por sesión.
+export const automaticChatTurns = new Set<string>();
 
 // --- Estado compartido -----------------------------------------------------------------------
 
@@ -237,7 +245,7 @@ const CHANGE_START = /^\[Trex · encargo (q-[A-Za-z0-9-]+) del proyecto «(.+?)�
 export function changeDisplay(request: ProjectRequest): string {
   return [
     `[Trex · encargo ${request.id} del proyecto «${request.fromName}»]`,
-    "Te llega directo, sin otra aprobación que los permisos de este chat.",
+    request.chatTitle ? `Abriste este chat para «${request.chatTitle}».` : "Te llega directo, sin otra aprobación que los permisos de este chat.",
     "Encargo:",
     request.question,
     ...(request.acceptance ? ["", "Cómo saber que está hecho:", request.acceptance] : []),

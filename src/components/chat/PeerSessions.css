@@ -33,19 +33,20 @@
 .peer-paused { flex-shrink: 0; display: grid; gap: var(--sp-2); justify-items: start; margin: 0 var(--sp-4) var(--sp-2); padding: var(--sp-2-5) var(--sp-3); border-radius: var(--radius-md); background: var(--bg-inset); }
 .peer-paused p { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-normal, 1.5); }
 
-/* --- Mensaje de otra sesión en el hilo ----------------------------------------------
-   Misma banda que un turno tuyo, sin tinte de acento ni acciones: lo escribió otro agente. */
+/* --- Mensaje de otra sesión en el hilo ---------------------------------------------- */
 .chat-peer-turn {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1-5);
-  margin: var(--sp-4) 0 var(--sp-2);
-  padding: var(--sp-3) 0 var(--sp-3-5);
-  background: var(--bg-inset);
-  border-image: linear-gradient(to bottom, var(--border) 0 1px, var(--bg-inset) 1px calc(100% - 1px), var(--border) calc(100% - 1px)) 0 fill / 0 / 0 100vmax;
+  min-width: 0;
+  gap: var(--sp-1);
+  margin: var(--sp-5) 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-4) var(--sp-2-5) calc(var(--sp-4) + var(--sp-6));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
 }
 @media (forced-colors: active) {
-  .chat-peer-turn { border-block: 1px solid CanvasText; border-image: none; }
+  .chat-peer-turn { border-color: CanvasText; }
 }
 .chat-peer-who { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--sp-1-5); min-width: 0; overflow: hidden; color: var(--text); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .chat-peer-who > svg { flex-shrink: 0; color: var(--text-muted); }

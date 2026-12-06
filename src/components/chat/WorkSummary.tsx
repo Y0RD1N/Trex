@@ -69,16 +69,26 @@ export function TurnMeta({ startedAt, endedAt, usage }: { startedAt?: number; en
   </span>;
 }
 
-export default memo(function WorkSummary({ summary, durationMs, startedAt, endedAt, usage, animate = false }: { summary: Summary; durationMs: number; startedAt?: number; endedAt?: number; usage?: ApiUsage | null; animate?: boolean }) {
+function ObservedChanges({ paths }: { paths: readonly string[] }) {
+  return <details className="chat-git-observed">
+    <summary>{paths.length} {paths.length === 1 ? "cambio observado" : "cambios observados"} en Git</summary>
+    <p>La carpeta puede recibir cambios de varios chats durante el turno.</p>
+    <ul>{paths.map(path => <li key={path}>{path}</li>)}</ul>
+  </details>;
+}
+
+export default memo(function WorkSummary({ summary, durationMs, startedAt, endedAt, usage, animate = false, observed }: { summary: Summary; durationMs: number; startedAt?: number; endedAt?: number; usage?: ApiUsage | null; animate?: boolean; observed?: readonly string[] }) {
   const entry = useMessageEntry(animate);
   const [open, setOpen] = useState(true);
   const [allDiffs, setAllDiffs] = useState(false);
   const tree = useMemo(() => changeTree(summary.files), [summary.files]);
-  if (!summary.files.length) return <div ref={entry.ref} className={`chat-turn chat-turn-complete${entry.entering ? " chat-enter" : ""}`}>
+  const known = new Set(summary.files.map(file => file.path));
+  const extra = observed?.filter(path => !known.has(path)) ?? [];
+  if (!summary.files.length) return <><div ref={entry.ref} className={`chat-turn chat-turn-complete${entry.entering ? " chat-enter" : ""}`}>
     <CheckIcon size={12} /><span>{durationMs > 0 ? `Listo en ${formatDuration(durationMs)}` : "Trabajo completado"}</span>
-    <span className="chat-turn-separator">·</span><span>Sin ediciones de archivos registradas</span>
+    {!extra.length && <><span className="chat-turn-separator">·</span><span>Sin ediciones de archivos registradas</span></>}
     <TurnMeta startedAt={startedAt} endedAt={endedAt} usage={usage} />
-  </div>;
+  </div>{extra.length > 0 && <ObservedChanges paths={extra} />}</>;
   return <section ref={entry.ref} className={`chat-changes${entry.entering ? " chat-enter" : ""}`} aria-label="Resumen de cambios de esta tarea">
     <header className="chat-changes-head">
       <button type="button" className="chat-changes-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>
@@ -92,6 +102,7 @@ export default memo(function WorkSummary({ summary, durationMs, startedAt, ended
         onClick={() => { setAllDiffs(value => !value); setOpen(true); }}><SplitIcon size={15} /></button>
     </header>
     {open && <ul className="chat-changes-tree">{tree.map(node => <ChangeRow key={`${node.path}-${allDiffs}`} node={node} allDiffs={allDiffs} />)}</ul>}
+    {extra.length > 0 && <ObservedChanges paths={extra} />}
     <footer className="chat-changes-footer"><span>Cambios de esta tarea</span>
       {durationMs > 0 && <span>Listo en {formatDuration(durationMs)}</span>}
       <TurnMeta startedAt={startedAt} endedAt={endedAt} usage={usage} />

@@ -260,6 +260,17 @@ botón. Las imágenes se amplían en el visor de imágenes. Word, Excel y los
 comprimidos se abren con su aplicación. Un enlace dentro de una frase se abre
 igual al pulsarlo.
 
+El asistente también puede mostrar diseños dentro de una respuesta o de un
+documento Markdown que abras en el visor:
+
+- Los bloques `mermaid` dibujan diagramas. «Ver código Mermaid» abre la fuente.
+- La sintaxis `![Descripción](./assets/captura.png)` muestra imágenes del
+  proyecto junto al texto. Al pulsar una imagen se amplía.
+- Un enlace a un HTML autocontenido del proyecto, en su propia línea, muestra
+  una miniatura en la tarjeta. Al pulsarla se abre la maqueta en el visor. Usa estilos en el
+  propio archivo y recursos incrustados como datos. El visor aísla la página e
+  bloquea los scripts y la carga de recursos externos.
+
 Pulsa el nombre de la **rama de Git** junto a la caja del chat para buscar entre
 las ramas locales y las remotas conocidas, cambiar de rama o **Crear y cambiar**
 a una nueva desde la actual. La rama activa queda marcada y el indicador se
@@ -668,6 +679,32 @@ Límites por equipo: ocho colaboradores, 32 tareas por ciclo y 128 en total; tar
 - **Coordinación sin sondeos**: el principal no espera consultando el estado; TREX abre un turno nuevo cuando terminan las delegaciones y una consulta devuelve los informes nuevos una sola vez.
 
 En chats individuales, el mismo panel muestra las tareas publicadas por Claude y Codex y los planes de Trex CLI, con pendientes, trabajo en curso y tareas completadas. No hace falta configurar un equipo ni cambiar de modo. Puedes abrir **Tareas** desde el inicio o contraerlo para ampliar el chat; abrir el panel no envía mensajes al modelo. Los estados se reconstruyen a partir de los resultados de tareas que devuelve el historial del asistente; un error o actualización incompleta no marca tareas como terminadas. En ventanas estrechas, la lista se coloca encima del chat y permite desplazarse sin tapar el borrador.
+
+## Chats encargados y espacio de conversaciones
+
+Pídele al asistente «abre otro chat en este proyecto para revisar la búsqueda y
+sigue aquí con el visor». Trex abre una pestaña en segundo plano con la cuenta,
+modelo y permisos del chat de origen. El encargo aparece en el hilo y en
+**Peticiones**, con un acceso al nuevo chat. El informe vuelve al chat de
+origen cuando acaba. Puedes escribir en cualquiera de las dos conversaciones.
+
+Si le pides una **rama aislada**, Trex crea un worktree desde el commit actual
+en `.trex-worktrees`, al lado del repositorio. La rama y los archivos quedan
+disponibles después de cerrar la pestaña. Los cambios pendientes de la carpeta
+original siguen allí. Los chats normales del proyecto comparten esa carpeta,
+así que conviene coordinar sus ediciones cuando coinciden.
+
+En la paleta puedes abrir **Bandeja de atención**, **Buscar en conversaciones**
+y **Entregables del proyecto**. La bandeja reúne chats que requieren
+intervención e informes. La búsqueda usa el índice local de los chats abiertos
+en Trex y los historiales locales de Claude y Codex. Un resultado abre la
+conversación y localiza el mensaje cuando el proveedor lo carga. Los
+entregables reúnen enlaces a archivos y capturas de los chats indexados. Las
+capturas de herramientas están disponibles mientras Trex conserva su vista previa.
+
+El resumen de turno también muestra cambios observados en Git, incluidos los
+de terminal. Trex muestra esas observaciones aparte de las ediciones que
+reporta el proveedor, ya que varios chats pueden escribir en la misma carpeta.
 
 ## Preguntas y encargos entre proyectos
 

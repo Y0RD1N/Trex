@@ -17,7 +17,7 @@ const SENDABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
 export type ChatAttachment = OutgoingImage & { id: string; name: string; preview: string; preparing?: boolean };
 type ImageData = { mediaType: string; data: string; name: string };
 
-export const readImageFile = (path: string): Promise<ImageData> => invoke("read_image_file", { path });
+export const readImageFile = (path: string, project?: string): Promise<ImageData> => invoke("read_image_file", { path, project });
 export const readClipboardImage = (): Promise<ImageData | null> => invoke("read_clipboard_image");
 
 /** Tamaño que cabe en `max` sin deformar la imagen ni ampliarla. */

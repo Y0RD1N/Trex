@@ -7,6 +7,7 @@ use serde::Serialize;
 fn run_git(cwd: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(cwd).args(args).env("GIT_TERMINAL_PROMPT", "0")
+        .env_remove("GIT_DIR").env_remove("GIT_COMMON_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -47,6 +48,78 @@ fn run_git(cwd: &str, args: &[&str], timeout: Duration) -> Result<String, String
 
 fn git(cwd: &str, args: &[&str]) -> Option<String> {
     run_git(cwd, args, Duration::from_secs(3)).ok().filter(|text| !text.is_empty())
+}
+
+/// Crea una rama y conserva su carpeta incluso cuando se cierra la pestaña.
+pub(crate) fn chat_worktree(cwd: &str, id: &str) -> Result<String, String> {
+    use std::path::Path;
+    let key = id.strip_prefix("q-").filter(|key| !key.is_empty() && key.len() <= 80
+        && key.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')).ok_or("Identificador de encargo no válido.")?;
+    let timeout = Duration::from_secs(10);
+    let repository = run_git(cwd, &["rev-parse", "--show-toplevel"], timeout)
+        .map_err(|_| "Este proyecto necesita un repositorio Git para abrir una rama aislada.".to_string())?;
+    let top = Path::new(&repository);
+    let canonical_top = top.canonicalize().map_err(|error| error.to_string())?;
+    let canonical_cwd = Path::new(cwd).canonicalize().map_err(|error| error.to_string())?;
+    let relative = canonical_cwd.strip_prefix(&canonical_top).map_err(|error| error.to_string())?;
+    let parent = top.parent().ok_or("El repositorio necesita una carpeta superior para el espacio Git.")?;
+    let store = parent.join(".trex-worktrees");
+    std::fs::create_dir_all(&store).map_err(|error| error.to_string())?;
+    if store.canonicalize().map_err(|error| error.to_string())? != parent.canonicalize().map_err(|error| error.to_string())?.join(".trex-worktrees") {
+        return Err("La carpeta de espacios Git apunta fuera de su ubicación prevista.".into());
+    }
+    let worktree = store.join(key);
+    let path = worktree.to_str().ok_or("La carpeta de trabajo no tiene una ruta compatible.")?;
+    let branch = format!("trex/chat-{key}");
+    if worktree.exists() {
+        let actual = run_git(path, &["rev-parse", "--show-toplevel"], timeout)?;
+        let current = run_git(path, &["symbolic-ref", "--short", "HEAD"], timeout)?;
+        let common = |dir| run_git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"], timeout)
+            .and_then(|value| Path::new(&value).canonicalize().map_err(|error| error.to_string()));
+        if current != branch || common(cwd)? != common(path)? || Path::new(&actual).canonicalize().ok() != worktree.canonicalize().ok() {
+            return Err("La carpeta reservada ya existe y pertenece a otro espacio de trabajo.".into());
+        }
+    } else {
+        run_git(cwd, &["worktree", "add", "-b", &branch, path, "HEAD"], Duration::from_secs(120))?;
+    }
+    let workspace = worktree.join(relative);
+    let checked = workspace.canonicalize().map_err(|_| "La carpeta de este proyecto todavía no existe en el commit de partida.")?;
+    if !checked.is_dir() || !checked.starts_with(worktree.canonicalize().map_err(|error| error.to_string())?) {
+        return Err("La carpeta del proyecto debe quedar dentro del espacio de trabajo.".into());
+    }
+    Ok(workspace.to_string_lossy().into_owned())
+}
+
+#[derive(Serialize)]
+pub struct TurnGitState {
+    head: Option<String>,
+    files: std::collections::BTreeMap<String, String>,
+}
+
+fn valid_object_id(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+#[tauri::command]
+pub async fn git_turn_state(cwd: String) -> Result<Option<TurnGitState>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = crate::project_requests::git_state(&cwd)?;
+        let head = crate::handoff::run_git(&cwd, &["rev-parse", "--verify", "HEAD"], 128, Instant::now() + Duration::from_secs(2))
+            .ok().map(|output| output.text).filter(|head| valid_object_id(head));
+        Some(TurnGitState { head, files })
+    }).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn git_turn_committed(cwd: String, before: String, after: String) -> Result<Vec<String>, String> {
+    if !valid_object_id(&before) || !valid_object_id(&after) { return Err("Commit no válido.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let prefix = crate::handoff::run_git(&cwd, &["rev-parse", "--show-prefix"], 8192, deadline)?.text;
+        let output = crate::handoff::run_git(&cwd, &["diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z",
+            &before, &after, "--", "."], 128 * 1024, deadline)?;
+        Ok(output.text.split_terminator('\0').filter_map(|path| path.strip_prefix(&prefix)).take(300).map(str::to_string).collect())
+    }).await.map_err(|error| error.to_string())?
 }
 
 /// Commits de las últimas `hours` horas («asunto (hace cuánto)»), los más recientes
@@ -192,6 +265,26 @@ mod tests {
         }
     }
     impl Drop for Repo { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
+
+    #[test]
+    fn delegated_worktree_preserves_original_branch_and_dirty_files() {
+        let container = Repo::new(false);
+        let original = Repo(container.0.join("proyecto"));
+        std::fs::create_dir_all(&original.0).unwrap();
+        original.git(&["init", "-q", "-b", "main"]);
+        std::fs::create_dir(original.0.join("módulo")).unwrap();
+        let source = original.0.join("módulo").join("archivo.txt");
+        std::fs::write(&source, "base\n").unwrap();
+        original.commit();
+        std::fs::write(&source, "local\n").unwrap();
+        let path = original.0.join("módulo");
+        let cwd = path.to_str().unwrap();
+        let workspace = chat_worktree(cwd, "q-abc-123").unwrap();
+        assert_eq!(chat_worktree(cwd, "q-abc-123").unwrap(), workspace);
+        assert_eq!(std::fs::read_to_string(std::path::Path::new(&workspace).join("archivo.txt")).unwrap().trim_end(), "base");
+        assert_eq!(std::fs::read_to_string(source).unwrap(), "local\n");
+        assert_eq!(original.git(&["branch", "--show-current"]), "main");
+    }
 
     #[test]
     fn lists_local_and_remote_branches_without_the_remote_head_alias() {

@@ -15,7 +15,7 @@ import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import type { AgentNotice, LauncherProfile, TabState } from "../types";
-import { FolderIcon, GridIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
+import { AlertIcon, FolderIcon, GridIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
 import type { SplitDirection } from "../splitLayout";
 import { sessionTitle } from "../sessionTitle";
 import WindowControls from "./WindowControls";
@@ -48,6 +48,8 @@ type Props = {
   onOpenSettings: () => void;
   onOpenProfiles: () => void;
   onCommandPalette: () => void;
+  onAttention: () => void;
+  waitingCount: number;
   onRecover: () => void;
   onChangeSplit: (direction: SplitDirection | null) => void;
   splitDirection: SplitDirection | null;
@@ -65,7 +67,7 @@ type Props = {
 export default function TerminalTabs({
   tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
   autoHideTopBar, onToggleTopBar, closeToTray, onRevealProject, onNew, onNewShell, onWorkflow, onOpenSettings, onOpenProfiles,
-  onCommandPalette,onRecover,onChangeSplit,splitDirection,shortcuts,
+  onCommandPalette,onAttention,waitingCount,onRecover,onChangeSplit,splitDirection,shortcuts,
   notices, soundEnabled, liveTabIds, onOpenNotice, onMarkNoticesRead, onClearNotices, onToggleSound, onPreviewSound,
 }: Props) {
   const [menu, setMenu] = useState<FloatingAnchor | null>(null);
@@ -157,6 +159,8 @@ export default function TerminalTabs({
         }
       </div>
 
+      {waitingCount > 0 && <button type="button" className="icon-btn tip tip-below" aria-label="Bandeja de atención"
+        data-tip={`${waitingCount} ${waitingCount === 1 ? "chat espera" : "chats esperan"}`} onClick={onAttention}><AlertIcon size={17} /></button>}
       <VoiceIndicator />
       <NotificationCenter notices={notices} soundEnabled={soundEnabled} liveTabIds={liveTabIds}
         onOpenSession={onOpenNotice} onMarkRead={onMarkNoticesRead} onClear={onClearNotices}

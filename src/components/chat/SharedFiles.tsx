@@ -8,13 +8,13 @@
  * imágenes se amplían en el de imágenes; el resto se abre con el sistema. Un
  * enlace dentro de una frase es una referencia: queda en el texto y se abre igual.
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { formatError, getAppInfo } from "../../api";
 import { readImageFile } from "../../chatImages";
-import { previewKind } from "../../filePreview";
+import { decodePreview, isolatedHtml, previewKind, readPreview } from "../../filePreview";
 import {
-  baseName, fileInfo, fileKind, fileKindLabel, folderLabel, formatBytes, openFile, revealFile, saveFileCopy,
+  baseName, canPreviewProjectFile, fileInfo, fileKind, fileKindLabel, folderLabel, formatBytes, openFile, revealFile, saveFileCopy,
   type Attachment, type FileInfo,
 } from "../../sharedFiles";
 import { useFileViewer } from "../FileViewer";
@@ -22,7 +22,7 @@ import { useImageViewer, type ViewerImage } from "../ImageViewer";
 import { CheckIcon, DownloadIcon, ExternalIcon, FileIcon, FolderIcon } from "../Icons";
 
 /** Carpeta del proyecto (para las rutas relativas) y si la respuesta aún está llegando. */
-export const SharedFilesContext = createContext<{ cwd: string; streaming: boolean }>({ cwd: "", streaming: false });
+export const SharedFilesContext = createContext<{ cwd: string; projectRoot?: string; streaming: boolean }>({ cwd: "", streaming: false });
 
 let homeDir: Promise<string> | null = null;
 const home = (): Promise<string> => homeDir ??= getAppInfo().then(info => info.homeDir).catch(() => "");
@@ -60,16 +60,95 @@ function loadImage(path: string): Promise<string> {
   return pending;
 }
 
-function useImage(path: string, enabled: boolean): { src: string | null; failed: boolean } {
-  const [state, setState] = useState<{ src: string | null; failed: boolean }>({ src: null, failed: false });
+function useImage(path: string, enabled: boolean, project?: string): { src: string | null; failed: boolean } {
+  const key = JSON.stringify([path, project]);
+  const [state, setState] = useState<{ key: string; src: string | null; failed: boolean } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    void loadImage(path).then(src => { if (alive) setState({ src, failed: false }); },
-      () => { if (alive) setState({ src: null, failed: true }); });
+    const load = project
+      ? readImageFile(path, project).then(image => `data:${image.mediaType};base64,${image.data}`)
+      : loadImage(path);
+    void load.then(src => { if (alive) setState({ key, src, failed: false }); },
+      () => { if (alive) setState({ key, src: null, failed: true }); });
     return () => { alive = false; };
-  }, [path, enabled]);
-  return state;
+  }, [path, enabled, project, key]);
+  return enabled && state?.key === key ? state : { src: null, failed: false };
+}
+
+function useNearViewport(ref: RefObject<HTMLElement | null>, enabled: boolean): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!enabled || seen || !ref.current) return;
+    if (typeof IntersectionObserver !== "function") { setSeen(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setSeen(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref, enabled, seen]);
+  return enabled && seen;
+}
+
+export function InlineImage({ path, alt, linked }: { path: string; alt: string; linked: boolean }) {
+  const { cwd, projectRoot = cwd, streaming } = useContext(SharedFilesContext);
+  const ref = useRef<HTMLSpanElement>(null);
+  const viewer = useImageViewer();
+  const allowed = fileKind(path) === "image" && canPreviewProjectFile(path, projectRoot);
+  const visible = useNearViewport(ref, allowed && !streaming);
+  const image = useImage(path, visible, projectRoot);
+  const name = alt || baseName(path);
+  const picture = image.src ? <img src={image.src} alt={name} decoding="async" /> : null;
+  const expand = () => {
+    if (image.src) viewer.open([{ src: image.src, name: baseName(path), path }]);
+  };
+  const fallback = linked ? name : <FileLink path={path}>{name}</FileLink>;
+  return <span ref={ref} className="chat-inline-image">
+    {picture ? (linked ? picture : <button type="button" aria-label={`Ampliar ${name}`} onClick={expand}>{picture}</button>) : fallback}
+  </span>;
+}
+
+const HTML_THUMBNAIL_MAX = 256 * 1024;
+const HTML_THUMBNAIL_WIDTH = 800;
+
+function HtmlThumbnail({ path, project, name, open }: {
+  path: string; project: string; name: string; open: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useNearViewport(ref, true);
+  const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void readPreview(path, HTML_THUMBNAIL_MAX + 1, project).then(bytes => {
+      if (!active) return;
+      const { text, binary } = decodePreview(bytes);
+      if (binary || bytes.length > HTML_THUMBNAIL_MAX || !text.trim()) setFailed(true);
+      else setSrcDoc(isolatedHtml(text));
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [visible, path, project]);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || failed || !srcDoc) return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [srcDoc, failed]);
+  if (failed) return null;
+  return <div ref={ref} className="chat-html-preview">
+    {srcDoc && <iframe srcDoc={srcDoc} title={name} aria-hidden="true" tabIndex={-1} sandbox="" referrerPolicy="no-referrer"
+      style={{ transform: `scale(${width / HTML_THUMBNAIL_WIDTH})` }} />}
+    <button type="button" aria-label={`Ver maqueta ${name}`} onClick={open}>{srcDoc ? "" : "Vista previa HTML"}</button>
+  </div>;
 }
 
 const extension = (name: string): string => /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]?.toUpperCase() ?? "";
@@ -110,7 +189,7 @@ function FileActions({ path, name, dir, onError }: { path: string; name: string;
 }
 
 function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }) {
-  const { cwd, streaming } = useContext(SharedFilesContext);
+  const { cwd, projectRoot = cwd, streaming } = useContext(SharedFilesContext);
   const homePath = useHome();
   const info = useFileInfo(item.path);
   const viewer = useImageViewer();
@@ -119,7 +198,9 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
   const name = item.label || baseName(item.path);
   const dir = !!info?.isDir;
   const isImage = !dir && fileKind(item.path) === "image";
-  const readable = !dir && !!files && previewKind(item.path) !== null;
+  const kind = previewKind(item.path);
+  const readable = !dir && !!files && kind !== null;
+  const htmlPreview = readable && kind === "html" && !!info?.exists && !streaming && canPreviewProjectFile(item.path, projectRoot);
   const image = useImage(item.path, isImage && !!info?.exists);
   const missing = info !== null && !info.exists;
   const pending = info === null || (missing && streaming);
@@ -138,7 +219,7 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
       return;
     }
     setError(null);
-    if (readable && files) files.open({ path: item.path, name, cwd });
+    if (readable && files) files.open({ path: item.path, name, cwd: projectRoot });
     else void openFile(item.path).catch(reason => setError(formatError(reason)));
   };
 
@@ -148,6 +229,7 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
 
   return <div className={`chat-file${isImage ? " image" : ""}${missing && !pending ? " missing" : ""}${pending ? " pending" : ""}`}
     title={item.path}>
+    {htmlPreview && <HtmlThumbnail key={JSON.stringify([item.path, projectRoot])} path={item.path} project={projectRoot} name={name} open={show} />}
     {isImage && !missing && <button type="button" className="chat-file-preview" aria-label={`Ver ${name}`} onClick={show} disabled={!image.src}>
       {image.src ? <img src={image.src} alt={name} /> : <span className="chat-file-preview-empty">{image.failed ? "Sin vista previa" : ""}</span>}
     </button>}
@@ -174,7 +256,7 @@ export function FileCards({ items }: { items: Attachment[] }) {
 export function FileLink({ path, children }: { path: string; children: ReactNode }) {
   const viewer = useImageViewer();
   const files = useFileViewer();
-  const { cwd } = useContext(SharedFilesContext);
+  const { cwd, projectRoot = cwd } = useContext(SharedFilesContext);
   const [failed, setFailed] = useState(false);
   const open = (): void => {
     setFailed(false);
@@ -184,7 +266,7 @@ export function FileLink({ path, children }: { path: string; children: ReactNode
     } else if (files && previewKind(path)) {
       // Una carpeta o un archivo que ya no está no tienen vista previa: se intenta con el sistema.
       void fileInfo(path).then(info => {
-        if (info?.exists && !info.isDir) files.open({ path, name: baseName(path), cwd });
+        if (info?.exists && !info.isDir) files.open({ path, name: baseName(path), cwd: projectRoot });
         else return openFile(path);
       }).catch(() => setFailed(true));
     } else void openFile(path).catch(() => setFailed(true));

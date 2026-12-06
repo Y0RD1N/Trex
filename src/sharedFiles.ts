@@ -17,16 +17,11 @@ import { IS_WINDOWS } from "./platform";
  * `/C:/…` o `/c/…` (Git Bash).
  */
 export const FILE_SHARING_INSTRUCTIONS = [
-  "You are in trex, a desktop chat app that renders Markdown.",
-  "When the user asks for a file or you make one they will want (PDF, image, document, export, asset), attach it:",
-  ...IS_WINDOWS ? [
-    "a Markdown link to its absolute local path on a line of its own, with the drive letter and in angle brackets,",
-    "e.g. [CV.pdf](<C:/Users/me/My Files/CV.pdf>); never /C:/... or Git Bash /c/... paths.",
-  ] : [
-    "a Markdown link to its absolute local path on a line of its own, e.g. [CV.pdf](/home/user/cv/CV.pdf);",
-    "use angle brackets for paths with spaces: [Report.pdf](</home/u/My Files/Report.pdf>).",
-  ],
-  "trex shows it as a card to preview, open or save. Attach only useful files.",
+  "When you make a file for the user, attach it with a Markdown link to its absolute local path on a line of its own.",
+  IS_WINDOWS
+    ? "Use the drive letter and angle brackets, e.g. [CV.pdf](<C:/My Files/CV.pdf>), never /C:/ or /c/."
+    : "Use angle brackets for spaces, e.g. [CV.pdf](</home/me/My Files/CV.pdf>).",
+  "Use Mermaid fences for diagrams, Markdown images for local project images, and self-contained HTML attachments for mockups.",
 ].join(" ");
 
 export type FileInfo = { path: string; name: string; exists: boolean; isDir: boolean; size: number };
@@ -130,6 +125,16 @@ export function localFilePath(href: string | undefined | null, cwd: string): str
   return resolved.join(separator) || null;
 }
 
+/** Screen automatic local previews before asking the backend to resolve the physical path. */
+export function canPreviewProjectFile(path: string, project: string): boolean {
+  const normalize = (value: string): string => value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = normalize(project);
+  const candidate = normalize(path);
+  if (!project || project.replace(/\\/g, "/").startsWith("//") || candidate.startsWith("//")) return false;
+  if (isWindowsPath(project)) return candidate.toLowerCase().startsWith(root.toLowerCase() + "/");
+  return project.startsWith("/") && candidate.startsWith(root + "/");
+}
+
 export type Attachment = { path: string; label: string };
 
 /**
@@ -137,12 +142,13 @@ export type Attachment = { path: string; label: string };
  * archivos locales; null si hay algo más. Un enlace dentro de una frase es
  * una referencia y se queda en el texto.
  */
-export function attachmentsOf(node: HastNode | undefined, cwd: string): Attachment[] | null {
+export function attachmentsOf(node: HastNode | undefined, cwd: string, keepImages = false): Attachment[] | null {
   const found: Attachment[] = [];
   const visit = (child: HastNode): boolean => {
     if (child.type === "text") return !(child.value ?? "").trim() || /^[\s,;·•–—-]*$/.test(child.value ?? "");
     if (child.type !== "element") return true;
     if (child.tagName === "br") return true;
+    if (keepImages && child.tagName === "img") return false;
     if (child.tagName === "a" || child.tagName === "img") {
       const target = child.tagName === "a" ? child.properties?.href : child.properties?.src;
       const path = localFilePath(typeof target === "string" ? target : null, cwd);

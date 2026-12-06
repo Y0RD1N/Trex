@@ -52,6 +52,9 @@ test("CSV tables keep quoted fields and count every row", () => {
 
 test("HTML previews cannot reach the network", () => {
   const policy = /Content-Security-Policy" content="default-src 'none'/;
-  assert.match(preview.isolatedHtml("<html><head><title>x</title></head><body>hola</body></html>"), /<head><meta http-equiv="Content-Security-Policy"/);
+  const html = '<link rel="stylesheet" href="https://example.com/style.css"><!-- <head> --><body>hola</body>';
+  const isolated = preview.isolatedHtml("<!doctype html>" + html);
+  assert.match(isolated, /^<!doctype html><meta http-equiv="Content-Security-Policy"/);
+  assert.ok(isolated.endsWith(html), "the policy precedes every supplied byte of markup");
   assert.match(preview.isolatedHtml("<p>sin cabecera</p>"), policy);
 });

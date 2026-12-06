@@ -128,12 +128,13 @@ export function tableDelimiter(path: string, text: string): "," | "\t" | ";" {
  * nada a internet. Solo carga imágenes y fuentes incrustadas.
  */
 export function isolatedHtml(html: string): string {
-  const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:\">";
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, match => `${match}${policy}`) : `${policy}${html}`;
+  const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'\">";
+  // The policy must come before all supplied markup, including comments and malformed heads.
+  return `<!doctype html>${policy}${html.replace(/^\s*<!doctype html\s*>/i, "")}`;
 }
 
 /** Los primeros bytes de un archivo (todos si es más pequeño). */
-export async function readPreview(path: string, limit: number): Promise<Uint8Array> {
-  const data = await invoke<ArrayBuffer | number[]>("read_file_preview", { path, limit });
+export async function readPreview(path: string, limit: number, project?: string): Promise<Uint8Array> {
+  const data = await invoke<ArrayBuffer | number[]>("read_file_preview", { path, limit, project });
   return data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
 }

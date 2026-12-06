@@ -103,8 +103,8 @@ function TableView({ text, path }: { text: string; path: string }) {
   </div>;
 }
 
-function Body({ loaded, mode, path, name }: { loaded: Loaded; mode: Mode; path: string; name: string }) {
-  const filesContext = useMemo(() => ({ cwd: folderOf(path), streaming: false }), [path]);
+function Body({ loaded, mode, path, name, projectRoot }: { loaded: Loaded; mode: Mode; path: string; name: string; projectRoot: string }) {
+  const filesContext = useMemo(() => ({ cwd: folderOf(path), projectRoot, streaming: false }), [path, projectRoot]);
   if (loaded.status === "loading") return <div className="file-viewer-state"><span className="file-viewer-spinner" aria-hidden="true" />Cargando…</div>;
   if (loaded.status !== "ready") {
     return <div className="file-viewer-state">
@@ -222,7 +222,7 @@ export default function FileViewerDialog({ session, onClose }: { session: FileVi
           <button type="button" onClick={() => run(() => openFile(path))}>Abrir completo</button>
         </div>}
         <div ref={bodyRef} className="file-viewer-body" data-kind={kind ?? "text"} data-mode={mode} tabIndex={0}>
-          <Body loaded={loaded} mode={mode} path={path} name={name} />
+          <Body loaded={loaded} mode={mode} path={path} name={name} projectRoot={shown?.cwd ?? ""} />
         </div>
       </section>
     </div>,

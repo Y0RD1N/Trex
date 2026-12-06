@@ -576,6 +576,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
       lastTabs.push({ id: typeof rec.id === "string" && /^t-[a-z0-9-]+$/i.test(rec.id) ? rec.id : undefined, projectId, kind, subtitle, launch, conversationId: (kind === "antigravity" ? validAcpId(rec.conversationId) : validConversationId(rec.conversationId)) ? rec.conversationId as string : null,
         chatMode: chatMode(kind, rec.chatMode), chatModel: kind === "shell" ? null : normalizeModelChoice(rec.chatModel),
         chatEffort: kind === "shell" ? null : normalizeEffortChoice(rec.chatEffort),
+        workspace: kind !== "shell" && typeof rec.workspace === "string" && /^(?:[a-z]:[/\\]|\/)/i.test(rec.workspace) && !rec.workspace.includes("\0") ? rec.workspace : undefined,
         handoff: kind === "shell" ? null : normalizeHandoffReference(rec.handoff),
         workflow: kind === "shell" ? null : normalizeAgentWorkflow(rec.workflow),
         agentRoom: kind === "shell" ? null : normalizeAgentRoom(rec.agentRoom),

@@ -1,4 +1,13 @@
 /* Token usage details shared by the usage menu and per-response metadata. */
+.chat-git-observed {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.chat-git-observed summary { cursor: pointer; }
+.chat-git-observed p { margin-block: var(--sp-1); }
+
 .usage-cache-note {
   color: var(--text-dim);
   font-weight: var(--fw-regular);

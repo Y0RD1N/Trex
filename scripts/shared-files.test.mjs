@@ -25,6 +25,19 @@ test("links to local files are recognized, with or without line references", () 
   assert.equal(files.localFilePath("docs/a.md", ""), null, "sin proyecto no hay base para una ruta relativa");
 });
 
+test("automatic previews accept local paths under the project and preserve Markdown images", () => {
+  const root = "X:/Projects/trex";
+  assert.equal(files.canPreviewProjectFile("x:\\Projects\\trex\\assets\\mockup.png", root), true);
+  assert.equal(files.canPreviewProjectFile("X:/Projects/trex-other/mockup.png", root), false);
+  assert.equal(files.canPreviewProjectFile("//server/share/file.png", "//server/share"), false);
+  assert.equal(files.canPreviewProjectFile("/home/ana/project/diagram.png", "/home/ana/project"), true);
+  const paragraph = { type: "element", tagName: "p", children: [
+    { type: "element", tagName: "img", properties: { src: "assets/mockup.png", alt: "Maqueta" } },
+  ] };
+  assert.equal(files.attachmentsOf(paragraph, root, true), null);
+  assert.equal(files.attachmentsOf(paragraph, root)[0].label, "Maqueta");
+});
+
 test("a paragraph or list made only of file links becomes attachments", () => {
   const text = (value) => ({ type: "text", value });
   const link = (href, label) => ({ type: "element", tagName: "a", properties: { href }, children: [text(label)] });

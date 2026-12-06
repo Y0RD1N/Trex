@@ -55,10 +55,24 @@ function OpenStatus({ request }: { request: ProjectRequest }) {
   const since = request.startedAt ?? request.updatedAt;
   if (request.kind === "message") return <>{request.toSession ? "en cola en su chat" : `espera a que abras un chat de ${request.toName}`}</>;
   if (request.kind === "change") {
-    if (request.status === "approved") return <>{request.toSession ? "en cola en su chat" : "enviado"}</>;
+    if (request.status === "approved") return <>{request.toSession ? "en cola en su chat" : request.chatTitle ? "abriendo chat" : "enviado"}</>;
     return <>trabajando · <Elapsed since={since} /></>;
   }
   return request.status === "running" ? <>contestando · <Elapsed since={since} /></> : <>en cola</>;
+}
+
+export function DelegatedChatCard({ request, onOpen }: { request: ProjectRequest; onOpen?: (session: string) => void }) {
+  const status = requestOpen(request) ? <OpenStatus request={request} />
+    : request.status === "answered" ? "Completado" : request.status === "cancelled" ? "Cancelado" : "Encargo pendiente de revisión";
+  return <section className="chat-peer-turn" aria-label="Chat encargado">
+    <div className="project-question-head">
+      <strong>{request.chatTitle}</strong><span>{status}</span>
+      {request.toSession && onOpen && <button type="button" className="btn btn-small btn-ghost"
+        onClick={() => onOpen(request.toSession!)}>Ir al chat</button>}
+    </div>
+    <span>{request.question}</span>
+    {request.isolated && <small>Rama aislada</small>}
+  </section>;
 }
 
 export const ProjectQuestions = memo(function ProjectQuestions({ requests, orphans = [], onAdopt, onDismiss, onOpenSession }: Props) {
@@ -75,17 +89,17 @@ export const ProjectQuestions = memo(function ProjectQuestions({ requests, orpha
   };
   const count = open.length + orphans.length;
   const asks = open.some(request => request.kind === "ask"), changes = open.some(request => request.kind === "change");
-  return <ComposerPanel label="Peticiones" title="Peticiones a otros proyectos" icon={<FolderIcon size={13} />} count={count}
+  return <ComposerPanel label="Peticiones" title="Peticiones y chats encargados" icon={<FolderIcon size={13} />} count={count}
     attention={orphans.length > 0} live={open.some(request => request.status === "running")}>
     {open.length > 0 && <ul className="project-questions">
       {open.map(request => {
         const what = request.kind === "change" ? "el encargo" : request.kind === "message" ? "el mensaje" : "la pregunta";
         return <li key={request.id}>
           <div className="project-question-head">
-            <strong>{request.kind === "change" ? `Encargo a ${request.toName}` : request.kind === "message" ? `Mensaje a ${request.toName}` : request.toName}</strong>
+            <strong>{request.chatTitle ?? (request.kind === "change" ? `Encargo a ${request.toName}` : request.kind === "message" ? `Mensaje a ${request.toName}` : request.toName)}</strong>
             <span className={request.status === "running" ? "is-live" : undefined}><OpenStatus request={request} /></span>
-            {request.kind === "change" && request.toSession && request.status === "running" && onOpenSession
-              && <button type="button" className="btn btn-small btn-ghost" onClick={() => onOpenSession(request.toSession!)}>Ver</button>}
+            {request.kind === "change" && request.toSession && onOpenSession
+              && <button type="button" className="btn btn-small btn-ghost" onClick={() => onOpenSession(request.toSession!)}>Ir al chat</button>}
             <button type="button" className="icon-btn" title={`Cancelar ${what}`} aria-label={`Cancelar ${what} a ${request.toName}`}
               disabled={busy === request.id} onClick={() => act(request, entry => projectRequestCancel(entry.id), "No se pudo cancelar")}><CloseIcon size={12} /></button>
           </div>
@@ -94,7 +108,7 @@ export const ProjectQuestions = memo(function ProjectQuestions({ requests, orpha
       })}
     </ul>}
     {asks && <p className="project-questions-note">Las preguntas las contesta un chat de solo lectura en ese proyecto. Trex le pasará la respuesta al agente en cuanto llegue.</p>}
-    {changes && <p className="project-questions-note">Los encargos los hace, a la vista, el chat del otro proyecto que elegiste. Cancelar uno en marcha no detiene ese chat: solo deja de esperar su informe.</p>}
+    {changes && <p className="project-questions-note">Puedes abrir el chat encargado mientras trabaja. Cancelar un encargo en marcha deja de esperar su informe.</p>}
     {orphans.length > 0 && <section className="project-orphans" aria-label="Respuestas sin chat">
       <p className="project-questions-note">Estas respuestas llegaron cuando el chat que preguntó ya estaba cerrado. Puedes pasárselas a este agente o descartarlas.</p>
       <ul className="project-questions">
@@ -128,12 +142,12 @@ function Answer({ answer, at, onOpen, onOpenSession }: AnswerActions & { answer:
   const took = request ? requestDuration(request) : null;
   const spent = usageText(request?.usage);
   // Una pregunta se abre como chat nuevo con su conversación; un encargo se hizo en un chat que ya existe.
-  const openable = !change && !!(onOpen && request?.conversation && request.answerProfile);
-  const showable = change && !!(onOpenSession && request?.toSession);
+  const openable = (!change || !!request?.chatTitle) && !!(onOpen && request?.conversation && request.answerProfile);
+  const showable = change && !openable && !!(onOpenSession && request?.toSession);
   const who = change ? answer.ok ? "Informe de" : "Encargo sin terminar en" : answer.ok ? "Respuesta de" : "Sin respuesta de";
   return <section className="project-answer">
     <div className="chat-user-head">
-      <span className="chat-peer-who"><FolderIcon size={13} />{who} {answer.project}</span>
+      <span className="chat-peer-who"><FolderIcon size={13} />{who} {request?.chatTitle ?? answer.project}</span>
       {at !== undefined && Number.isFinite(at) && <time className="chat-user-time tip" data-tip={formatDateTime(at, timeFormat)}
         dateTime={new Date(at).toISOString()}>{formatClock(at, timeFormat)}</time>}
     </div>
