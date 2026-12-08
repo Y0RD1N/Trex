@@ -39,6 +39,7 @@ const label = node => Array.isArray(node.props.children) ? node.props.children.f
 function harness({ peek = false, profiles = [] } = {}) {
   const actions = [], icons = new Proxy({}, { get: (_, key) => String(key) }); let hides = 0;
   const modules = { ...helpers, react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./Icons": icons,
+    "./NativeSubagents": { SubagentBranch: "SubagentBranch" },
     "./AgentIcon": { __esModule: true, default: "AgentIcon" }, "./SessionItem": { __esModule: true, default: "SessionItem" },
     "./BrandMark": { __esModule: true, default: "BrandMark" }, "./ProjectCore": { __esModule: true, default: "ProjectCore" },
     "./DropdownMenu": { __esModule: true, default: "DropdownMenu" }, "./ProfileMenuItems": { __esModule: true, default: "ProfileMenuItems" },

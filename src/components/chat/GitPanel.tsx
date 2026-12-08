@@ -10,6 +10,7 @@ import Select from "../Select";
 import BranchMenu, { GIT_BRANCH_CHANGED } from "./BranchMenu";
 import GitPullRequests from "./GitPullRequests";
 import GitWorktrees from "./GitWorktrees";
+import GitHistory from "./GitHistory";
 import "./TaskPanel.css";
 import "./GitPanel.css";
 
@@ -28,6 +29,8 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
   const [path, setPath] = useState<string | null>(null), [comparison, setComparison] = useState<GitProjectDiff | null>(null);
   const [patch, setPatch] = useState<GitProjectDiff | null>(null), [diffLoading, setDiffLoading] = useState(false), [diffError, setDiffError] = useState("");
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyToggle = useRef<HTMLButtonElement>(null);
   const hasBranch = branch !== null;
   const hasWorktrees = !!(hasBranch && projectRoot && projectWorktrees);
   const mode = (selectedTab === "pulls" && !pullRequests.enabled || selectedTab === "worktrees" && !hasWorktrees) ? "changes"
@@ -109,16 +112,32 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
     ...(pullRequests.enabled ? [{ value: "pulls", label: "PRs", count: prCount || undefined }] as const : []),
     ...(hasWorktrees ? [{ value: "worktrees", label: "Espacios" }] as const : []),
   ];
-  const select = (tab: GitTab) => { setMode(tab); setPath(null); setDiffError(""); };
+  const select = (tab: GitTab) => { setHistoryOpen(false); setMode(tab); setPath(null); setDiffError(""); };
   const remotePrefix = `refs/remotes/${state?.remote}/`;
   const pullBranch = state?.upstream?.startsWith(remotePrefix) ? state.upstream.slice(remotePrefix.length) : state?.branch ?? null;
   return <aside id={panelId} className="chat-task-panel chat-git-panel" aria-labelledby={id} hidden={!open} inert={!open}
-    onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
+    onKeyDown={event => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (historyOpen) {
+        setHistoryOpen(false);
+        historyToggle.current?.focus();
+      } else {
+        onClose();
+      }
+    }}>
     <header><div><h2 id={id}><BranchIcon size={16} />Git</h2><p>Repositorio del proyecto</p></div>
-      <div className="git-heading-actions">{branch && (mode === "changes" || mode === "compare") && <button type="button" className="icon-btn" aria-label="Comprobar cambios remotos" title="Actualizar archivos y consultar el remoto" disabled={loading || !!pending} onClick={() => void refresh(true)}>
+      <div className="git-heading-actions"><button type="button" className="btn btn-small git-history-toggle" ref={historyToggle}
+        aria-pressed={historyOpen} aria-controls={`${id}-history`} onClick={() => setHistoryOpen(previous => !previous)}>
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M4 5v6m0 1c0-4 8-3 8-7" /><circle cx="4" cy="3" r="1.6" /><circle cx="4" cy="13" r="1.6" /><circle cx="12" cy="3" r="1.6" />
+        </svg>Historial
+      </button>
+      {branch && !historyOpen && (mode === "changes" || mode === "compare") && <button type="button" className="icon-btn" aria-label="Comprobar cambios remotos" title="Actualizar archivos y consultar el remoto" disabled={loading || !!pending} onClick={() => void refresh(true)}>
         {loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>}
       <button type="button" className="icon-btn" aria-label="Cerrar panel de Git" onClick={onClose}><CloseIcon size={14} /></button></div></header>
-    <div className="git-panel-scroll">
+    <div className={`git-panel-scroll${historyOpen ? " git-panel-show-history" : ""}`}>
       {branch && <section className="git-branch-card" aria-label="Rama y sincronización">
         <BranchMenu cwd={cwd} branch={state?.branch ?? state?.head?.slice(0, 7) ?? branch} busy={busy || !!pending} visible={visible} onChange={onBranch} onMessage={onMessage} />
         {state && state.remotes.length > 1 && <Select aria-label="Remoto de Git" value={remote ?? state.remote ?? ""} options={state.remotes.map(name => ({ value: name, label: name }))} disabled={!!pending || loading} onChange={setRemote} />}
@@ -146,15 +165,17 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
         event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
       }}>
         {tabs.map(tab => <button key={tab.value} id={`${id}-${tab.value}-tab`} type="button" role="tab" aria-controls={`${id}-${tab.value}`}
-          aria-selected={mode === tab.value} tabIndex={mode === tab.value ? 0 : -1} onClick={() => select(tab.value)}>
+          aria-selected={!historyOpen && mode === tab.value} tabIndex={mode === tab.value ? 0 : -1} onClick={() => select(tab.value)}>
           {tab.label}{"count" in tab && typeof tab.count === "number" && <small>{tab.count}</small>}
         </button>)}
       </div>
+      <GitHistory cwd={cwd} id={`${id}-history`} active={historyOpen && visible && open}
+        revision={`${branch ?? ""}:${state?.head ?? ""}:${checkedAt ?? ""}`} />
       {pullRequests.enabled && <GitPullRequests key={pullRequests.key} scope={pullRequests} cwd={cwd} branch={pullBranch} remote={state?.remote ?? null}
-        visible={visible} selected={mode === "pulls"} panelId={`${id}-pulls`} labelledBy={`${id}-pulls-tab`} />}
-      {mode === "worktrees" && projectRoot && projectWorktrees && <GitWorktrees key={projectRoot} project={projectRoot} manager={projectWorktrees}
+        visible={visible} selected={!historyOpen && mode === "pulls"} panelId={`${id}-pulls`} labelledBy={`${id}-pulls-tab`} />}
+      {!historyOpen && mode === "worktrees" && projectRoot && projectWorktrees && <GitWorktrees key={projectRoot} project={projectRoot} manager={projectWorktrees}
         visible={visible} panelId={`${id}-worktrees`} labelledBy={`${id}-worktrees-tab`} />}
-      {branch && (mode === "changes" || mode === "compare") && <div id={`${id}-${mode}`} role="tabpanel" aria-labelledby={`${id}-${mode}-tab`}>
+      {!historyOpen && branch && (mode === "changes" || mode === "compare") && <div id={`${id}-${mode}`} role="tabpanel" aria-labelledby={`${id}-${mode}-tab`}>
         {!state && loading && <p className="git-empty" role="status">Consultando el repositorio…</p>}
         {state && <>
         {mode === "compare" && <div className="git-comparison"><Select aria-label="Comparar con una rama" value={base} onChange={setBase} options={[

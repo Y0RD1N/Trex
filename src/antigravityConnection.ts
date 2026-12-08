@@ -1,6 +1,6 @@
 /** Native ACP process shared by chat and metadata queries; never starts a model turn implicitly. */
 import { agentKill, agentSpawn, agentWrite, antigravityRuntime, listenAgentExit, listenAgentLine, listenAgentStderr } from "./api";
-import { AcpConnection, validAcpSessionId, sameAcpCwd } from "./acpProtocol";
+import { AcpConnection, AcpError, validAcpSessionId, sameAcpCwd } from "./acpProtocol";
 import { record, text, type Json } from "./chatState";
 import type { Conversation } from "./types";
 import { AntigravityUsageReader, antigravityTier } from "./antigravityUsage";
@@ -31,7 +31,7 @@ export async function readAntigravityAccountUsage(command: string, configDir: st
 }
 export async function openAntigravity(command: string, configDir: string, cwd: string,
   callbacks: { notification?: (method: string, params: Json) => void; request?: (id: string | number, method: string, params: Json) => void;
-    stderr?: (line: string) => void; exit?: (code: number | null) => void } = {}, signal?: AbortSignal): Promise<AntigravityConnection> {
+    stderr?: (line: string) => void; exit?: (code: number | null) => void; subagents?: boolean } = {}, signal?: AbortSignal): Promise<AntigravityConnection> {
   signal?.throwIfAborted();
   const runtime = await antigravityRuntime(command, configDir);
   signal?.throwIfAborted();
@@ -60,8 +60,15 @@ export async function openAntigravity(command: string, configDir: string, cwd: s
     spawned = true;
     await agentSpawn({ id, cwd, command: runtime.command, profileArgs: null, flags: runtime.flags, shell: "", env: runtime.env });
     if (!active) { await agentKill(id).catch(() => undefined); throw new Error("Se canceló el arranque de Antigravity."); }
-    const init = await rpc.call("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: "trex", title: "Trex", version: "0.1.0" } }, 60_000);
+    const initialize = (subagents: boolean) => rpc.call("initialize", {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...(subagents ? { subagents: {} } : {}) },
+      clientInfo: { name: "trex", title: "Trex", version: "0.1.0" },
+    }, 60_000);
+    const init = await initialize(callbacks.subagents === true).catch(error => {
+      if (callbacks.subagents && error instanceof AcpError && error.code === -32602) return initialize(false);
+      throw error;
+    });
     if (init.protocolVersion !== 1 || record(init.agentInfo)?.name !== "antigravity-acp") throw new Error("El componente no se identificó como el servidor ACP oficial de Antigravity.");
     return { rpc, init, close };
   } catch (error) { await close(); throw error; }

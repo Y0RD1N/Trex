@@ -19,6 +19,7 @@ mod coordination;
 mod codex_models;
 mod files;
 mod git;
+mod git_history;
 mod git_panel;
 mod github_panel;
 mod worktrees;
@@ -520,6 +521,7 @@ pub fn run() {
             coordination::coordination_tools,
             coordination::coordination_call,
             project_requests::project_requests_snapshot,
+            project_requests::project_request_prepare_project,
             project_requests::project_request_claim,
             project_requests::project_request_finish,
             project_requests::project_requests_recover,
@@ -548,6 +550,7 @@ pub fn run() {
             git::git_turn_state,
             git::git_turn_committed,
             git_panel::git_project_status,
+            git_history::git_project_history,
             github_panel::github_pull_request,
             github_panel::github_branch_pull_requests,
             worktrees::worktree_list,

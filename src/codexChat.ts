@@ -212,7 +212,7 @@ export const errorLine = (id: string | number, message: string, code = -32601): 
 export const OPT_OUT_NOTIFICATIONS = [
   "hook/started", "hook/completed", "mcpServer/startupStatus/updated", "remoteControl/status/changed",
   "rawResponseItem/completed", "rawResponse/completed", "app/list/updated", "fs/changed", "deprecationNotice",
-  "thread/started", "item/commandExecution/terminalInteraction",
+  "item/commandExecution/terminalInteraction",
 ];
 
 export function userInput(value: string, images: OutgoingImage[] = [], skills: { name: string; path: string }[] = []): Json[] {

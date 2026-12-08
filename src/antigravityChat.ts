@@ -75,7 +75,7 @@ export type AntigravityAction = BaseChatAction
   | { type: "acpHistoryStart"; sessionId: string }
   | { type: "acpUsageSnapshot"; sessionId: string; plan: PlanUsage | null; apiUsage: import("./tokenUsage").ApiUsage | null }
   | { type: "acpReceipt"; id: string; messages: { id: string; text: string; previews: string[] }[] }
-  | { type: "acpFinished"; id: string; result?: Json; error?: string; now: number };
+  | { type: "acpFinished"; id: string; result?: Json; error?: string; now: number; retainedPermissionIds?: string[] };
 export function antigravityReducer(state: ChatState, action: AntigravityAction): ChatState {
   if (action.type === "model") {
     const next = baseReducer(state, action);
@@ -112,7 +112,7 @@ export function antigravityReducer(state: ChatState, action: AntigravityAction):
     if (!state.pendingMessageIds.includes(action.id)) return state;
     const status = action.error ? "failed" : action.result?.stopReason === "cancelled" ? "interrupted" : "completed";
     const id = `acp:${action.id}`;
-    let items = finalize(state.items).map(i => i.kind === "permission" && i.state === "pending" ? { ...i, state: "denied" as const }
+    let items = finalize(state.items).map(i => i.kind === "permission" && i.state === "pending" && !action.retainedPermissionIds?.includes(i.id) ? { ...i, state: "denied" as const }
       : i.kind === "tool" && i.status === "running" ? { ...i, status: "error" as const } : i);
     if (action.error) items = [...items, { kind: "notice", id: `${id}:error`, tone: "error", text: action.error }];
     const completion = liveCompletion(state, id, status, [action.id], items);

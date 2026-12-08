@@ -7,7 +7,7 @@ import { load } from "./ts-loader.mjs";
 // These are the real provider hooks and reducers. React scheduling, the native
 // process boundary and both kinds of browser timer are local, offline fakes.
 const dependencies = Object.fromEntries(await Promise.all([
-  "chatMessages", "chatCommands", "chatState", "chatTimes", "autoCompact", "claudeChat", "codexChat", "trexChat",
+  "chatMessages", "chatCommands", "chatState", "nativeSubagents", "chatTimes", "autoCompact", "claudeChat", "codexChat", "trexChat",
   "messageQueue", "inboxProtocol", "workflowSafety", "browser", "sharedFiles", "chatQuestions", "agentTeam", "chatTasks", "integrations", "accessibility", "apps", "coordination", "projectRequests", "remoteProtocol",
 ].map(async name => [`../${name}`, await load(name)])));
 // Applications (Blender) stay off unless a test turns them on: no extra MCP server and no extra mode binding.

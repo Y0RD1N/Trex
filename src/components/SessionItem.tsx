@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ReorderButton, ReorderTarget } from "../hooks/useSidebarReorder";
 import type { TabState } from "../types";
 import { ChevronIcon, CloseIcon } from "./Icons";
@@ -12,12 +12,14 @@ type Props = {
   number: number;
   reorder?: { button?: ReorderButton; target: ReorderTarget };
   active: boolean;
+  branchToggle?: ReactNode;
+  branchCount?: number;
   onSelect: () => void;
   onClose: (trigger: HTMLButtonElement) => void;
   onRename: (name: string) => void;
 };
 
-export default function SessionItem({ tab, number, reorder, active, onSelect, onClose, onRename }: Props) {
+export default function SessionItem({ tab, number, reorder, active, branchToggle, branchCount, onSelect, onClose, onRename }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const { label, nativeIndicator } = sessionTitle(tab);
@@ -33,6 +35,7 @@ export default function SessionItem({ tab, number, reorder, active, onSelect, on
   return (
     <div className={`session-row${active ? " active" : ""}${tab.exited ? " exited" : ""}`} {...reorder?.target}>
       {active && <span className="row-pointer" aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>}
+      {branchToggle}
       {editing ? (
         <input
           className="session-rename-input"
@@ -62,6 +65,7 @@ export default function SessionItem({ tab, number, reorder, active, onSelect, on
           </span>
           <span className="session-no" aria-hidden="true">{String(number).padStart(2, "0")}</span>
           <span className="session-label">{label}</span>
+          {branchCount !== undefined && <span className="native-branch-count" aria-hidden="true">{branchCount}</span>}
           {tab.exited && <span className="session-ended" aria-label="Proceso finalizado" />}
         </button>
       )}

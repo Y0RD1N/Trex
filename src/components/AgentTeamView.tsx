@@ -14,6 +14,7 @@ import type { ChatSession, ChatSessionOptions } from "../hooks/chatSession";
 import { useClaudeChat } from "../hooks/useClaudeChat";
 import { useCodexChat } from "../hooks/useCodexChat";
 import { useTrexChat } from "../hooks/useTrexChat";
+import { nativeSubagents, type NativeStatus } from "../nativeSubagents";
 import { ChatPanel, type ChatViewProps } from "./ChatView";
 import AgentTeamToolbar from "./AgentTeamToolbar";
 import { defaultAgentPermission } from "../agentPermissions";
@@ -24,7 +25,7 @@ import { INBOX_WAKE, messageQueueId } from "../messageQueue";
 import "./AgentRoomView.css";
 import "./AgentTeamView.css";
 
-type Props = Omit<ChatViewProps, "workflow" | "planningOnly" | "handoff" | "handoffRestored"> & { team: AgentTeam; onTeamChange: (team: AgentTeam) => void };
+type Props = Omit<ChatViewProps, "workflow" | "planningOnly" | "handoff" | "handoffRestored"> & { team: AgentTeam; onTeamChange: (team: AgentTeam) => void; selectedMember?: string; onCloseSelectedMember?: () => void };
 type RuntimeProps = { id: string; epoch: string; label: string; options: ChatSessionOptions; publish: (id: string, epoch: string, session: ChatSession) => void };
 function Publish({ id, epoch, label, options, session, publish }: RuntimeProps & { session: ChatSession }) {
   // Cada miembro es una sesión más del proyecto: sus ediciones y avisos se coordinan con las demás.
@@ -401,6 +402,7 @@ export default function AgentTeamView(props: Props) {
     if(["paused","failed"].includes(before.phase)){change(()=>updated);latest.current.onMessage("Los permisos de "+changed.name+" se aplicarán al reanudar el equipo.");return;}
     void resume(value=>withMemberPermission(value,memberId,mode)??value);
   };
+  const externalFocus = useRef<string | undefined>(undefined);
   const openSubagent=useCallback((memberId:string):void=>{
     if(!current.current.workers.some(member=>member.id===memberId))return;
     focusReturn.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -411,8 +413,26 @@ export default function AgentTeamView(props: Props) {
   },[]);
   const closeSubagent=useCallback((): void=>{
     setFocusId(null);
+    latest.current.onCloseSelectedMember?.();
     requestAnimationFrame(()=>{const target=focusReturn.current;focusReturn.current=null;if(target?.isConnected)target.focus({preventScroll:true});});
   },[]);
+  useEffect(() => {
+    if (props.selectedMember) openSubagent(props.selectedMember);
+    else {
+      const previousExternal = externalFocus.current;
+      setFocusId(previous => previous === previousExternal ? null : previous);
+    }
+    externalFocus.current = props.selectedMember;
+  }, [props.selectedMember, openSubagent]);
+  useEffect(() => {
+    const statuses = new Map<string, NativeStatus>();
+    for (const task of snapshot?.tasks ?? []) {
+      const status: NativeStatus = task.status === "queued" || task.status === "claimed" ? "starting"
+        : task.status === "cancelled" ? "interrupted" : task.status === "uncertain" ? "unknown" : task.status;
+      if (task.epoch === snapshot?.epoch || !statuses.has(task.memberId)) statuses.set(task.memberId, status);
+    }
+    nativeSubagents(props.sessionId).setTeamSnapshot(statuses);
+  }, [props.sessionId, snapshot]);
   const focusedMember=focusId?team.workers.find(member=>member.id===focusId)??null:null;
   const subSession=focusedMember?sessions[focusedMember.id]??null:null;
   const toolbar=<AgentTeamToolbar team={team} states={states} snapshot={snapshot} starting={starting} busy={busy}

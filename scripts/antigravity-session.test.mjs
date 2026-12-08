@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import { load } from "./ts-loader.mjs";
-const names = ["acpProtocol", "antigravityChat", "antigravityUsage", "chatState", "chatTimes", "browser", "integrations", "accessibility", "sharedFiles", "messageQueue", "coordination"];
+const names = ["acpProtocol", "antigravityChat", "antigravityUsage", "chatState", "nativeSubagents", "chatTimes", "browser", "integrations", "accessibility", "sharedFiles", "messageQueue", "coordination"];
 const deps = Object.fromEntries(await Promise.all(names.map(async name => ["../" + name, await load(name)])));
 // Applications (Blender) stay off unless a test turns them on: no extra MCP server and no extra mode binding.
 deps["../apps"] = { ...(await load("apps")), appsWanted: () => [], appsServer: async () => null };
@@ -279,4 +279,30 @@ test("the context stays compact and never mentions the removed Trex Browser", as
   assert.doesNotMatch(text, /Trex Browser|browser_navigate/);
   assert.ok(Buffer.byteLength(text) < 2_000, `compact context (${Buffer.byteLength(text)} B)`);
   await plain.complete();
+});
+
+test("a live ACP child owns its messages and retains approval after the parent turn", async t => {
+  const h = harness(t, { options: { sessionId: "test-acp-child" } });
+  await h.start();
+  const store = deps["../nativeSubagents"].nativeSubagents(h.options.sessionId);
+  const child = "acp-worker";
+  assert.equal(await h.session.send("Delegate", [], []), true);
+  h.update({ sessionUpdate: "subagent_update", sessionId: child, title: "Worker", state: { state: "running" } });
+  const connection = h.connections.at(-1);
+  assert.equal(connection.callbacks.subagents, true);
+  connection.callbacks.notification("session/update", { sessionId: child, update: {
+    sessionUpdate: "agent_message_chunk", messageId: "child-message", content: { type: "text", text: "Child only" },
+  } });
+  connection.callbacks.request("child-approval", "session/request_permission", {
+    sessionId: child, toolCall: { title: "Read project", toolCallId: "child-tool" },
+    options: [{ optionId: "accept", kind: "allow_once", name: "Allow" }],
+  });
+  await h.complete();
+  assert.equal(store.getSnapshot()[0].entries.some(entry => entry.text === "Child only"), true);
+  assert.equal(h.state.items.some(entry => entry.text === "Child only"), false);
+  const approval = h.state.items.find(entry => entry.kind === "permission");
+  assert.equal(approval?.state, "pending");
+  h.session.answer(approval, true, false);
+  await tick();
+  assert.deepEqual(h.writes.find(write => write.id === "child-approval")?.result, { outcome: { outcome: "selected", optionId: "accept" } });
 });

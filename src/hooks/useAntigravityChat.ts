@@ -1,3 +1,4 @@
+import { nativeSubagents } from "../nativeSubagents";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { formatError, installAntigravity, messageQueueMcpConfig, trexDesktopMcpConfig } from "../api";
 import { A11Y_SERVER, accessibilityServer } from "../accessibility";
@@ -20,9 +21,10 @@ import { CHROME_SERVER, CHROME_TOKEN_ENV } from "../browser";
 const timedAntigravityReducer = withChatTimes(antigravityReducer);
 
 const INSTRUCTIONS = `${FILE_SHARING_INSTRUCTIONS} For multi-step work, in ordinary chats too, publish and update the chat task list with trex_update_tasks (trex_inbox MCP server; plan:[{step,status}], at most one in_progress); mark work completed only after verifying it. Messages the user types while you work are queued by trex and delivered as the next user turn with their attachments; do not poll an inbox or claim an attachment that was not delivered. ${PEER_INSTRUCTIONS}`;
-type Approval = { id: string | number; params: Json; turn: string };
+type Approval = { id: string | number; params: Json; turn: string | null };
 type Active = { id: string; done: Promise<void>; cancelled: boolean };
 export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
+  const subagents = nativeSubagents(options.sessionId);
   const [state, dispatch] = useReducer(timedAntigravityReducer, undefined, () => initialChatState(options.mode, options.model, options.effort));
   const [setup, setSetup] = useState<"none" | "runtime" | "auth">("none"), [setupBusy, setSetupBusy] = useState(false);
   const [modes, setModes] = useState<ReturnType<typeof acpModes>>([]);
@@ -49,31 +51,37 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
   const replayedText = useRef("");
   const notice = (tone: "info" | "warn" | "error", value: string): void => { if (alive.current) dispatch({ type: "notice", id: localId(), tone, text: value }); };
   const isCurrent = (token: number): boolean => alive.current && generation.current === token;
-  const cancelApprovals = async (): Promise<void> => {
+  const cancelApprovals = async (includeChildren = true): Promise<void> => {
     const rpc = connection.current?.rpc;
-    const old = [...approvals.current.values()]; approvals.current.clear();
+    const old: Approval[] = [];
+    for (const [key, approval] of approvals.current) {
+      if (includeChildren || approval.turn !== null) { old.push(approval); approvals.current.delete(key); }
+    }
     if (rpc) await Promise.all(old.map(a => rpc.reply(a.id, { outcome: { outcome: "cancelled" } }).catch(() => undefined)));
   };
+  const childApprovals = (): string[] => [...approvals.current].filter(([, item]) => item.turn === null).map(([key]) => key);
   const handleRequest = (id: string | number, method: string, params: Json): void => {
     const rpc = connection.current?.rpc, turn = active.current;
     if (!rpc) return;
     if (method !== "session/request_permission") { void rpc.reject(id).catch(() => undefined); return; }
-    if (!turn || turn.cancelled || params.sessionId !== session.current) { void rpc.reply(id, { outcome: { outcome: "cancelled" } }).catch(() => undefined); return; }
+    const child = typeof params.sessionId === "string" && subagents.isAcpLive(params.sessionId) && !replay.current;
+    if (!child && (!turn || turn.cancelled || params.sessionId !== session.current)) { void rpc.reply(id, { outcome: { outcome: "cancelled" } }).catch(() => undefined); return; }
     const tool = record(params.toolCall) ?? {}, permissionId = `acp-permission:${typeof id}:${id}`;
     const options = list(params.options).map(record).filter((o): o is Json => !!o && typeof o.optionId === "string" && typeof o.name === "string");
     if (!options.length) { void rpc.reply(id, { outcome: { outcome: "cancelled" } }).catch(() => undefined); return; }
     const question = text(tool.toolCallId).startsWith("interaction_");
-    approvals.current.set(permissionId, { id, params, turn: turn.id });
+    approvals.current.set(permissionId, { id, params, turn: child ? null : turn!.id });
     dispatch({ type: "acpPermission", item: { kind: "permission", id: permissionId, toolName: question ? "AskUserQuestion" : text(tool.title) || "Acción de Antigravity",
       toolUseId: text(tool.toolCallId) || null, input: question ? { questions: [{ id: permissionId, question: text(tool.title) || "Elige una respuesta", options: options.map(o => ({ label: o.name, description: "" })), multiSelect: false, isOther: false }] } : record(tool.rawInput) ?? {},
-      description: text(tool.title), suggestions: [], state: "pending", request: { id, method } } });
+      description: child ? `Subagente · ${text(tool.title)}` : text(tool.title), suggestions: [], state: "pending", request: { id, method } } });
   };
   const update = (method: string, params: Json): void => {
     if (method !== "session/update" || !validAcpSessionId(params.sessionId)) return;
     const u = record(params.update); if (!u) return;
-    if (!session.current && earlyUpdates.current.length < 64 && ["usage_update", "available_commands_update", "current_mode_update", "config_option_update"].includes(text(u.sessionUpdate))) {
+    if (!session.current && earlyUpdates.current.length < 128 && ["usage_update", "available_commands_update", "current_mode_update", "config_option_update", "subagent_update", "session_message", "session_message_chunk", "agent_message_chunk", "tool_call", "tool_call_update", "plan"].includes(text(u.sessionUpdate))) {
       earlyUpdates.current.push({ sessionId: params.sessionId, update: u }); return;
     }
+    if (subagents.acp(params.sessionId, u, replay.current)) return;
     if (params.sessionId !== session.current || usageReader.current.observe(params.sessionId, u)) return;
     const content = record(u.content);
     if (replay.current && u.sessionUpdate === "user_message_chunk" && content?.type === "text" && typeof content.text === "string" && replayedText.current.length < 4_000_000)
@@ -128,9 +136,10 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
         usageReader.current = new AntigravityUsageReader(); earlyUpdates.current = []; tier.current = null;
         controller.current = new AbortController();
         const native = await openAntigravity(current.command ?? "antigravity-acp", current.env?.GEMINI_HOME ?? "", current.cwd, {
+          subagents: true,
           notification: (m, p) => { if (isCurrent(token)) update(m, p); }, request: (id, m, p) => { if (isCurrent(token)) handleRequest(id, m, p); },
           stderr: line => { if (isCurrent(token)) dispatch({ type: "stderr", line }); },
-          exit: code => { if (isCurrent(token)) { generation.current++; connection.current = null; startup.current = null; session.current = null; active.current = null; approvals.current.clear(); dispatch({ type: "exit", code }); latest.current.onExit(latest.current.sessionId, code); } },
+          exit: code => { if (isCurrent(token)) { subagents.disconnected(); generation.current++; connection.current = null; startup.current = null; session.current = null; active.current = null; approvals.current.clear(); dispatch({ type: "exit", code }); latest.current.onExit(latest.current.sessionId, code); } },
         }, controller.current.signal);
         if (!isCurrent(token)) { await native.close(); throw new Error("La conexión se sustituyó."); }
         connection.current = native;
@@ -159,17 +168,20 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       const capabilities = record(native.init.agentCapabilities);
       const saved = conversation.current;
       if (saved && capabilities?.loadSession !== true) throw new Error("Este componente no permite recuperar el historial. La conversación se conserva.");
+      if (saved) { subagents.bind(saved); subagents.disconnected(); }
       session.current = saved;
       replay.current = !!saved;
       replayedText.current = "";
       if (saved) dispatch({ type: "acpHistoryStart", sessionId: saved });
       let result: Json;
       try { result = await native.rpc.call(saved ? "session/load" : "session/new", { cwd: current.cwd, mcpServers: servers, ...(saved ? { sessionId: saved } : {}) }); }
+      catch (error) { subagents.disconnected(); throw error; }
       finally { replay.current = false; }
       if (!isCurrent(token)) throw new Error("La sesión se sustituyó.");
       const nativeId = saved ?? result.sessionId;
       if (!validAcpSessionId(nativeId)) throw new Error("Antigravity no devolvió un identificador de conversación válido.");
       session.current = nativeId; conversation.current = nativeId;
+      subagents.bind(nativeId);
       // A new session gets the context with its first prompt. A reloaded one only if its history
       // does not already carry this same context (it is compared again when the first prompt goes out).
       const replayed = [...replayedText.current.matchAll(/<trex_context>\n[\s\S]*?\n<\/trex_context>/g)].pop()?.[0];
@@ -178,7 +190,7 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       tier.current = antigravityTier(result);
       configs.current = acpConfigs(result.configOptions); const availableModes = acpModes(result.modes); setModes(availableModes);
       dispatch({ type: "acpReady", sessionId: nativeId, result, history: !!saved });
-      for (const pending of earlyUpdates.current.splice(0)) if (pending.sessionId === nativeId) update("session/update", pending);
+      for (const pending of earlyUpdates.current.splice(0)) update("session/update", pending);
       setSetup("none");
       if (choices.current.model && acpModelConfig(configs.current)?.currentValue !== choices.current.model) await applyChoice("model", choices.current.model);
       if (choices.current.effort && acpEffortConfig(configs.current)?.currentValue !== choices.current.effort) await applyChoice("effort", choices.current.effort);
@@ -236,16 +248,16 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
           try { await queue.client.ack(receipt.id, () => isCurrent(token)); if (isCurrent(token)) dispatch({ type: "acpReceipt", id, messages: receipt.messages }); }
           catch (error) { notice("warn", `La respuesta llegó, pero la confirmación de la cola sigue pendiente: ${formatError(error)}`); }
         }
-        void cancelApprovals(); active.current = null;
-        dispatch({ type: "acpFinished", id, result, now: Date.now() });
+        void cancelApprovals(false); active.current = null;
+        dispatch({ type: "acpFinished", id, result, now: Date.now(), retainedPermissionIds: childApprovals() });
       }).catch(error => { if (isCurrent(token)) {
-        if (active.current?.id === id) { void cancelApprovals(); active.current = null; }
+        if (active.current?.id === id) { void cancelApprovals(false); active.current = null; }
         // A failed prompt may not be in the history: the next one carries the context again.
         if (withContext && contextSent.current?.session === nativeSession && contextSent.current.text === context) contextSent.current = null;
         if (error instanceof AcpError && error.code === -32000) { setSetup("auth"); startup.current = null; }
-        dispatch({ type: "acpFinished", id, error: formatError(error), now: Date.now() });
+        dispatch({ type: "acpFinished", id, error: formatError(error), now: Date.now(), retainedPermissionIds: childApprovals() });
       } })
-        .finally(() => { settle(); if (active.current?.id === id) { active.current = null; void cancelApprovals(); } });
+        .finally(() => { settle(); if (active.current?.id === id) { active.current = null; void cancelApprovals(false); } });
       if (withContext) contextSent.current = { session: nativeSession, text: context };
       await request.written;
       return true;
@@ -259,12 +271,16 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       return;
     }
     turn.cancelled = true; dispatch({ type: "interruptSend", id: turn.id });
-    void cancelApprovals();
+    void cancelApprovals(false);
     void connection.current.rpc.notify("session/cancel", { sessionId: session.current }).catch(error => notice("error", formatError(error)));
   };
   const restart = async (): Promise<void> => {
     if (active.current) { notice("info", "Detén la respuesta antes de reconectar Antigravity."); return; }
-    generation.current++; controller.current?.abort();
+    subagents.disconnected();
+    generation.current++;
+    for (const id of approvals.current.keys()) dispatch({ type: "answer", id, allowed: false });
+    void cancelApprovals();
+    controller.current?.abort();
     await connection.current?.close(); connection.current = null; startup.current = null; session.current = null;
     dispatch({ type: "spawned" }); setUsageError(null);
     await start();
@@ -294,13 +310,14 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       return isCurrent(token) ? send(value, images, previews, display) : false;
     },
     modes, setup: setupActions.length ? { busy: setupBusy, description: setup === "runtime" ? "Descarga verificada de Google. Tu instalación de agy se conserva." : "Conecta la cuenta de Google que quieres usar en Trex.", actions: setupActions } : undefined,
-    reset() { if (active.current) { notice("info", "Detén el agente antes de crear una conversación."); return; } conversation.current = null; dispatch({ type: "reset" }); void restart().catch(error => notice("error", formatError(error))); },
+    reset() { if (active.current) { notice("info", "Detén el agente antes de crear una conversación."); return; } conversation.current = null; subagents.reset(); dispatch({ type: "reset" }); void restart().catch(error => notice("error", formatError(error))); },
     edit: async () => { throw new Error("Antigravity no anuncia edición o bifurcación del historial. Envía una corrección nueva."); },
-    runCommand(name) { if (name === "new" || name === "clear") { if (active.current) interrupt(); else { conversation.current = null; dispatch({ type: "reset" }); void restart().catch(error => notice("error", formatError(error))); } return true; } return false; },
+    runCommand(name) { if (name === "new" || name === "clear") { if (active.current) interrupt(); else { conversation.current = null; subagents.reset(); dispatch({ type: "reset" }); void restart().catch(error => notice("error", formatError(error))); } return true; } return false; },
     refreshSkills: async () => undefined,
     answer(item: PermissionItem, allowed, remember, choices) {
       const entry = approvals.current.get(item.id), native = connection.current;
-      if (!entry || !native || active.current?.id !== entry.turn || active.current.cancelled || item.state !== "pending") return;
+      if (!entry || !native || item.state !== "pending") return;
+      if (entry.turn === null ? !subagents.isAcpLive(text(entry.params.sessionId)) : active.current?.id !== entry.turn || active.current?.cancelled) return;
       const options = list(entry.params.options).map(record).filter((o): o is Json => !!o);
       const question = item.toolName === "AskUserQuestion";
       const chosen = question ? options.find(o => o.name === choices?.[0]?.selected[0])

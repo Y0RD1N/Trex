@@ -22,3 +22,15 @@ colaborador puede mantener además su propia lista de pasos.
 Una sesión que ya estaba en marcha al actualizar la aplicación debe reconectarse
 para recibir el catálogo nuevo. Conserva su conversación y su historial; no hace
 falta borrar el chat.
+
+## Crear un proyecto y abrir un agente
+
+Desde un chat, puedes pedir «Crea `inventario-local` en `X:\Projects`, añádelo a
+Trex y abre un agente para implementar lo que acordamos». Usa la carpeta del
+chat actual o una de las raíces configuradas en el Lanzador de proyectos.
+
+`trex_create_project` recibe el nombre de la carpeta, el encargo, el contexto y
+los criterios de aceptación. Trex crea y registra el proyecto antes de abrir un
+chat en segundo plano con el perfil predeterminado. El informe vuelve al chat
+de origen. Si falla antes de que el agente empiece el encargo, se puede reintentar el mismo
+encargo con la misma clave.

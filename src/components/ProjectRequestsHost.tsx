@@ -88,14 +88,15 @@ type HostProps = {
   trexInstalled: boolean;
   /** Una respuesta terminó y el chat que preguntó ya no está abierto: hay que avisar. */
   onOrphan?: (request: ProjectRequest) => void;
+  onProvision: (request: ProjectRequest) => void;
 };
 
-function ProjectRequestsHost({ settings, projects, trexInstalled, onOrphan }: HostProps) {
+function ProjectRequestsHost({ settings, projects, trexInstalled, onOrphan, onProvision }: HostProps) {
   const [runners, setRunners] = useState<Runner[]>([]);
   const runnersRef = useRef(new Map<string, Runner>());
   const sessions = useRef(new Map<string, ChatSession>());
-  const latest = useRef({ settings, projects, trexInstalled, onOrphan });
-  latest.current = { settings, projects, trexInstalled, onOrphan };
+  const latest = useRef({ settings, projects, trexInstalled, onOrphan, onProvision });
+  latest.current = { settings, projects, trexInstalled, onOrphan, onProvision };
   const publish = useCallback((id: string, session: ChatSession | null) => {
     if (session) sessions.current.set(id, session); else sessions.current.delete(id);
   }, []);
@@ -231,6 +232,9 @@ function ProjectRequestsHost({ settings, projects, trexInstalled, onOrphan }: Ho
         const snapshot = await projectRequestsSnapshot();
         if (cancelled) return;
         projectRequestsStore.set(snapshot);
+        for (const request of snapshot) {
+          if (request.createProject && request.status === "approved" && !request.toSession) latest.current.onProvision(request);
+        }
         watchOrphans(snapshot);
         watchChanges(snapshot);
         for (const runner of [...runnersMap.values()]) await advance(runner, snapshot);

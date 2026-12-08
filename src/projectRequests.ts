@@ -45,6 +45,9 @@ export type ProjectRequest = {
   toSession?: string;
   /** Encargos: el agente pidió que lo haga un chat nuevo de ese proyecto, no el que esté abierto. */
   newChat?: boolean;
+  /** Trex debe crear y registrar la carpeta antes de abrir el chat. */
+  createProject?: boolean;
+  projectLaunchRevision?: number;
   chatTitle?: string;
   isolated?: boolean;
   workspace?: string;
@@ -70,7 +73,7 @@ export type ProjectRequest = {
   finishedAt?: number;
 };
 
-export const PROJECT_REQUEST_TOOLS = ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_open_chat", "trex_project_requests"] as const;
+export const PROJECT_REQUEST_TOOLS = ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_open_chat", "trex_create_project", "trex_project_requests"] as const;
 export const isProjectRequestTool = (name: unknown): boolean => (PROJECT_REQUEST_TOOLS as readonly unknown[]).includes(name);
 
 /** Abierta: aún puede llegar una respuesta o un informe. */
@@ -99,6 +102,9 @@ export const projectRequestAssign = (id: string, session: string, profile?: stri
   invoke("project_request_assign", { id, session, profile });
 
 export const projectRequestWorkspace = (id: string, worktreeRoot?: string): Promise<string> => invoke("project_request_workspace", { id, worktreeRoot: worktreeRoot || null });
+
+export const projectRequestPrepareProject = (id: string): Promise<boolean | null> =>
+  invoke("project_request_prepare_project", { id });
 
 /** Repite una escritura en el diario si falla (p. ej., estaba ocupado): perderla dejaría una petición colgada horas. */
 export async function persist<T>(write: () => Promise<T>, attempts = 3): Promise<T | null> {

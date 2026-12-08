@@ -70,6 +70,11 @@ export function useIncomingChanges(chat: ChatSession, session: string | null,
       return;
     }
     const next = mine.find(request => request.status === "approved" && !handled.current.has(request.id));
+    if (next?.createProject && (state.process === "failed" || state.process === "exited")) {
+      handled.current.add(next.id);
+      void persist(() => projectRequestFinish(next.id, "failed", `El agente de «${next.toName}» se cerró antes de empezar el encargo.`, null));
+      return;
+    }
     if (!next || !free || state.process !== "ready" || !chat.queue.ready || busy.current?.() || Date.now() < retryAt.current) return;
     handled.current.add(next.id);
     const track: Tracking = { id: next.id, to: next.toName, usage: state.apiUsage, sending: true };

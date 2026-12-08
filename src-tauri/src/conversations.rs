@@ -289,9 +289,13 @@ fn truncate_text(value: &mut Value) {
 }
 
 /// Deja solo lo que el chat necesita: sin imágenes en base64 ni archivos completos.
-fn slim_entry(mut value: Value) -> Option<Value> {
+fn slim_entry(value: Value) -> Option<Value> {
+    slim_entry_for(value, false)
+}
+
+fn slim_entry_for(mut value: Value, child: bool) -> Option<Value> {
     let kind = value["type"].as_str()?.to_string();
-    if !["user", "assistant"].contains(&kind.as_str()) || value["isSidechain"] == true || value["isMeta"] == true {
+    if !["user", "assistant"].contains(&kind.as_str()) || (!child && value["isSidechain"] == true) || value["isMeta"] == true {
         return None;
     }
     if let Some(blocks) = value["message"]["content"].as_array_mut() {
@@ -313,12 +317,16 @@ fn slim_entry(mut value: Value) -> Option<Value> {
     let patch = result.get("structuredPatch").map(|patch| serde_json::json!({
         "filePath": result["filePath"], "structuredPatch": patch,
     }));
+    let agent_status = result["status"].as_str().filter(|value| value.len() <= 32).map(str::to_owned);
+    let agent_id = result["agentId"].as_str().filter(|value| value.len() <= 128).map(str::to_owned);
     Some(serde_json::json!({
         "type": kind,
         "uuid": value["uuid"],
         "timestamp": value["timestamp"],
         "message": value["message"].take(),
         "toolUseResult": patch,
+        "agentId": agent_id,
+        "agentStatus": agent_status,
     }))
 }
 
@@ -364,12 +372,51 @@ fn claude_path(config_dir: &str, id: &str) -> Result<PathBuf, String> {
 
 pub fn history(config_dir: &str, id: &str) -> Result<Vec<Value>, String> {
     let path = claude_path(config_dir, id)?;
-    let file = fs::File::open(&path).map_err(|e| format!("No se pudo abrir el historial: {e}"))?;
+    read_history_file(&path, false)
+}
+
+fn child_history(config_dir: &str, id: &str, cwd: &str, child_id: &str) -> Result<Vec<Value>, String> {
+    if !valid_id(id) || cwd.trim().is_empty() || child_id.is_empty() || child_id.len() > 128
+        || !child_id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    {
+        return Err("El identificador del subagente no es válido.".into());
+    }
+    let name = format!("{id}.jsonl");
+    let roots = if config_dir.trim().is_empty() {
+        claude_roots(config_dir)
+    } else {
+        vec![root("claude", config_dir)]
+    };
+    let mut found = None;
+    for root in roots {
+        let Ok(projects) = root.join("projects").canonicalize() else { continue };
+        let Ok(entries) = fs::read_dir(&projects) else { continue };
+        for project in entries.flatten() {
+            let directory = project.path();
+            if !project.file_type().is_ok_and(|kind| kind.is_dir()) { continue; }
+            let parent = directory.join(&name);
+            if !fs::symlink_metadata(&parent).is_ok_and(|entry| entry.file_type().is_file())
+                || !metadata(&parent, "claude", cwd, 0).is_some_and(|entry| entry.id.eq_ignore_ascii_case(id))
+            {
+                continue;
+            }
+            let expected = directory.join(id).join("subagents").join(format!("agent-{child_id}.jsonl"));
+            let Ok(child) = expected.canonicalize() else { continue };
+            if child != expected || !child.is_file() { continue; }
+            if found.replace(child).is_some() { return Err("El historial del subagente es ambiguo.".into()); }
+        }
+    }
+    let path = found.ok_or("No se encontró el historial de este subagente en la conversación.")?;
+    read_history_file(&path, true)
+}
+
+fn read_history_file(path: &Path, child: bool) -> Result<Vec<Value>, String> {
+    let file = fs::File::open(path).map_err(|e| format!("No se pudo abrir el historial: {e}"))?;
     // Solo se conservan las últimas entradas mientras se lee: una conversación larga (hasta
     // 96 MB en disco) ya no pasa entera por la memoria para quedarse con su final.
     let mut entries: std::collections::VecDeque<Value> = std::collections::VecDeque::new();
     for line in BufReader::new(file.take(96 * 1024 * 1024)).lines().map_while(Result::ok) {
-        let Some(entry) = serde_json::from_str::<Value>(&line).ok().and_then(slim_entry) else { continue };
+        let Some(entry) = serde_json::from_str::<Value>(&line).ok().and_then(|entry| if child { slim_entry_for(entry, true) } else { slim_entry(entry) }) else { continue };
         if entries.len() == HISTORY_ENTRIES {
             entries.pop_front();
         }
@@ -403,8 +450,16 @@ pub async fn claude_rewind_point(config_dir: String, id: String, message_id: Str
 }
 
 #[tauri::command]
-pub async fn read_conversation(config_dir: String, id: String) -> Result<Vec<Value>, String> {
-    tauri::async_runtime::spawn_blocking(move || history(&config_dir, &id))
+pub async fn read_conversation(
+    config_dir: String,
+    id: String,
+    cwd: Option<String>,
+    child_id: Option<String>,
+) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || match child_id {
+        Some(child) => child_history(&config_dir, &id, cwd.as_deref().unwrap_or(""), &child),
+        None => history(&config_dir, &id),
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -454,6 +509,29 @@ mod tests {
             assert!(!valid_id(id));
         }
     }
+    #[test]
+    fn claude_child_history_is_scoped_to_its_parent_and_project() {
+        let id = "550e8400-e29b-41d4-a716-446655440000";
+        let temp = std::env::temp_dir().join(format!("trex-child-history-{}", std::process::id()));
+        let project = temp.join("projects/example");
+        let children = project.join(id).join("subagents");
+        fs::create_dir_all(&children).unwrap();
+        fs::write(project.join(format!("{id}.jsonl")), serde_json::json!({
+            "sessionId": id, "cwd": "/work/project", "type": "user",
+            "message": {"content":"Inspect history"}
+        }).to_string()).unwrap();
+        fs::write(children.join("agent-child.jsonl"), serde_json::json!({
+            "type":"assistant", "isSidechain":true,
+            "message":{"content":[{"type":"text","text":"Child transcript"}]}
+        }).to_string()).unwrap();
+        let config = temp.to_str().unwrap();
+        let entries = child_history(config, id, "/work/project", "child").unwrap();
+        assert_eq!(entries[0]["message"]["content"][0]["text"], "Child transcript");
+        assert!(child_history(config, id, "/work/other", "child").is_err());
+        assert!(child_history(config, id, "/work/project", "../child").is_err());
+        let _ = fs::remove_dir_all(temp);
+    }
+
     #[test]
     fn metadata_limits_sessions_to_the_project_and_skips_subagents() {
         let path = std::env::temp_dir().join(format!("trex-resume-{}.jsonl", std::process::id()));

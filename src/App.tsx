@@ -61,6 +61,7 @@ import ClaudeBanner from "./components/ClaudeBanner";
 import DialogProvider, { useDialog } from "./components/DialogProvider";
 import { configFailure, recoverConfig } from "./configRecovery";
 import { lazyComponent } from "./lazyComponent";
+import { NativeSubagentView, type SubagentSelection } from "./components/NativeSubagents";
 import Sidebar from "./components/Sidebar";
 import TerminalTabs from "./components/TerminalTabs";
 import TerminalView from "./components/TerminalView";
@@ -82,7 +83,7 @@ import { filterProjects, includeAddedProject, normalizeProjectFilter, type Proje
 import { moveWithinGroup, type SidebarMove } from "./sidebarOrder";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { defaultProfile, launchForProfile, profilesForInstallation, restoreLaunch } from "./profiles";
-import { automaticChatTurns, defaultChangeChat, persist, projectChatsStore, projectKey, projectRequestAssign, projectRequestFinish, projectRequestWorkspace, projectRequestsStore, type ProjectRequest } from "./projectRequests";
+import { automaticChatTurns, defaultChangeChat, persist, projectChatsStore, projectKey, projectRequestAssign, projectRequestFinish, projectRequestPrepareProject, projectRequestWorkspace, projectRequestsStore, type ProjectRequest } from "./projectRequests";
 import { applyDesign } from "./visualDesign";
 import { syncWindowMaterial } from "./windowMaterial";
 import { applyTimeFormat } from "./timeFormat";
@@ -171,12 +172,12 @@ const buildTab = (
   };
 };
 
-function SessionChat({ room, agentTeam, onTeamChange, onRoomChange, trexInstalled, ...props }: ChatViewProps & { room?: AgentRoom | null; agentTeam?: AgentTeam | null; trexInstalled: boolean; onRoomChange: (room: AgentRoom) => void; onTeamChange: (team: AgentTeam) => void }) {
+function SessionChat({ room, agentTeam, onTeamChange, onRoomChange, trexInstalled, selectedTeamMember, onCloseTeamMember, ...props }: ChatViewProps & { room?: AgentRoom | null; agentTeam?: AgentTeam | null; trexInstalled: boolean; selectedTeamMember?: string; onCloseTeamMember?: () => void; onRoomChange: (room: AgentRoom) => void; onTeamChange: (team: AgentTeam) => void }) {
   if (!trexInstalled && (props.provider === "trex" || room?.planner.agent.provider === "trex" || room?.executor.agent.provider === "trex" || agentTeam?.workers.some(member => member.agent.provider === "trex"))) {
     return <div className="project-home"><div className="project-home-content"><h2>Este chat utiliza Trex CLI</h2><p>Activa «Instalar Trex CLI» en el instalador para recuperar sus conexiones API. El historial y los perfiles se conservan. Puedes abrir Claude o Codex desde Nueva sesión.</p></div></div>;
   }
   return <ErrorBoundary scope="view">
-    {agentTeam ? <AgentTeamView {...props} team={agentTeam} onTeamChange={onTeamChange} /> : room ? <AgentRoomView {...props} room={room} onRoomChange={onRoomChange} /> : <ChatView {...props} />}
+    {agentTeam ? <AgentTeamView {...props} team={agentTeam} onTeamChange={onTeamChange} selectedMember={selectedTeamMember} onCloseSelectedMember={onCloseTeamMember} /> : room ? <AgentRoomView {...props} room={room} onRoomChange={onRoomChange} /> : <ChatView {...props} />}
   </ErrorBoundary>;
 }
 
@@ -224,6 +225,8 @@ function AppShell() {
   const playNotificationSound = useNotificationSound(config?.ui.notificationSound ?? true);
   const liveTabIds = useMemo(() => new Set(tabs.map(tab => tab.id)), [tabs]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [selectedSubagent, setSelectedSubagent] = useState<SubagentSelection>();
+  const subagentTrigger = useRef<HTMLElement | null>(null);
   const [expandedPaneId, setExpandedPaneId] = useState<string | null>(null);
   const [claudeInfo, setClaudeInfo] = useState<ClaudeInfo | null>(null);
   const [codexInfo, setCodexInfo] = useState<ClaudeInfo | null>(null);
@@ -1425,13 +1428,14 @@ function AppShell() {
 
   /** Un chat nuevo en otro proyecto para un encargo, sin cambiar de pestaña. Devuelve su sesión. Usa la cuenta
    *  del último chat abierto en ese proyecto o, si no hay ninguno, la predeterminada; su modo es el de siempre. */
-  const openProjectChat = useCallback((projectId: string): string | null => {
+  const openProjectChat = useCallback((projectId: string, delegated?: { id: string; title: string }): string | null => {
     const settings = configRef.current?.settings;
     if (!settings) return null;
     const profiles = profilesForInstallation(settings, trexInstalledRef.current);
     const recent = [...tabsRef.current].reverse().find(tab => tab.projectId === projectId && usesChatView(tab) && !tab.agentTeam && !tab.agentRoom && !tab.workflow);
-    const profile = profiles.find(entry => entry.id === recent?.profileId) ?? defaultProfile({ ...settings, profiles });
-    return openTab(projectId, profile.id, undefined, undefined, undefined, undefined, undefined, undefined, true) ?? null;
+    const profile = (delegated ? undefined : profiles.find(entry => entry.id === recent?.profileId)) ?? defaultProfile({ ...settings, profiles });
+    if (delegated && profile.provider === "codex" && !codexChatSupported(profile.args)) return null;
+    return openTab(projectId, profile.id, undefined, undefined, undefined, undefined, undefined, undefined, true, delegated) ?? null;
   }, [openTab]);
 
   /** «Abrir la conversación» de una respuesta: el chat que contestó, como un chat normal en su proyecto. */
@@ -1649,9 +1653,52 @@ function AppShell() {
   // de pestaña (también si el agente pidió un chat nuevo). Lo frenan, si acaso, los permisos de ese chat. Si
   // guardarlo falla, se repite con el mismo chat.
   const assignedChanges = useRef(new Map<string, string | null>());
+  const provisionProject = useCallback((request: ProjectRequest) => {
+    if (assignedChanges.current.has(request.id)) return;
+    assignedChanges.current.set(request.id, null);
+    const id = request.projectLaunchRevision ? `t-${request.id}-${request.projectLaunchRevision}` : `t-${request.id}`;
+    const prepareAndOpen = async () => {
+      if (!configRef.current || !saveAllowedRef.current) throw new Error("Trex no puede guardar proyectos con la configuración actual.");
+      const source = tabsRef.current.find(tab => tab.id === request.fromSession);
+      if (source?.chatMode === "plan" || automaticChatTurns.has(request.fromSession))
+        throw new Error("Pide la creación del proyecto con un mensaje en un chat en modo de trabajo.");
+      const registered = await projectRequestPrepareProject(request.id);
+      if (registered === null || !projectRequestsStore.get().some(entry => entry.id === request.id && entry.status === "approved")) return;
+      if (!registered) {
+        const current = configRef.current;
+        if (!current) return;
+        const path = normalizePath(request.toProject);
+        const existing = current.projects.find(project => normalizePath(project.path) === path);
+        if (existing) {
+          if (existing.id !== request.toProjectId) throw new Error("La carpeta ya está registrada en Trex con otro proyecto.");
+          if (saveFailedRef.current) setConfig(previous => previous && { ...previous });
+          return;
+        }
+        const project: Project = {
+          id: request.toProjectId, name: request.toName, path: request.toProject,
+          color: PROJECT_COLORS[current.projects.length % PROJECT_COLORS.length],
+          createdAt: request.createdAt, lastOpenedAt: null,
+        };
+        setConfig(previous => previous && !previous.projects.some(item => normalizePath(item.path) === path)
+          ? { ...previous, projects: [...previous.projects, project],
+              ui: { ...previous.ui, projectFilter: includeAddedProject(previous.ui.projectFilter, project.id) } }
+          : previous);
+        return;
+      }
+      const restored = tabsRef.current.find(tab => tab.id === id);
+      const chat = restored?.id ?? openProjectChat(request.toProjectId, { id, title: request.toName });
+      if (!chat) throw new Error("El proyecto ya está añadido. Trex necesita un perfil de agente compatible para abrir el chat.");
+      const profile = tabsRef.current.find(tab => tab.id === chat)?.profileId ?? undefined;
+      // Si el guardado de la asignación falla, la próxima vuelta reutiliza la pestaña.
+      await projectRequestAssign(request.id, chat, profile).catch(error => console.warn(formatError(error)));
+    };
+    void prepareAndOpen().catch(error => persist(() => projectRequestFinish(request.id, "failed", formatError(error), null)))
+      .finally(() => assignedChanges.current.delete(request.id));
+  }, [openProjectChat]);
+
   useEffect(() => projectRequestsStore.subscribe(() => {
     for (const request of projectRequestsStore.get()) {
-      if (request.kind !== "change" || request.status !== "approved" || request.toSession) continue;
+      if (request.kind !== "change" || request.status !== "approved" || request.toSession || request.createProject) continue;
       const assigned = assignedChanges.current.get(request.id);
       if (assigned === null) continue;
       if (request.chatTitle) {
@@ -1880,7 +1927,15 @@ function AppShell() {
         onQuickOpen={(projectId, profileId) => openTab(projectId, profileId)}
         onWorkflow={projectId => openWorkflow(projectId)}
         onNewShell={projectId => openTab(projectId, null)}
+        selectedSubagent={selectedSubagent}
+        onSelectSubagent={(projectId, choice) => {
+          subagentTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          selectProject(projectId);
+          setActiveTabId(choice.tab);
+          setSelectedSubagent(choice);
+        }}
         onSelectSession={(projectId, tabId) => {
+          setSelectedSubagent(undefined);
           selectProject(projectId);
           setActiveTabId(tabId);
         }}
@@ -1964,10 +2019,12 @@ function AppShell() {
               const isVisible = tab.projectId === activeProjectId && (displayedSplit ? paneIndex !== -1 : isActive);
               const paneStyle = displayedSplit && isVisible ? splitPaneStyle(displayedSplit, paneIndex) : {};
               const chat = usesChatView(tab);
+              const child = selectedSubagent?.tab === tab.id ? selectedSubagent : undefined;
+              const nativeChild = chat && child?.source === "native" ? child : undefined;
               return (
                 <div
                   key={tab.id}
-                  className={`terminal-host${chat ? " chat-host" : ""}${split && isVisible ? " split-pane" : ""}${isActive ? " focused-pane" : ""}`}
+                  className={`terminal-host${chat ? " chat-host" : ""}${nativeChild ? " has-native-subagent" : ""}${split && isVisible ? " split-pane" : ""}${isActive ? " focused-pane" : ""}`}
                   style={{ display: isVisible ? "block" : "none",...paneStyle }}
                   onPointerDownCapture={() => { if(isVisible) setActiveTabId(tab.id); }}
                 >
@@ -1979,6 +2036,8 @@ function AppShell() {
                   {chat ? <SessionChat
                     room={tab.agentRoom}
                     agentTeam={tab.agentTeam}
+                    selectedTeamMember={child?.source === "team" ? child.id : undefined}
+                    onCloseTeamMember={() => setSelectedSubagent(current => current?.tab === tab.id ? undefined : current)}
                     onTeamChange={team => setTabs(previous => previous.map(value => value.id === tab.id && value.agentTeam?.id === team.id ? { ...value, agentTeam: team } : value))}
                     trexInstalled={trexInstalled}
                     onRoomChange={room => changeRoom(tab.id, room)}
@@ -2014,7 +2073,7 @@ function AppShell() {
                     fast={tab.chatFast ?? null}
                     settings={config.settings}
                     visible={isVisible}
-                    focused={isActive}
+                    focused={isActive && !nativeChild}
                     onExit={handleTabExit}
                     onRunning={handleTabRunning}
                     onActivity={handleTabActivity}
@@ -2048,6 +2107,8 @@ function AppShell() {
                     onNotice={handleAgentNotice}
                     onMessage={showToast}
                   />}
+                  {nativeChild && isVisible && chat && <NativeSubagentView key={nativeChild.id} tab={tab.id} id={nativeChild.id}
+                    provider={tab.kind} onBack={() => { setSelectedSubagent(undefined); subagentTrigger.current?.focus(); }} />}
                 </div>
               );
             })}
@@ -2117,7 +2178,7 @@ function AppShell() {
       </Suspense>)}
 
       {trexChecked && <Suspense fallback={null}>
-        <ProjectRequestsHost settings={config.settings} projects={config.projects} trexInstalled={trexInstalled} onOrphan={handleOrphanAnswer} /></Suspense>}
+        <ProjectRequestsHost settings={config.settings} projects={config.projects} trexInstalled={trexInstalled} onOrphan={handleOrphanAnswer} onProvision={provisionProject} /></Suspense>}
 
       {toast && (
         <Toast key={toast.id} message={toast.message} onDismiss={() => setToast(null)} />

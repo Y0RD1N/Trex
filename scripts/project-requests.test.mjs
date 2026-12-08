@@ -69,7 +69,7 @@ test("the shared store only notifies on real changes", () => {
 });
 
 test("Claude lists and calls the project tools through the window, like coordination", async () => {
-  assert.deepEqual([...PROJECT_REQUEST_TOOLS], ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_open_chat", "trex_project_requests"]);
+  assert.deepEqual([...PROJECT_REQUEST_TOOLS], ["trex_projects", "trex_ask_project", "trex_request_change", "trex_message_project", "trex_open_chat", "trex_create_project", "trex_project_requests"]);
   assert.equal(isProjectRequestTool("trex_message_project"), true);
   assert.equal(isProjectRequestTool("trex_request_change"), true);
   assert.equal(isProjectRequestTool("trex_ask_project"), true);

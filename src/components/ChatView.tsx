@@ -1518,8 +1518,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         }
         case "thinking": return <Thinking key={item.id} text={item.text} />;
         case "tool": {
-          const delegated = (item.name === "trex_open_chat" || item.name.endsWith("__trex_open_chat"))
-            ? sessionRequests.find(request => request.chatTitle && request.key === item.input.key) : undefined;
+          const tool = item.name.replace(/^.*__/, "");
+          const delegated = tool === "trex_open_chat" || tool === "trex_create_project"
+            ? sessionRequests.find(request => (tool === "trex_create_project" ? request.createProject : request.chatTitle)
+              && request.key === item.input.key) : undefined;
           if (delegated) return <DelegatedChatCard key={item.id} request={delegated} onOpen={props.onOpenSession} />;
           const conflicts = item.name === "TrexPatch" && item.status === "error" ? parseEditConflict(item.output) : [];
           if (conflicts.length) return <PatchConflict key={item.id} files={conflicts} onResolve={props.historyReadOnly || props.inputLocked ? undefined : () => {

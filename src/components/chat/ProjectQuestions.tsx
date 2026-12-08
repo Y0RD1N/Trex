@@ -66,11 +66,12 @@ export function DelegatedChatCard({ request, onOpen }: { request: ProjectRequest
     : request.status === "answered" ? "Completado" : request.status === "cancelled" ? "Cancelado" : "Encargo pendiente de revisión";
   return <section className="chat-peer-turn" aria-label="Chat encargado">
     <div className="project-question-head">
-      <strong>{request.chatTitle}</strong><span>{status}</span>
+      <strong>{request.chatTitle ?? request.toName}</strong><span>{status}</span>
       {request.toSession && onOpen && <button type="button" className="btn btn-small btn-ghost"
         onClick={() => onOpen(request.toSession!)}>Ir al chat</button>}
     </div>
     <span>{request.question}</span>
+    {request.createProject && <small>{request.toProject}</small>}
     {request.isolated && <small>Rama aislada</small>}
   </section>;
 }

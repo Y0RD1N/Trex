@@ -1,3 +1,4 @@
+import { claudeTranscript, nativeSubagents } from "../nativeSubagents";
 import { chromeAvailable, connectChrome } from "../browserConnection";
 import { chromeEnv, claudeChromeServer, CHROME_READ_TOOLS, CHROME_SERVER } from "../browser";
 import { browserMode } from "../browser";
@@ -16,7 +17,7 @@ import { A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL, A11Y_SERVER, accessibilityServer
 import { APPS_READ_TOOLS, APPS_SERVER, appToolsFor, appsServer, appsWanted } from "../apps";
 import { withoutConversationArgs } from "../chatMessages";
 import { claudeSkillText, parseClaudeCommands } from "../chatCommands";
-import { readConversation } from "../conversations";
+import { readConversation, readClaudeSubagent } from "../conversations";
 import {
   allowsAll, autoAllowed, initialChatState, needsAnswer, record, type OutgoingImage, type PermissionItem, type QuestionChoice,
 } from "../chatState";
@@ -84,6 +85,16 @@ type Control =
 
 export function useClaudeChat(options: ChatSessionOptions): ChatSession {
   const { sessionId, cwd, command, args, shell, env, conversationId } = options;
+  const subagents = nativeSubagents(sessionId);
+  const configDir = env?.CLAUDE_CONFIG_DIR ?? "";
+  useEffect(() => {
+    subagents.setReader(async child => {
+      const root = subagents.rootId;
+      const entries = await readClaudeSubagent(configDir, cwd, root, child.transcriptId!);
+      return { entries: root === subagents.rootId ? claudeTranscript(entries) : [] };
+    });
+    return () => subagents.setReader(undefined);
+  }, [configDir, cwd, subagents]);
   const planningOnly = useRef(options.planningOnly === true).current;
   const browserModeIntent = useRef(options.mode ?? ((options.desktopEnabled || options.a11yEnabled || options.integrations?.blender !== false || options.integrations?.hyperframes !== false || options.integrations?.github !== false) ? claudeProfilePermissionMode(args, IS_WINDOWS && shell !== "wsl") : null));
   const browserBoundMode = useRef<ReturnType<typeof browserMode> | null>(null);
@@ -269,6 +280,11 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
     const message = event as { type?: string; subtype?: string; parent_tool_use_id?: unknown; request_id?: string;
       request?: { subtype?: string; tool_name?: unknown; input?: unknown };
       response?: { subtype?: string; request_id?: string; response?: Record<string, unknown>; error?: string } };
+    const nativeEvent = record(event);
+    if (nativeEvent?.type === "system" && nativeEvent.subtype === "init" && typeof nativeEvent.session_id === "string") {
+      subagents.bind(nativeEvent.session_id);
+    }
+    if (nativeEvent) subagents.claude(nativeEvent);
     const reply = message?.type === "control_response" ? message.response : undefined;
     const pending = reply?.request_id ? pendingControlsRef.current.get(reply.request_id) : undefined;
     if (reply?.request_id && pending) {
@@ -401,12 +417,13 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       refreshContext();
       refreshUsage();
     }
-  }, [planningOnly, writeOrReport, refreshContext, refreshUsage, refreshSkills, queue.client, syncBrowserMode]);
+  }, [planningOnly, writeOrReport, refreshContext, refreshUsage, refreshSkills, queue.client, syncBrowserMode, subagents]);
 
   const agent = useAgentProcess(sessionId, {
     onLine: handleLine,
     onStderr: line => dispatch({ type: "stderr", line }),
     onExit: code => {
+      subagents.disconnected();
       startupRef.current?.abort();
       for (const pending of pendingControlsRef.current.values()) {
         if (pending.kind === "initialize") pending.ready?.("Claude se cerró antes de reanudar la conversación.");
@@ -551,7 +568,14 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
     // El historial llega aunque la pestaña se oculte mientras se lee.
     if (conversationId) {
       void readConversation(env?.CLAUDE_CONFIG_DIR ?? "", conversationId)
-        .then(entries => { if (isCurrent()) dispatch({ type: "history", entries }); })
+        .then(entries => {
+          if (!isCurrent()) return;
+          if (!subagents.rootId || subagents.rootId === conversationId) {
+            subagents.bind(conversationId);
+            for (const entry of entries) { const value = record(entry); if (value) subagents.claude(value, true); }
+          }
+          dispatch({ type: "history", entries });
+        })
         .catch(error => { if (isCurrent()) dispatch({ type: "notice", id: localId(), tone: "warn", text: `No se pudo mostrar el historial: ${formatError(error)}` }); });
     }
     // Solo la primera vez que se ve: el resto de cambios llegan por refs.
@@ -782,6 +806,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
     reset: () => {
       freshRef.current = true;
       conversationOverrideRef.current = true;
+      subagents.reset();
       dispatch({ type: "reset" });
       void start(true);
     },

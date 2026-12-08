@@ -5,7 +5,7 @@ import ts from "typescript";
 import { load } from "./ts-loader.mjs";
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 const helpers=await load("agentTeam"), {initialChatState}=await load("chatState");
-const taskHelpers=await load("chatTasks");
+const taskHelpers=await load("chatTasks"), subagents=await load("nativeSubagents");
 const budgetHelpers=await load("teamBudget"), usageHelpers=await load("teamUsage");
 async function declarations(file,returns){
   const url=new URL(file,import.meta.url), source=await readFile(url,"utf8"), ast=ts.createSourceFile(url.pathname,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
@@ -53,7 +53,7 @@ function harness(t,{phase="running",prepareWait,prepareError,claimWait,pollWait,
   };
   const exports={};compiled(name=>{
     if(name==="react")return component.react;if(name==="react/jsx-runtime")return component.jsxRuntime;if(name==="../api")return api;
-    if(name==="../agentTeam")return helpers;if(name==="../chatTasks")return taskHelpers;
+    if(name==="../nativeSubagents")return subagents;if(name==="../agentTeam")return helpers;if(name==="../chatTasks")return taskHelpers;
     if(name==="../teamBudget")return budgetHelpers;if(name==="../teamUsage")return usageHelpers;if(name==="../teamApi")return teamApi;if(component.dependencies[name])return component.dependencies[name];
     if(name.endsWith(".css"))return {};if(name==="./ChatView")return {ChatPanel:"ChatPanel"};
     if(name.startsWith("../hooks/use"))return new Proxy({},{get:()=>()=>assert.fail("Native hooks are represented by their published session boundary")});

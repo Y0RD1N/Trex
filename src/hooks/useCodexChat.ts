@@ -1,3 +1,4 @@
+import { codexTranscript, nativeSubagents } from "../nativeSubagents";
 import { connectChrome, chromeAvailable } from "../browserConnection";
 import { agentTeamMcpConfig, trexDesktopMcpConfig } from "../api";
 import { A11Y_ACTION_TOOLS, A11Y_KEYBOARD_TOOLS, A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL, A11Y_SERVER, accessibilityServer, accessibilityWindowCapture } from "../accessibility";
@@ -111,6 +112,7 @@ const browserChoice = (mode: BrowserMode): string => mode === "observe" ? "read-
 
 export function useCodexChat(options: ChatSessionOptions): ChatSession {
   const { sessionId, cwd, command, args, shell, env } = options;
+  const subagents = nativeSubagents(sessionId);
   const planningOnly = useRef(options.planningOnly === true).current;
   const plannerReducer: typeof codexReducer = (before, action) => {
     const next = timedCodexReducer(before, action);
@@ -208,6 +210,21 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
       reject(error instanceof Error ? error : new Error(formatError(error)));
     });
   }), []);
+  useEffect(() => {
+    subagents.setReader(async (child, cursor) => {
+      const root = subagents.rootId;
+      await processReadyRef.current;
+      if (root !== subagents.rootId || !subagents.has(child.id)) return { entries: [] };
+      const procId = readyProcessRef.current;
+      if (!procId) throw new Error("Conecta Codex para leer el historial del subagente.");
+      const page = await request<{ data?: unknown[]; nextCursor?: string }>("thread/turns/list", { threadId: child.transcriptId, limit: HISTORY_TURNS, itemsView: "full", ...(cursor ? { cursor } : {}) }, procId);
+      if (root !== subagents.rootId || readyProcessRef.current !== procId) return { entries: [] };
+      const turns = [...(page?.data ?? [])].reverse();
+      if (!cursor) subagents.codexHistory(turns, child.id);
+      return { entries: codexTranscript(turns), nextCursor: page.nextCursor };
+    });
+    return () => subagents.setReader(undefined);
+  }, [request, subagents]);
   const readSkills = useCallback(async (forceReload = false): Promise<void> => {
     const result = await request<{ data?: unknown }>("skills/list", { cwds: [cwd], forceReload });
     dispatch({ type: "skills", data: result?.data });
@@ -229,7 +246,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     stopRequestedRef.current = true;
     stoppedTurnRef.current = turnId;
     await request("turn/interrupt", { threadId, turnId }, readyProcessRef.current ?? undefined).catch(error => notice("error", formatError(error)));
-  }, [request, notice]);
+  }, [request, notice, subagents]);
 
   const turnKnown = useCallback((turnId: string) => {
     if (completedTurnsRef.current.has(turnId)) return;
@@ -244,6 +261,10 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     if (typeof message !== "object" || message === null) return;
     const id = message.id, method = typeof message.method === "string" ? message.method : null;
     const eventThread = record(message.params)?.threadId;
+    if (method && activeThreadRef.current) {
+      subagents.bind(activeThreadRef.current);
+      subagents.codex(message);
+    }
     if (method && typeof eventThread === "string" && eventThread !== activeThreadRef.current) return;
     // Respuesta a una petición propia.
     if (id !== undefined && id !== null && !method) {
@@ -331,12 +352,13 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     }
     dispatch({ type: "rpc", message, scope: procId, now: Date.now() });
     if (method === "skills/changed") void readSkills().catch(() => undefined);
-  }, [planningOnly, writeOrReport, notice, turnKnown, readSkills, queue.client]);
+  }, [planningOnly, writeOrReport, notice, turnKnown, readSkills, queue.client, subagents]);
 
   const agent = useAgentProcess(sessionId, {
     onLine: handleLine,
     onStderr: line => dispatch({ type: "stderr", line }),
     onExit: code => {
+      subagents.disconnected();
       startupEpochRef.current++;
       threadGenerationRef.current++;
       deliveryEpochRef.current++;
@@ -365,7 +387,10 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
       const page = await request<{ data?: unknown[] }>("thread/turns/list", { threadId, limit: HISTORY_TURNS, itemsView: "full" }, procId);
       if (!mountedRef.current || threadGenerationRef.current !== generation || (procId && readyProcessRef.current !== procId)) return;
       historyLoadedRef.current = true;
-      dispatch({ type: "history", turns: [...(page?.data ?? [])].reverse() });
+      const turns = [...(page?.data ?? [])].reverse();
+      subagents.bind(threadId);
+      subagents.codexHistory(turns);
+      dispatch({ type: "history", turns });
     } catch (error) {
       if (report && mountedRef.current && threadGenerationRef.current === generation && (!procId || readyProcessRef.current === procId)) notice("warn", `No se pudo mostrar el historial: ${formatError(error)}`);
     }
@@ -453,7 +478,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     threadModelRef.current = text(response.model) || null;
     dispatch({ type: "thread", response });
     return threadId;
-  }, [request, cwd, threadOverrides, planningOnly, confirmBrowserThread, confirmBrowserTools]);
+  }, [request, cwd, threadOverrides, planningOnly, confirmBrowserThread, confirmBrowserTools, subagents]);
 
   /** Abre el hilo: reanuda la conversación de la pestaña o empieza una nueva. */
   const openThread = useCallback(async (launch: NonNullable<ReturnType<typeof codexLaunch>>, procId: string): Promise<string> => {
@@ -495,6 +520,12 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         dispatch({ type: "thread", response });
         await loadHistory(resumeId, true, procId);
         assertCurrent();
+        void request<{ data?: unknown[] }>("thread/list", {
+          parentThreadId: resumeId, sourceKinds: ["subAgentThreadSpawn"], limit: 64, cwd,
+        }, procId).then(page => {
+          if (activeThreadRef.current !== resumeId || readyProcessRef.current !== procId) return;
+          for (const thread of page?.data ?? []) subagents.codexThread(thread, true);
+        }).catch(() => undefined);
         historyLoadedRef.current = true;
         return resumeId;
       } catch (error) {
@@ -507,6 +538,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
       }
     }
     const threadId = await newThread(overrides, procId);
+    subagents.bind(threadId);
     assertCurrent();
     historyLoadedRef.current = true;
     return threadId;
@@ -867,6 +899,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     freshRef.current = true;
     resumeThreadRef.current = null;
     activeThreadRef.current = null;
+    subagents.reset();
     browserThreadRef.current = null;
     turnIdRef.current = null;
     stopRequestedRef.current = false; stoppedTurnRef.current = null; stoppedRequestsRef.current.clear();

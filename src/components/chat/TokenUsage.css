@@ -1,13 +1,67 @@
-/* Token usage details shared by the usage menu and per-response metadata. */
 .chat-git-observed {
-  padding: var(--sp-2) var(--sp-3);
+  min-width: 0;
+  margin: var(--sp-2) 0 var(--sp-2-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-elevated) 62%, var(--term-bg));
   font-size: var(--fs-sm);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
 }
-.chat-git-observed summary { cursor: pointer; }
-.chat-git-observed p { margin-block: var(--sp-1); }
+.chat-git-observed > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 34px;
+  padding: var(--sp-1-5) var(--sp-3);
+  border-radius: inherit;
+  list-style: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chat-git-observed > summary::-webkit-details-marker { display: none; }
+.chat-git-observed > summary:hover,
+.chat-git-observed[open] > summary {
+  background: var(--hover);
+  color: var(--text);
+}
+.chat-git-observed > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chat-git-observed svg { flex: none; }
+.chat-git-observed[open] > summary svg { transform: rotate(90deg); }
+.chat-git-observed-body { border-top: 1px solid var(--border); }
+.chat-git-observed-body > p {
+  margin: var(--sp-2) var(--sp-3) var(--sp-1);
+  padding: var(--sp-0-5) 0 var(--sp-0-5) var(--sp-2);
+  border-inline-start: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.chat-git-observed-body > ul {
+  margin: 0;
+  padding: 0 var(--sp-3) var(--sp-1-5);
+  list-style: none;
+}
+.chat-git-observed-body li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+}
+.chat-git-observed-body li + li { border-top: 1px solid var(--border); }
+.chat-git-observed-body li > svg { margin-top: var(--sp-0-5); color: var(--text-dim); }
+.chat-git-observed-body code {
+  min-width: 0;
+  color: var(--text);
+  font: var(--fs-sm)/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-git-observed-body code > span { color: var(--text-dim); }
+@media (pointer: coarse) {
+  .chat-git-observed > summary { min-height: 44px; }
+}
 
+/* Token usage details shared by the usage menu and per-response metadata. */
 .usage-cache-note {
   color: var(--text-dim);
   font-weight: var(--fw-regular);

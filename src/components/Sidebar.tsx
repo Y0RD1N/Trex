@@ -13,6 +13,7 @@
  * flotante (`.peek`) por encima del terminal, sin tocar el layout: el terminal no
  * se redimensiona. Se esconde al alejar el cursor; el botón de panel la fija.
  */
+import { SubagentBranch, type SubagentSelection } from "./NativeSubagents";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { clamp, normalizeText } from "../api";
 import { useHoverReveal } from "../hooks/useHoverReveal";
@@ -66,6 +67,8 @@ type Props = {
   onWorkflow: (projectId: string) => void;
   onNewShell: (projectId: string) => void;
   onSelectSession: (projectId: string, tabId: string) => void;
+  selectedSubagent?: SubagentSelection;
+  onSelectSubagent: (projectId: string, choice: SubagentSelection) => void;
   onCloseSession: (tabId: string, trigger: HTMLElement) => void;
   onRenameSession: (tabId: string, name: string) => void;
   onReorder: (move: SidebarMove) => void;
@@ -107,6 +110,8 @@ export default function Sidebar({
   onWorkflow,
   onNewShell,
   onSelectSession,
+  selectedSubagent,
+  onSelectSubagent,
   onCloseSession,
   onRenameSession,
   onReorder,
@@ -319,20 +324,24 @@ export default function Sidebar({
                     aria-label={`Sesiones de ${project.name}`}>
                     <div className="project-sessions-clip"><div className="project-sessions-inner">
                     {visibleSessions.map((tab, sessionIndex) => (
-                      <SessionItem
-                        key={tab.id}
+                      <SubagentBranch key={tab.id} tab={tab}
+                        selected={tab.id === activeTabId && project.id === activeProjectId ? selectedSubagent : undefined}
+                        select={choice => { onSelectSubagent(project.id, choice); if (peek) reveal.hide(); }}
+                        renderChat={(branchToggle, branchCount) => <SessionItem
                         tab={tab}
+                        branchToggle={branchToggle}
+                        branchCount={branchCount}
                         reorder={reorder.row({ kind: "session", group: project.id, id: tab.id, label: sessionLabel(tab) },
                           sessionNeighbor(sessionIndex - 1), sessionNeighbor(sessionIndex + 1))}
                         number={sessions.indexOf(tab) + 1}
-                        active={tab.id === activeTabId && project.id === activeProjectId}
+                        active={tab.id === activeTabId && project.id === activeProjectId && selectedSubagent?.tab !== tab.id}
                         onSelect={() => {
                           onSelectSession(project.id, tab.id);
                           if (peek) reveal.hide();
                         }}
                         onClose={trigger => onCloseSession(tab.id, trigger)}
                         onRename={(name) => onRenameSession(tab.id, name)}
-                      />
+                      />} />
                     ))}
                     </div></div>
                   </div>
