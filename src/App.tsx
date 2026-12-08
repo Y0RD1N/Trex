@@ -2108,7 +2108,9 @@ function AppShell() {
                     onMessage={showToast}
                   />}
                   {nativeChild && isVisible && chat && <NativeSubagentView key={nativeChild.id} tab={tab.id} id={nativeChild.id}
-                    provider={tab.kind} onBack={() => { setSelectedSubagent(undefined); subagentTrigger.current?.focus(); }} />}
+                    provider={tab.kind} parentLabel={sessionLabel(tab)}
+                    onBack={() => { setSelectedSubagent(undefined); subagentTrigger.current?.focus(); }}
+                    onOpen={id => setSelectedSubagent({ tab: tab.id, id, source: "native" })} />}
                 </div>
               );
             })}

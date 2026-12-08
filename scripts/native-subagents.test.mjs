@@ -119,10 +119,12 @@ test("the sidebar renders native descendants beneath their chat and routes team 
   new Function("require", "exports", compiled)(name => deps[name], exports);
   const selections = [];
   const render = () => exports.SubagentBranch({ tab, select: choice => selections.push(choice), renderChat: (toggle, count) => ({ toggle, count }) });
-  const [parent, list] = render().props.children;
+  const [parent, toggle, list] = render().props.children;
   assert.equal(parent.count, 3);
-  assert.equal(parent.toggle.props["aria-expanded"], true);
-  const [first, member] = list.props.children.type(list.props.children.props).props.children;
+  assert.equal(parent.toggle, undefined);
+  assert.equal(toggle.props["aria-expanded"], true);
+  const [nativeLabel, [first], teamLabel, [member]] = list.props.children.type(list.props.children.props).props.children;
+  assert.deepEqual([nativeLabel.props.children, teamLabel.props.children], ["Nativos", "Equipo Trex"]);
   const [firstButton, nestedList] = first.props.children;
   assert.equal(firstButton.props.title.split(" · ")[0], "First");
   nestedList.props.children[0].props.children[0].props.onClick();
@@ -131,6 +133,6 @@ test("the sidebar renders native descendants beneath their chat and routes team 
     { tab: tab.id, id: "nested", source: "native" },
     { tab: tab.id, id: "member", source: "team" },
   ]);
-  parent.toggle.props.onClick();
-  assert.equal(render().props.children[1].props.hidden, true);
+  toggle.props.onClick();
+  assert.equal(render().props.children[2].props.hidden, true);
 });

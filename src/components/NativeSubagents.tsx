@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import type { AgentProvider, TabState } from "../types";
 import { nativeSubagents, type NativeChild, type NativeEntry, type NativeStatus } from "../nativeSubagents";
 import { AssistantText } from "./chat/ChatItems";
@@ -10,12 +10,27 @@ type BranchItem = Pick<NativeChild, "id" | "title" | "status" | "parent"> & { so
 
 const labels: Record<NativeStatus, string> = {
   starting: "Iniciando", running: "En curso", waiting: "Espera una respuesta", idle: "En reposo",
-  completed: "Completado", failed: "Falló", interrupted: "Interrumpido", unknown: "Estado sin confirmar",
-};
-const glyphs: Record<NativeStatus, string> = {
-  starting: "◌", running: "◉", waiting: "◈", idle: "○", completed: "✓", failed: "×", interrupted: "–", unknown: "◌",
+  completed: "Finalizado", failed: "Falló", interrupted: "Interrumpido", unknown: "Estado sin confirmar",
 };
 const providers: Record<AgentProvider, string> = { codex: "Codex", claude: "Claude", antigravity: "Antigravity", trex: "Trex CLI" };
+const working = (status: NativeStatus): boolean => status === "running" || status === "starting";
+
+/** Glifo de estado: forma y color. En curso es el zarpazo de Trex (`.loader`), el mismo del chat. */
+function StatusGlyph({ status }: { status: NativeStatus }) {
+  return <span className="native-glyph" data-state={status} aria-hidden="true">{working(status) && <span className="loader" />}</span>;
+}
+
+/** Flechas, Inicio y Fin recorren las filas visibles de un árbol o de una lista de pestañas. */
+function moveFocus(event: KeyboardEvent<HTMLElement>, selector: string, keys: { next: string; previous: string }): void {
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(selector)].filter(item => !item.closest("[hidden]"));
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  if (index === -1) return;
+  const target = event.key === keys.next ? items[index + 1] : event.key === keys.previous ? items[index - 1]
+    : event.key === "Home" ? items[0] : event.key === "End" ? items[items.length - 1] : undefined;
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+}
 
 function BranchRows({ items, selected, select }: {
   items: BranchItem[]; selected?: SubagentSelection; select: (item: BranchItem) => void;
@@ -25,19 +40,29 @@ function BranchRows({ items, selected, select }: {
     if (ancestors.includes(item.id)) return null;
     const children = item.source === "native" ? items.filter(child => child.source === "native" && child.parent === item.id) : [];
     const active = selected?.id === item.id && selected.source === item.source;
+    const detail = [labels[item.status], children.length ? children.length + (children.length === 1 ? " subagente" : " subagentes") : ""]
+      .filter(Boolean).join(" · ");
     return <li key={item.source + ":" + item.id}>
       <button type="button" className="native-child-row" aria-current={active ? "page" : undefined}
         title={item.title + " · " + labels[item.status] + " · " + (item.source === "team" ? "Equipo Trex" : "Subagente nativo")}
         onClick={() => select(item)}>
-        <span className="native-child-status" data-state={item.status} aria-hidden="true">{glyphs[item.status]}</span>
+        <StatusGlyph status={item.status} />
         <span className="native-child-name">{item.title}</span>
-        <span className="native-sr">{labels[item.status]}</span>
-        {item.source === "team" && <small className="native-team-label">Equipo</small>}
+        <small className="native-child-detail" data-state={item.status}>{detail}</small>
       </button>
       {children.length > 0 && <ul className="native-branch">{children.map(child => render(child, [...ancestors, item.id]))}</ul>}
     </li>;
   };
-  return <>{items.filter(item => item.source === "team" || !nativeIds.has(item.parent)).map(item => render(item, []))}</>;
+  const roots = items.filter(item => item.source === "team" || !nativeIds.has(item.parent));
+  const natives = roots.filter(item => item.source === "native");
+  const team = roots.filter(item => item.source === "team");
+  const grouped = natives.length > 0 && team.length > 0;
+  return <>
+    {grouped && <li className="native-group" role="presentation">Nativos</li>}
+    {natives.map(item => render(item, []))}
+    {grouped && <li className="native-group" role="presentation">Equipo Trex</li>}
+    {team.map(item => render(item, []))}
+  </>;
 }
 
 export function SubagentBranch({ tab, selected, select, renderChat }: {
@@ -67,28 +92,91 @@ export function SubagentBranch({ tab, selected, select, renderChat }: {
     }) ?? [],
   ];
   if (!items.length) return renderChat();
+  const running = items.filter(item => working(item.status)).length;
+  const waiting = items.filter(item => item.status === "waiting").length;
   return <>
-    {renderChat(<button type="button" className="native-branch-toggle" aria-controls={id} aria-expanded={expanded}
-      title={expanded ? "Contraer subagentes" : "Expandir subagentes"}
-      aria-label={(expanded ? "Contraer " : "Expandir ") + items.length + " subagentes"}
-      onClick={() => setExpanded(value => !value)}><ChevronIcon size={12} /></button>, items.length)}
-    <ul className="native-branch" id={id} hidden={!expanded} aria-label="Subagentes">
+    {renderChat(undefined, items.length)}
+    <button type="button" className="native-branch-toggle" aria-controls={id} aria-expanded={expanded}
+      aria-label={(expanded ? "Contraer " : "Expandir ") + items.length + " subagentes"
+        + (running ? ", " + running + " en curso" : "") + (waiting ? ", " + waiting + " en espera" : "")}
+      onClick={() => setExpanded(value => !value)}>
+      <ChevronIcon size={10} />
+      <span>Subagentes · {items.length}</span>
+      {running > 0 ? <span className="native-tally" data-state="running"><span className="loader" aria-hidden="true" />{running} en curso</span>
+        : waiting > 0 && <span className="native-tally" data-state="waiting">{waiting} en espera</span>}
+    </button>
+    <ul className="native-tree" id={id} hidden={!expanded} aria-label="Subagentes"
+      onKeyDown={event => moveFocus(event, ".native-child-row", { next: "ArrowDown", previous: "ArrowUp" })}>
       <BranchRows items={items} selected={active && activeId ? { ...active, id: activeId } : undefined}
         select={item => select({ tab: tab.id, id: item.id, source: item.source })} />
     </ul>
   </>;
 }
 
-export function NativeSubagentView({ tab, id, provider, onBack }: {
-  tab: string; id: string; provider: AgentProvider; onBack: () => void;
+const clock = (at?: number): string | undefined =>
+  at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : undefined;
+
+type ActivityRun = { key: string; text: string; count: number; first?: number; last?: number };
+
+/** Junta las llamadas seguidas con el mismo texto («Bash», «Bash», «Bash» → «Bash ×3»). */
+function activityRuns(entries: NativeEntry[]): ActivityRun[] {
+  const runs: ActivityRun[] = [];
+  for (const entry of entries) {
+    const previous = runs[runs.length - 1];
+    if (previous && previous.text === entry.text) {
+      previous.count += 1;
+      previous.last = entry.at ?? previous.last;
+      continue;
+    }
+    runs.push({ key: entry.id, text: entry.text, count: 1, first: entry.at, last: entry.at });
+  }
+  return runs;
+}
+
+function ActivityList({ runs, live }: { runs: ActivityRun[]; live: boolean }) {
+  return <ol className="native-acts">
+    {runs.map((run, index) => {
+      const current = live && index === runs.length - 1;
+      const start = clock(run.first), end = clock(run.last);
+      const multiline = run.text.includes("\n");
+      return <li key={run.key} className="native-act" data-live={current || undefined}>
+        <span className="native-act-mark" aria-hidden="true">{current ? <span className="loader" /> : "·"}</span>
+        <span className={multiline ? "native-act-text multiline" : "native-act-text"} title={multiline ? undefined : run.text}>{run.text}</span>
+        {run.count > 1 && <span className="native-act-count" aria-label={run.count + " veces"}>×{run.count}</span>}
+        {start && <time className="native-act-time">{start !== end && end ? start + "–" + end : start}</time>}
+      </li>;
+    })}
+  </ol>;
+}
+
+/** Encargo: el eco de la caja del chat («❯»). Si es largo se pliega a tres líneas. */
+function Assignment({ text }: { text: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const long = text.length > 280 || text.split("\n").length > 4;
+  return <div className={"native-assignment" + (long ? " long" : "") + (open ? " open" : "")}>
+    <p id={id} className="native-assignment-text">{long && !open ? text.replace(/\n\s*\n/g, "\n") : text}</p>
+    <div className="native-assignment-foot">
+      <span>encargo</span>
+      {long && <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+        {open ? "Plegar" : "Ver encargo completo"}<ChevronIcon size={10} direction={open ? "up" : "down"} />
+      </button>}
+    </div>
+  </div>;
+}
+
+export function NativeSubagentView({ tab, id, provider, parentLabel, onBack, onOpen }: {
+  tab: string; id: string; provider: AgentProvider; parentLabel: string; onBack: () => void; onOpen: (id: string) => void;
 }) {
   const store = nativeSubagents(tab);
   const children = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const child = children.find(item => item.id === store.resolve(id));
+  const parentChild = child ? children.find(item => item.id === child.parent) : undefined;
   const [page, setPage] = useState<{ key: string; entries: NativeEntry[]; nextCursor?: string; failed?: boolean }>();
   const [pending, setPending] = useState<string | null>(null);
   const [view, setView] = useState<"activity" | "transcript">("activity");
   const back = useRef<HTMLButtonElement>(null);
+  const tabsId = useId();
   useEffect(() => { back.current?.focus(); }, []);
   const transcriptId = child?.transcriptId;
   const childId = child?.id;
@@ -125,33 +213,93 @@ export function NativeSubagentView({ tab, id, provider, onBack }: {
   const combined = new Map<string, NativeEntry>();
   if (hasPage) for (const entry of page?.entries ?? []) combined.set(entry.kind + ":" + entry.id, entry);
   for (const entry of child?.entries ?? []) combined.set(entry.kind + ":" + entry.id, entry);
-  const entries = [...combined.values()].filter(entry => view === "activity" ? entry.kind === "activity" : entry.kind !== "activity");
-  return <section className="native-subagent-view" aria-label="Detalle de subagente nativo">
-    <button ref={back} type="button" className="native-back" onClick={onBack}>← Volver al chat</button>
-    {!child ? <p>El subagente ya no está disponible en esta conversación.</p> : <>
-      <p className="native-detail-provider">Subagente nativo · {providers[provider]}</p>
-      <h2>{child.title}</h2>
-      <div className="native-detail-meta" aria-live="polite">
-        <span className="native-child-status" data-state={child.status}>{glyphs[child.status]} {labels[child.status]}</span>
-        <span>{child.historical ? "Historial recuperado" : child.status === "unknown" ? "Actividad parcial" : "Actividad observada"}</span>
+  const all = [...combined.values()];
+  const activity = all.filter(entry => entry.kind === "activity");
+  const messages = all.filter(entry => entry.kind !== "activity");
+  const live = !!child && working(child.status);
+  const parentName = parentChild?.title ?? parentLabel;
+  const goBack = (): void => { if (parentChild) onOpen(parentChild.id); else onBack(); };
+
+  // En la transcripción, las herramientas entre dos mensajes se resumen en una sola línea.
+  const transcript: ReactNode[] = [];
+  let tools: NativeEntry[] = [];
+  const flushTools = (): void => {
+    if (!tools.length) return;
+    const summary = activityRuns(tools).map(run => run.count > 1 ? run.text.split("\n")[0] + " ×" + run.count : run.text.split("\n")[0]).join(" · ");
+    transcript.push(<li key={"tools:" + tools[0].id} className="native-tools-line"><span aria-hidden="true">└─</span><span title={summary}>{summary}</span></li>);
+    tools = [];
+  };
+  for (const entry of all) {
+    if (entry.kind === "activity") { tools.push(entry); continue; }
+    flushTools();
+    const at = clock(entry.at);
+    transcript.push(entry.kind === "message"
+      ? <li key={"message:" + entry.id} className="native-message"><p>{entry.text}</p>{at && <time>{at}</time>}</li>
+      : <li key={"assistant:" + entry.id} className="native-reply">{at && <time>{at}</time>}<AssistantText text={entry.text} streaming={false} actions={false} /></li>);
+  }
+  flushTools();
+
+  const onTabsKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = view === "activity" ? "transcript" : "activity";
+    setView(next);
+    event.currentTarget.querySelector<HTMLElement>(`#${CSS.escape(tabsId + next)}`)?.focus();
+  };
+
+  return <section className="native-subagent-view" aria-label="Detalle de subagente nativo"
+    onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); goBack(); } }}>
+    <header className="native-head"><div className="native-head-inner">
+      <div className="native-crumb">
+        <button ref={back} type="button" className="native-back" aria-label={"Volver a " + parentName + " (Esc)"} onClick={goBack}>
+          <span className="native-back-cell" aria-hidden="true"><span>←</span></span>
+          <span className="native-back-label"><span>{parentName}</span><kbd aria-hidden="true">Esc</kbd></span>
+        </button>
+        <span aria-hidden="true">›</span>
+        <span>subagente · {providers[provider]}</span>
       </div>
-      {child.prompt && <div className="native-assignment"><strong>Encargo</strong><p>{child.prompt}</p></div>}
-      <div className="native-detail-tabs" aria-label="Contenido del detalle">
-        <button type="button" aria-pressed={view === "activity"} onClick={() => setView("activity")}>Actividad</button>
-        <button type="button" aria-pressed={view === "transcript"} onClick={() => setView("transcript")}>Transcripción</button>
-      </div>
-      {hasPage && page?.failed && <div className="native-detail-tabs">
-        <p className="native-detail-provider">El proveedor no devolvió todo el historial.</p>
-        <button type="button" onClick={() => { if (page.nextCursor) loadEarlier(); else setPage(undefined); }}>Reintentar</button>
-      </div>}
-      {hasPage && page?.nextCursor && !page.failed && <button className="native-back" disabled={pending === pageKey} onClick={loadEarlier}>Cargar historial anterior</button>}
-      {pending === pageKey && <p className="native-detail-provider" role="status">Cargando historial…</p>}
-      {entries.length ? <ol className="native-detail-entries">
-        {entries.map(entry => <li key={entry.kind + ":" + entry.id}>
-          {entry.at && <time dateTime={new Date(entry.at).toISOString()}>{new Date(entry.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>}
-          {entry.kind === "activity" ? <p>{entry.text}</p> : <AssistantText text={entry.text} streaming={false} actions={false} />}
-        </li>)}
-      </ol> : <p className="native-detail-provider">{view === "activity" ? "Todavía no hay actividad registrada." : "Todavía no hay transcripción disponible."}</p>}
-    </>}
+      {child && <>
+        <h2 className="native-title">{child.title}</h2>
+        <div className="native-side">
+          <span className="native-status" data-state={child.status} role="status">
+            <span className="native-status-cell"><StatusGlyph status={child.status} /></span>
+            <span className="native-status-text">{labels[child.status]}</span>
+          </span>
+          <span className="native-meta">{child.historical ? "Historial recuperado" : child.status === "unknown" ? "Actividad parcial" : "Actividad observada"}</span>
+        </div>
+      </>}
+    </div></header>
+    <div className="native-column">
+      {!child ? <p className="native-empty">El subagente ya no está disponible en esta conversación.</p> : <>
+        {child.status === "unknown" && <div className="native-notice" role="note">
+          <span aria-hidden="true">i</span>
+          <p><strong>Estado sin confirmar.</strong> El proveedor dejó de informar sobre este subagente. Puede haber terminado o haberse interrumpido.</p>
+        </div>}
+        {hasPage && page?.failed && <div className="native-notice" role="alert">
+          <span aria-hidden="true">i</span>
+          <p>El proveedor no devolvió todo el historial.{" "}
+            <button type="button" onClick={() => { if (page.nextCursor) loadEarlier(); else setPage(undefined); }}>Reintentar</button></p>
+        </div>}
+        {child.prompt && <Assignment key={child.id} text={child.prompt} />}
+        <div className="native-tabs" role="tablist" aria-label="Contenido del subagente" onKeyDown={onTabsKey}>
+          {(["activity", "transcript"] as const).map(name => <button key={name} type="button" role="tab" id={tabsId + name}
+            aria-selected={view === name} aria-controls={tabsId + name + "-panel"} tabIndex={view === name ? 0 : -1}
+            onClick={() => setView(name)}>
+            {name === "activity" ? "Actividad" : "Transcripción"}
+            <span className="native-tab-count">{name === "activity" ? activity.length : messages.length}</span>
+          </button>)}
+          {live && <span className="native-live"><span className="loader" aria-hidden="true" />en vivo</span>}
+        </div>
+        <div role="tabpanel" id={tabsId + view + "-panel"} aria-labelledby={tabsId + view}>
+          {hasPage && page?.nextCursor && !page.failed && <button type="button" className="native-more" disabled={pending === pageKey}
+            onClick={loadEarlier}>Cargar historial anterior</button>}
+          {pending === pageKey && <p className="native-empty" role="status">Cargando historial…</p>}
+          {view === "activity"
+            ? activity.length ? <ActivityList runs={activityRuns(activity)} live={live} /> : <p className="native-empty">Todavía no hay actividad registrada.</p>
+            : messages.length ? <ol className="native-transcript">{transcript}</ol> : <p className="native-empty">Todavía no hay transcripción disponible.</p>}
+          {live && <p className="native-working" role="status"><span className="loader" aria-hidden="true" />Trabajando…</p>}
+        </div>
+      </>}
+    </div>
   </section>;
 }
