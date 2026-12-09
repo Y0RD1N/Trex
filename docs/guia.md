@@ -703,6 +703,9 @@ origen cuando acaba. Puedes escribir en cualquiera de las dos conversaciones.
 Si le pides una **rama aislada**, Trex crea un worktree desde el commit actual.
 Los worktrees se agrupan por repositorio bajo `.trex-worktrees`. Puedes elegir
 otra ubicación en **Ajustes → Proyectos → Espacios de trabajo Git**.
+Trex valida esa ubicación antes de preparar un encargo aislado y se la indica
+a los agentes. La preferencia se aplica a los worktrees administrados por Trex.
+Un comando Git ejecutado directamente con acceso al disco usa sus propios permisos.
 
 En **Git → Espacios** puedes ver el estado de los worktrees y abrir su carpeta.
 Trex limpia el espacio y su rama local al comprobar que el trabajo llegó a la

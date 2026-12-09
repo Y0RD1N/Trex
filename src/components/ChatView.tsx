@@ -1976,7 +1976,7 @@ function ChatView(input: ChatViewProps) {
   const wake = useCallback(() => setAwake(true), []);
   // Una pestaña normal: recibe respuestas y encargos de otros proyectos, así que puede pedirlos.
   const props = { ...input, chatLabel: chatLabel(input), desktopEnabled, a11yEnabled, integrations: input.settings.integrations, autoCompact: input.settings.autoCompact,
-    awake, onWake: wake, projectRequests: true };
+    awake, onWake: wake, projectRequests: true, worktreeRoot: input.settings.worktreeRoot };
   return props.provider === "antigravity" ? <AntigravityChat {...props} /> : props.provider === "trex" ? <TrexChat {...props} /> : props.provider === "codex" ? <CodexChat {...props} /> : <ClaudeChat {...props} />;
 }
 

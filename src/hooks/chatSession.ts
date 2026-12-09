@@ -19,6 +19,7 @@ import { AgentTerminals, type TerminalSession } from "../agentTerminals";
 
 /** Datos de la pestaña que necesita una sesión de chat. */
 export type ChatSessionOptions = {
+  worktreeRoot?: string;
   /** Identidad estable de la cola cuando el proceso de un equipo cambia de generación. */
   queueId?: string;
   /**

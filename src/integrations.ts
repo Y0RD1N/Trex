@@ -13,13 +13,14 @@ export function normalizeIntegrations(raw: unknown): ApplicationIntegrations {
     hyperframes: typeof value.hyperframes === "boolean" ? value.hyperframes : true };
 }
 /** `available` holds the detected installations (absent or null when unknown). */
-export type IntegrationContext = { applications?: ApplicationIntegrations; available?: Partial<ApplicationIntegrations> | null; desktop?: boolean; a11y?: boolean; apps?: readonly AppId[] };
+export type IntegrationContext = { applications?: ApplicationIntegrations; available?: Partial<ApplicationIntegrations> | null; desktop?: boolean; a11y?: boolean; apps?: readonly AppId[]; worktreeRoot?: string };
 /** `session.a11y` y `session.apps`: las pasarelas realmente conectadas a esta sesión, no la preferencia. */
-export function integrationContext(options: { integrations?: ApplicationIntegrations; desktopEnabled?: boolean },
+export function integrationContext(options: { integrations?: ApplicationIntegrations; desktopEnabled?: boolean; worktreeRoot?: string },
   session: { available?: Partial<ApplicationIntegrations> | null; a11y?: boolean; apps?: readonly AppId[] } = {}): IntegrationContext {
   return { applications: normalizeIntegrations(options.integrations), available: session.available ?? null,
     desktop: options.desktopEnabled === true, ...(session.a11y ? { a11y: true } : {}),
-    ...(session.apps?.length ? { apps: session.apps } : {}) };
+    ...(session.apps?.length ? { apps: session.apps } : {}),
+    ...(options.worktreeRoot?.trim() ? { worktreeRoot: options.worktreeRoot.trim() } : {}) };
 }
 
 type Detected = Partial<ApplicationIntegrations> | null;
@@ -94,6 +95,10 @@ export const GITHUB_APPS_GUIDE = "GitHub: the connected trex_apps MCP tools (git
 
 export function integrationInstructions(provider: AgentProvider, context: IntegrationContext = {}): string {
   const flags = normalizeIntegrations(context.applications), available = context.available ?? {}, parts: string[] = [];
+  if (context.worktreeRoot) {
+    const root = JSON.stringify(context.worktreeRoot.replace(/\\/g, "/"));
+    parts.push(`Git worktrees must stay under the Trex-configured root ${root}. Use Trex-managed isolation when the user requests an isolated chat (trex_open_chat with isolated: true). Do not create worktrees through Git commands, shell scripts or a provider's native isolation. If Trex-managed isolation is unavailable, explain the limitation instead of creating a worktree yourself. Apply this rule to delegated agents too.`);
+  }
   const on = (key: keyof ApplicationIntegrations): boolean => flags[key] && available[key] !== false;
   const native = provider === "trex";
   const attached: readonly AppId[] = (context.apps ?? []).filter(app => on(app));

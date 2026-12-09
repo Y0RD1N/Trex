@@ -532,7 +532,7 @@ export default function AgentTeamView(props: Props) {
       const readOnly=!member.canWrite || historyOnly;
       // Computer and accessibility control follow the user's settings only for members that can act.
       const options:ChatSessionOptions={...member.agent.launch,integrations:props.settings.integrations,autoCompact:props.settings.autoCompact,desktopEnabled: !historyOnly && desktopEnabled, a11yEnabled: !historyOnly && a11yEnabled,
-        chatLabel:member.name+" · "+TEAM_ROLES[member.role].name,
+        chatLabel:member.name+" · "+TEAM_ROLES[member.role].name,worktreeRoot:props.settings.worktreeRoot,
         sessionId:team.id+"-"+member.id+"-"+team.epoch,queueId:messageQueueId(team.id+"-"+member.id),cwd:props.cwd,
         conversationId:member.conversationId,mode:readOnly?"plan":member.mode??defaultAgentPermission(member.agent.provider),
         model:member.agent.model,effort:member.agent.effort,fast:member.agent.fast??null,planningOnly:readOnly,

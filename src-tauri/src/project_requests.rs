@@ -1591,8 +1591,16 @@ pub async fn project_request_workspace(app: AppHandle, id: String, worktree_root
             (journal.requests.iter().find(|request| request.id == id && request.isolated
                 && request.chat_title.is_some() && request.status == APPROVED).cloned(), false)
         })?.ok_or("El encargo no está esperando un espacio Git.")?;
-        if let Some(workspace) = request.workspace { return Ok(workspace); }
-        let workspace = crate::git::chat_worktree(&request.to_project, &id, worktree_root.as_deref())?;
+        let settings = crate::config::read_settings(&app)?;
+        let configured = settings.worktree_root.trim();
+        if worktree_root.as_deref().unwrap_or_default().trim() != configured {
+            return Err("La ubicación de worktrees cambió. Vuelve a intentar el encargo cuando se hayan guardado los ajustes.".into());
+        }
+        if let Some(workspace) = request.workspace {
+            crate::worktrees::require_configured_root(Path::new(&workspace), configured)?;
+            return Ok(workspace);
+        }
+        let workspace = crate::git::chat_worktree(&request.to_project, &id, Some(configured))?;
         with_journal(&root, |journal, now| {
             let result = journal.requests.iter_mut().find(|entry| entry.id == id && entry.status == APPROVED)
                 .ok_or_else(|| "Se canceló el encargo mientras se preparaba su carpeta.".to_string()).map(|entry| {

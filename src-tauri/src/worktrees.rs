@@ -119,6 +119,21 @@ fn managed_id(tree: &Worktree, main: &Path, common: &Path) -> Option<String> {
     .then_some(id)
 }
 
+pub(crate) fn require_configured_root(path: &Path, configured: &str) -> Result<(), String> {
+    if !configured.is_empty() {
+        let root = Path::new(configured);
+        if !root.is_absolute() {
+            return Err("La ubicación de worktrees debe ser absoluta.".into());
+        }
+        let root = canonical(root)?;
+        let path = canonical(path)?;
+        if path == root || !path.starts_with(&root) {
+            return Err("El espacio existente está fuera de la carpeta configurada para los worktrees.".into());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn location(
     cwd: &str,
     top: &Path,
@@ -126,6 +141,7 @@ pub(crate) fn location(
     preferred: Option<&str>,
 ) -> Result<PathBuf, String> {
     let leaf = key(id).ok_or("Identificador de encargo no válido.")?;
+    let preferred = preferred.map(str::trim).filter(|value| !value.is_empty());
     let common = common_dir(cwd)?;
     let trees = registered(cwd)?;
     let main = trees
@@ -137,12 +153,13 @@ pub(crate) fn location(
         .skip(1)
         .find(|tree| managed_id(tree, main, &common).as_deref() == Some(id))
     {
-        return Ok(PathBuf::from(&tree.path));
+        let path = PathBuf::from(&tree.path);
+        require_configured_root(&path, preferred.unwrap_or_default())?;
+        return Ok(path);
     }
     let main_parent = main
         .parent()
         .ok_or("El repositorio necesita una carpeta superior para el espacio Git.")?;
-    let preferred = preferred.filter(|value| !value.trim().is_empty());
     let chosen = preferred
         .map(PathBuf::from)
         .unwrap_or_else(|| main_parent.join(DIRECTORY));
@@ -204,7 +221,15 @@ pub(crate) fn location(
     {
         return Err("La carpeta de trabajo apunta fuera de su ubicación prevista.".into());
     }
-    Ok(group.join(leaf))
+    let path = group.join(leaf);
+    match fs::symlink_metadata(&path) {
+        Ok(_) if canonical(&path)? != canonical(&group)?.join(leaf) => {
+            return Err("El espacio Git apunta fuera de su carpeta reservada.".into());
+        }
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.to_string()),
+        _ => {}
+    }
+    Ok(path)
 }
 
 pub(crate) fn register(cwd: &str, path: &str, id: &str) -> Result<(), String> {
@@ -899,11 +924,11 @@ mod tests {
             .unwrap()
             .starts_with(canonical(&chosen).unwrap()));
         let unused = f.top.join("unused");
-        assert_eq!(
-            crate::git::chat_worktree(&f.repo, "q-0b", unused.to_str()).unwrap(),
-            path
-        );
-        assert!(!unused.exists());
+        assert_eq!(crate::git::chat_worktree(&f.repo, "q-0b", chosen.to_str()).unwrap(), path);
+        fs::create_dir(&unused).unwrap();
+        assert!(crate::git::chat_worktree(&f.repo, "q-0b", unused.to_str()).is_err());
+        assert!(fs::read_dir(&unused).unwrap().next().is_none());
+        assert!(Path::new(&path).is_dir());
         assert!(crate::git::chat_worktree(&f.repo, "q-0c", repo.join("inside").to_str()).is_err());
         assert!(!repo.join("inside").exists());
         let ignored = Path::new(&path).join(".env");

@@ -434,7 +434,11 @@ pub fn load(app: &AppHandle) -> Result<AppConfig, LoadFailure> {
 
 /// Ajustes para el propio backend; si no se pueden leer, los de por defecto (nada se escribe).
 pub fn load_settings(app: &AppHandle) -> Settings {
-    config_path(app).ok().and_then(|path| load_from(&path).ok()).map(|config| config.settings).unwrap_or_default()
+    read_settings(app).unwrap_or_default()
+}
+
+pub(crate) fn read_settings(app: &AppHandle) -> Result<Settings, String> {
+    load_from(&config_path(app)?).map(|config| config.settings).map_err(|error| error.message)
 }
 
 /// La copia del último arranque correcto, para restaurarla cuando el archivo actual está dañado.
