@@ -43,6 +43,10 @@ qrcode = { version = "0.14", default-features = false }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Oculta los botones del marco nativo (ver window_frame.rs). Ya venía con tauri.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-version = "0.1"
 # Bandeja del sistema y una sola copia de trex (ver tray.rs). Solo en Windows:

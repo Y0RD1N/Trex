@@ -56,6 +56,7 @@ mod voice_playback;
 mod voice_speech;
 mod voice_wake;
 mod window_material;
+mod window_frame;
 mod memory;
 
 use agent::{AgentSpawnRequest, AgentSpawnResponse, AgentState};
@@ -438,6 +439,7 @@ pub fn run() {
         .manage(tray::TrayState::default())
         .setup(|app| {
             remote::init(app.handle());
+            window_frame::init(app.handle());
             browser_bridge::init(app.handle());
             voice::init(app.handle());
             tray::init(app.handle());

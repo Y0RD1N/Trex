@@ -206,6 +206,26 @@ test("on Windows the system rounds the window: the app frame is square and borde
   assert.match(main, /if \(IS_WINDOWS\) document\.documentElement\.dataset\.platform = "windows";[\s\S]*createRoot/, "set before the first paint");
 });
 
+test("on macOS the window uses the native frame: the system rounds it, not the CSS", async () => {
+  // Sin marco nativo macOS no redondea nada, y la transparencia que necesitaba la
+  // curva del CSS se ignora sin API privadas: las esquinas salían cuadradas.
+  assert.match(tokensCss, /:root\[data-platform="macos"\],\s*:root\[data-platform="windows"\]\s*\{\s*--window-radius:\s*0px;/);
+  const styles = (await stylesheets()).find(({ file }) => file.endsWith("/styles.css")).css;
+  assert.match(styles, /:root\[data-platform="macos"\] :is\(\.app, \.splash\)\s*\{\s*border-width:\s*0;/);
+  const main = await readFile(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(main, /if \(IS_MAC\) document\.documentElement\.dataset\.platform = "macos";[\s\S]*createRoot/, "set before the first paint");
+
+  const config = async name => JSON.parse(await readFile(new URL(`../src-tauri/${name}`, import.meta.url), "utf8")).app.windows;
+  const [base] = await config("tauri.conf.json"), windows = await config("tauri.macos.conf.json");
+  assert.equal(windows.length, 1);
+  const { decorations, titleBarStyle, hiddenTitle, transparent, closable, ...shared } = windows[0];
+  assert.deepEqual({ decorations, titleBarStyle, hiddenTitle, transparent }, { decorations: true, titleBarStyle: "Overlay", hiddenTitle: true, transparent: false });
+  assert.equal(closable, false, "⌘W in a text field must not close the window and end every session");
+  // Tauri sustituye la lista de ventanas entera: lo demás tiene que seguir igual.
+  const { decorations: _d, transparent: _t, ...rest } = base;
+  assert.deepEqual(shared, rest, "keep the rest of the window in sync with tauri.conf.json");
+});
+
 test("usage levels and permission risks carry state colors, never the accent", async () => {
   const sheets = Object.fromEntries((await stylesheets()).map(({ file, css }) => [file.split("/").pop(), css]));
   assert.match(sheets["UsageMenu.css"], /\.chat-usage-window\.warning\s*\{[^}]*var\(--warn\)/);

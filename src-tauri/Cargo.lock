@@ -5242,6 +5242,7 @@ dependencies = [
  "if-addrs",
  "image",
  "libc",
+ "objc2-app-kit",
  "portable-pty",
  "qrcode",
  "regex",
