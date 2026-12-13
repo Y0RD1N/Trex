@@ -95,9 +95,11 @@ export type GitHubConnectionStatus = "connected" | "unavailable" | "timeout" | "
 export const githubConnectionStatus = (): Promise<GitHubConnectionStatus> => invoke("github_connection_status");
 export type DesktopStatus = { available: boolean; backend: string; coordinateSpace: string; reason: string | null; monitors: { id: number; name: string; primary: boolean; x: number; y: number; width: number; height: number; scaleFactor: number }[] };
 export const desktopStatus = (): Promise<DesktopStatus> => invoke("trex_desktop_status");
-/** Motor propio del control por accesibilidad (experimental, Windows). No abre ni lee aplicaciones. */
-export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; windowCapture?: boolean; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | null };
+/** Motor propio del control por accesibilidad (experimental). No abre ni lee aplicaciones. */
+export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; windowCapture?: boolean; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | "a11yPermissionMissing" | null };
 export const a11yStatus = (): Promise<A11yStatus> => invoke("trex_a11y_status");
+/** macOS: pide el permiso de Accesibilidad y abre Ajustes del Sistema donde se concede. */
+export const a11yRequestPermission = (): Promise<void> => invoke("trex_a11y_request_permission");
 
 export const saveConfig = (config: AppConfig): Promise<AppConfig> =>
   invoke<AppConfig>("save_config", { config });

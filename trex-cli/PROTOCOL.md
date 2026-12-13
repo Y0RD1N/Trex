@@ -529,15 +529,17 @@ they do not revoke the agent's general shell permissions.
 - `unavailableMcpServers`: optional startup diagnostics for configured servers.
 - `session/start.accessibility: true | {keyboard}` (experimental, immutable for a
   live session): the CLI starts its own `a11y-mcp` server with the built-in
-  Windows engine and exposes its `a11y_*` tools as the `trex_a11y` MCP server.
+  engine (Windows, Linux and macOS) and exposes its `a11y_*` tools as the `trex_a11y` MCP server.
   Older values (`"trex"`, `"agent-desktop"`, `{engine, keyboard}`) are still
   accepted and use the same engine. `keyboard:true` adds `--keyboard`, which
   publishes `a11y_press` (real shortcuts) in full mode; without it no tool uses
   the keyboard. Plan mode keeps only the read-only tools; actions need approval
   outside full mode. The result includes `accessibilityEnabled` (false and
-  `trex_a11y` in `unavailableMcpServers` outside Windows).
+  `trex_a11y` in `unavailableMcpServers` when it cannot run here: no
+  accessibility bus on Linux, or no Accessibility permission on macOS).
   `a11y-doctor --json` reports `{available, engine:"trex", reason}` without
-  opening applications.
+  opening applications; `reason` is `a11yPermissionMissing` when macOS has not
+  granted the permission to the app that started the process.
 - The system prompt carries the guidance of each connected integration once per
   session: the native desktop provider's and each MCP server's
   `initialize.instructions` (clipped to 2,000 characters; dropped if it contains

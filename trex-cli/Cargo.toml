@@ -9,6 +9,11 @@ license = "MIT"
 name = "trex-agent"
 path = "src/main.rs"
 
+# Las ventanas de macOS solo viven en el hilo principal, y el arnés normal usa otros.
+[[test]]
+name = "a11y_macos"
+harness = false
+
 [dependencies]
 anyhow = "1"
 base64 = "0.22"
@@ -45,6 +50,17 @@ windows = { version = "0.62", features = ["Graphics_Capture", "Graphics_DirectX_
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Motor de accesibilidad propio (AXUIElement). Ya llega con enigo: misma versión.
+core-foundation = "0.10"
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# Ventana real para probar el motor de accesibilidad (tests/a11y_macos.rs).
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "=0.13.13", default-features = false, features = ["tokio", "remote_desktop", "screencast", "screenshot"] }

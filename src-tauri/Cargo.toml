@@ -44,6 +44,8 @@ qrcode = { version = "0.14", default-features = false }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Pide el permiso de Accesibilidad (ver a11y_permission.rs). Ya venía con tauri.
+core-foundation = "0.10"
 # Oculta los botones del marco nativo (ver window_frame.rs). Ya venía con tauri.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
 

@@ -74,6 +74,20 @@ test("an unavailable accessibility engine becomes a chat notice instead of a fai
   assert.match(warnings[0], /^El control por accesibilidad \(experimental\) no se activó en este chat: /);
 });
 
+test("on macOS the missing permission is explained and can be granted from Settings", async () => {
+  const read = path => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+  const reason = "a11yPermissionMissing";
+  // El motor lo detecta, el aviso del chat dice dónde se arregla y Ajustes ofrece el botón.
+  assert.ok((await read("trex-cli/src/a11y/ax.rs")).includes(`"${reason}"`));
+  const notice = new RegExp(`Some\\("${reason}"\\) => \\{\\s*"([^"]+)"`).exec(await read("src-tauri/src/trex_cli.rs"));
+  assert.match(notice[1], /Ajustes → Integraciones → Control por accesibilidad/);
+  const settings = await read("src/components/IntegrationSettings.tsx");
+  assert.ok(settings.includes(`reason === "${reason}"`) && settings.includes("Conceder permiso"));
+  assert.match(settings, /addEventListener\("focus"/, "it is checked again when the person comes back");
+  const command = /a11yRequestPermission = \(\): Promise<void> => invoke\("(\w+)"\)/.exec(await read("src/api.ts"))[1];
+  assert.ok((await read("src-tauri/src/lib.rs")).includes(`a11y_permission::${command},`));
+});
+
 test("accessibility tools read as plain Spanish in the chat, with the verified mark", async () => {
   const chat = await load("chatState");
   for (const name of ["mcp__trex_a11y__a11y_list_windows", "mcp_trex_a11y_a11y_list_windows_1a2b3c4d"]) assert.equal(chat.a11yToolName(name), "list_windows");
@@ -107,6 +121,11 @@ test("the working row names the app the agent is driving, only while it is", asy
   assert.deepEqual(chat.a11yActivity([user, tool("launch", { app: "notepad" })]), { app: "notepad" });
   const read = tool("snapshot", { window_id: "w44" }, "window w44 \"Sin título: Bloc de notas\" (notepad.exe) · snapshot s1 · 26 elements · 61 ms");
   assert.deepEqual(chat.a11yActivity([user, read, tool("type", { ref_id: "@s1:e1", text: "hola" })]), { app: "notepad" });
+  // En macOS las apps se llaman como en el Dock, con espacios.
+  const chrome = tool("snapshot", { window_id: "w2A" }, "window w2A \"Correo\" (Google Chrome) · snapshot s2 · 40 elements · 90 ms");
+  assert.deepEqual(chat.a11yActivity([user, chrome]), { app: "Google Chrome" });
+  const opened = tool("launch", {}, "Opened Visual Studio Code.\nNew window w2B Visual Studio Code \"trex\" (snapshot s3):");
+  assert.deepEqual(chat.a11yActivity([user, opened]), { app: "Visual Studio Code" });
   // Después de otra herramienta (por ejemplo, leer un archivo), ya no está manejando apps.
   assert.equal(chat.a11yActivity([user, read, { kind: "tool", id: "r", name: "Read", input: {}, status: "done", output: "", patch: null }]), null);
 });

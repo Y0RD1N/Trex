@@ -2,7 +2,7 @@
 //! servidor MCP (`trex-agent a11y-mcp`).
 //!
 //! Opera las aplicaciones mediante el árbol de accesibilidad del sistema (UI
-//! Automation en Windows, AT-SPI en Linux), sin mover el ratón ni escribir con el teclado de la
+//! Automation en Windows, AT-SPI en Linux, AXUIElement en macOS), sin mover el ratón ni escribir con el teclado de la
 //! persona. Es una integración independiente del control de computadora
 //! (`trex_desktop`): la persona elige cuál usar.
 //!
@@ -29,9 +29,9 @@ pub fn doctor() -> Value {
 
 pub fn serve(mode: &str, keyboard: bool, screenshot: bool, scope: Option<std::path::PathBuf>) -> Result<()> {
     ensure!(matches!(mode, "plan" | "full"), "accessibility MCP mode must be plan or full");
-    ensure!(crate::a11y::available(), "the accessibility engine is only available on Windows and Linux");
-    // Sin bus de accesibilidad (Linux sin escritorio) el servidor no arranca: la
-    // sesión lo marca como no disponible en vez de fallar en cada llamada.
+    ensure!(crate::a11y::available(), "the accessibility engine is not available on this system");
+    // Sin bus de accesibilidad (Linux sin escritorio) o sin el permiso de
+    // Accesibilidad (macOS) el servidor no arranca: la sesión lo marca como no disponible en vez de fallar en cada llamada.
     if let Some(reason) = crate::a11y::unavailable_reason() {
         anyhow::bail!("the accessibility engine cannot run here ({reason})");
     }
@@ -51,6 +51,10 @@ mod tests {
         let status = doctor();
         assert_eq!(status["engine"], "trex");
         assert_eq!(status["platform"], std::env::consts::OS);
+        // macOS: hay motor, pero puede faltar el permiso; entonces no se presenta como otro sistema.
+        if cfg!(target_os = "macos") {
+            assert!(status["available"] == true || status["reason"] == "a11yPermissionMissing", "{status}");
+        }
         if !crate::a11y::available() {
             assert_eq!(status["available"], false);
             assert_eq!(status["reason"], "unsupportedPlatform");

@@ -124,6 +124,7 @@ Para «Tu navegador» necesitas Chrome, Chromium, Brave o Edge (`sudo dnf instal
 
 1. Abre `trex_<versión>_aarch64.dmg` y arrastra trex a Aplicaciones.
 2. La app lleva firma *ad hoc*, sin certificado de Apple: la primera vez ábrela con **clic derecho → Abrir**.
+3. Opcional: para que los agentes manejen otras apps, activa el **control por accesibilidad** en Ajustes → Integraciones y pulsa **Conceder permiso**.
 
 </details>
 

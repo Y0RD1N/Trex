@@ -629,7 +629,8 @@ function describeA11y(tool: string, input: Json, running: boolean): ToolSummary 
 /**
  * La aplicación que el agente está manejando, si lo último que hizo en este
  * turno fue usar el control por accesibilidad; null si no. Se saca de la
- * respuesta del propio motor (`(notepad.exe)`) o, si no, de lo que pidió.
+ * respuesta del propio motor (`(notepad.exe)`, `(Google Chrome)`) o, si no, de
+ * lo que pidió.
  */
 export function a11yActivity(items: readonly ChatItem[]): { app: string | null } | null {
   for (let index = items.length - 1; index >= 0; index--) {
@@ -643,7 +644,7 @@ export function a11yActivity(items: readonly ChatItem[]): { app: string | null }
       if (tool.kind === "user") break;
       if (tool.kind !== "tool" || !a11yToolName(tool.name)) continue;
       const output = typeof tool.output === "string" ? tool.output : "";
-      const app = /^(?:window|New window) w[0-9A-F]+ (?:"[^"]*" \(([^)\s]+)\)|([^\s"]+) ")/m.exec(output);
+      const app = /^(?:window|New window) w[0-9A-F]+ (?:"[^"]*" \(([^)]+)\)|([^\s"][^"]*?) ")/m.exec(output);
       const events = tool.a11yEvents;
       const named = events?.[events.length - 1]?.app || app?.[1] || app?.[2] || text(tool.input.app) || null;
       if (named) return { app: named.replace(/\.exe$/i, "") };

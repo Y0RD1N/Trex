@@ -168,14 +168,14 @@ listo en vez de simular éxito.
 Integración independiente del control de computadora: la persona activa la que
 quiera usar (o las dos) y ninguna se presenta al agente como preferida. Los
 agentes manejan las aplicaciones a través del árbol de accesibilidad del sistema
-(UI Automation en Windows), sin mover el ratón ni escribir con el teclado de la
+(UI Automation en Windows, AT-SPI en Linux, AXUIElement en macOS), sin mover el ratón ni escribir con el teclado de la
 persona. Se activa en Ajustes → Integraciones para los chats nuevos, los
 equipos y las salas, donde también se decide si se permiten atajos de teclado.
 
 Cada chat arranca su propio servidor, `trex-agent a11y-mcp --mode plan|full`
-(servidor MCP `trex_a11y`), con herramientas `a11y_*`. Usa UI Automation en
-Windows y AT-SPI en Linux. Si el motor no está disponible, el chat arranca
-sin la integración y lo avisa.
+(servidor MCP `trex_a11y`), con herramientas `a11y_*`. Si el motor no está
+disponible (en macOS, si falta el permiso), el chat arranca sin la integración y
+lo avisa.
 
 En Windows, **Permitir capturas de ventanas** habilita `a11y_screenshot` para
 los chats nuevos con accesibilidad activa, incluido el modo planificación.
@@ -314,6 +314,61 @@ pantalla y sin activarse): valores, casillas, desplegables, elementos y
 ventanas nuevos, y que la ventana en primer plano no cambia. Además se probó a
 mano con una app WinForms (diálogo modal, atajo Enter) y con un formulario en
 Chrome.
+
+### Motor de Trex (macOS)
+
+Mismo catálogo, mismas respuestas y mismas reglas que en Windows, con la API de
+accesibilidad del sistema (`trex-cli/src/a11y/ax.rs` y `ax/sys.rs`). Lo que
+cambia:
+
+- **Permiso.** macOS exige el permiso de **Accesibilidad**. Se concede una vez a
+  trex, no a cada agente: en Ajustes → Integraciones, **Conceder permiso** abre
+  Ajustes del Sistema → Privacidad y seguridad → Accesibilidad, y al volver trex
+  lo comprueba solo. Los chats abiertos antes siguen sin la integración: hay que
+  abrir uno nuevo. Con la app sin permiso, `a11y-doctor --json` responde
+  `a11yPermissionMissing`.
+- **Permiso y actualizaciones.** macOS liga el permiso a la firma de la app. La de
+  trex es *ad hoc*, que por defecto cambia en cada versión, así que el paquete se
+  firma con su identificador como requisito (`identifier "com.trex.app"`, ver
+  `scripts/macos/codesign`). A cambio, otra app firmada a mano con ese mismo
+  identificador podría usar el permiso; un certificado de Apple lo evitaría. Al
+  pedirlo, trex borra antes su propio permiso anterior si ya no vale.
+- **Menús.** Un snapshot termina con los títulos de la barra de menús de la app.
+  `a11y_expand` sobre uno lee sus entradas sin abrirlo en pantalla, `a11y_find`
+  encuentra una por su nombre y `a11y_click` la ejecuta, todo sin traer la app al
+  frente. El menú de la manzana queda fuera: actúa sobre el sistema.
+- **Atajos.** `a11y_press` usa `cmd`, `option`, `ctrl` y `shift`. Si una entrada
+  de menú tiene ese atajo, se ejecuta la entrada, sin teclado ni foco. Algunas
+  apps apagan entradas mientras están detrás (Guardar, en Editor de Texto):
+  entonces la ventana pasa al frente un instante y se vuelve a intentar el menú.
+  Solo si ninguna entrada lo tiene, la tecla se envía a esa app. Se
+  rechazan los atajos del sistema (Spotlight, cambiar de app, cerrar sesión,
+  capturas) y las letras que en el teclado de la persona están en otro sitio
+  (AZERTY, QWERTZ, Dvorak).
+- **Ventanas que no se ven.** macOS solo da las del escritorio actual y las
+  minimizadas. Una ventana a pantalla completa o en otro escritorio no aparece, y
+  el motor lo explica (`NOT_EXPOSED`) si la app está abierta. Por lo mismo,
+  maximizar amplía la ventana y nunca la pone a pantalla completa.
+- **Escribir.** Antes de escribir, el campo toma el foco dentro de su ventana, sin
+  traerla al frente. Sin él, AppKit cambia el texto y no avisa a la app (un
+  buscador no busca) y Safari lo escribe en el campo que sí lo tiene. En la celda
+  de una tabla, además, se confirma; en un campo suelto no, porque Intro podría
+  enviar un formulario. Las fechas solo se leen.
+- **Safari, Chrome y Electron** publican sus páginas solo si se les pide. En Chrome
+  y Electron se activa la primera vez que se lee una de sus ventanas, tarda unos 2
+  segundos, y se apaga al terminar el chat.
+- **Finder.** Los iconos y las filas se eligen con `a11y_select` y se abren con
+  `a11y_click`; las demás acciones están en su menú contextual. Los nombres no se
+  editan: cambiaría lo que se ve y no el archivo.
+- **Aún no hay** capturas de ventanas, ni la cinta ni el marco que señalan dónde
+  actúa el agente.
+
+`trex-cli/tests/a11y_macos.rs` maneja una ventana AppKit real del propio proceso
+(detrás de las demás y sin activarse), que no necesita el permiso: valores,
+casillas, deslizadores, una tabla de 500 filas, menús, atajos y tamaño de la
+ventana. Los desplegables, los navegadores y las demás apps necesitan el permiso y
+se prueban a mano (en macOS 26: Safari, Chrome, una app Electron mínima, Finder,
+Editor de Texto y Calculadora).
 
 ### Antes: agent-desktop
 

@@ -2,6 +2,7 @@
 //
 // El backend expone comandos Tauri para gestionar sesiones PTY, detectar
 // Claude Code en el sistema y persistir la configuración del usuario.
+mod a11y_permission;
 mod accounts;
 mod antigravity;
 mod agent;
@@ -55,8 +56,8 @@ mod voice_playback;
 #[cfg(windows)]
 mod voice_speech;
 mod voice_wake;
-mod window_material;
 mod window_frame;
+mod window_material;
 mod memory;
 
 use agent::{AgentSpawnRequest, AgentSpawnResponse, AgentState};
@@ -438,8 +439,8 @@ pub fn run() {
         .manage(voice_live::LiveState::default())
         .manage(tray::TrayState::default())
         .setup(|app| {
-            remote::init(app.handle());
             window_frame::init(app.handle());
+            remote::init(app.handle());
             browser_bridge::init(app.handle());
             voice::init(app.handle());
             tray::init(app.handle());
@@ -479,6 +480,7 @@ pub fn run() {
             trex_cli::hyperframes_admin,
             trex_cli::trex_desktop_status,
             trex_cli::trex_a11y_status,
+            a11y_permission::trex_a11y_request_permission,
             trex_cli::trex_a11y_mcp_config,
             trex_cli::trex_a11y_windows,
             trex_cli::trex_a11y_save_scope,

@@ -42,5 +42,12 @@ const payload = join(root, 'src-tauri', 'installer', 'payload', windows ? 'trex-
 mkdirSync(dirname(payload), { recursive: true });
 copyFileSync(binary, `${payload}.tmp`);
 if (!windows) chmodSync(`${payload}.tmp`, 0o755);
+if (process.platform === 'darwin') {
+  // codesign only accepts the app if everything inside is already signed. The Apple
+  // Silicon linker signs what it builds; the Intel one does not.
+  const signed = spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', '--identifier', 'trex-agent', `${payload}.tmp`], { stdio: 'inherit', shell: false });
+  if (signed.error) throw signed.error;
+  if (signed.status !== 0) process.exit(signed.status ?? 1);
+}
 renameSync(`${payload}.tmp`, payload);
 console.log(`Trex CLI ${debug ? 'debug' : 'release'} payload refreshed.`);

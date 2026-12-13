@@ -63,7 +63,9 @@ El resultado queda en `src-tauri/target/release/bundle/`:
   Detalles y pruebas en [`src-tauri/installer/README.md`](../src-tauri/installer/README.md).
 - **Fedora**: un RPM con la app y Trex CLI; hay que compilar en Linux
   ([guía](fedora.md)).
-- **macOS**: `.dmg` para Apple Silicon, con firma ad hoc.
+- **macOS**: `.dmg` para Apple Silicon, con firma ad hoc. Usa `npm run tauri`, no
+  `npx tauri`: pasa por `scripts/tauri.mjs`, que firma la app con una identidad
+  que no cambia entre versiones para que conserve el permiso de Accesibilidad.
 
 También puedes generarlos en GitHub Actions: pestaña **Actions → Installers → Run
 workflow**. Al subir una etiqueta (`git tag v0.2.0 && git push origin v0.2.0`), los

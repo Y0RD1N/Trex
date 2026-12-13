@@ -1,0 +1,30 @@
+#!/bin/sh
+# Firma de trex.app sin certificado, con identidad fija.
+#
+# `scripts/tauri.mjs` pone esta carpeta delante en el PATH, así que Tauri llama aquí en
+# vez de a /usr/bin/codesign. Una firma ad hoc identifica a la app por el hash de su
+# ejecutable: cada versión es otra app para macOS y pierde el permiso de Accesibilidad.
+# Aquí se le pone como requisito su identificador, que no cambia entre versiones.
+#
+# A cambio, otra app firmada a mano con el mismo identificador pasaría por trex. Con un
+# certificado de Apple esto sobra: con él no se añade nada y manda su requisito.
+adhoc=
+previous=
+target=
+for argument in "$@"; do
+  case "$previous" in
+    -s | --sign) [ "$argument" = "-" ] && adhoc=1 ;;
+  esac
+  previous=$argument
+  target=$argument
+done
+
+case "$target" in
+  *.app | *.app/)
+    if [ -n "$adhoc" ]; then
+      identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$target/Contents/Info.plist") || exit 1
+      exec /usr/bin/codesign -r="designated => identifier \"$identifier\"" "$@"
+    fi
+    ;;
+esac
+exec /usr/bin/codesign "$@"

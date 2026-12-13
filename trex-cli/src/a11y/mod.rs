@@ -1,7 +1,7 @@
 //! Motor de accesibilidad propio de Trex (experimental).
 //!
 //! Lee y maneja las aplicaciones a través del árbol de accesibilidad del sistema
-//! (UI Automation en Windows, AT-SPI en Linux), sin mover el ratón ni escribir con el teclado de
+//! (UI Automation en Windows, AT-SPI en Linux, AXUIElement en macOS), sin mover el ratón ni escribir con el teclado de
 //! la persona. Es independiente del control de computadora (capturas y
 //! entrada real): la persona elige cuál usar.
 //!
@@ -15,13 +15,14 @@
 //! - el árbol se devuelve como texto compacto con referencias `@s1:e4`, mucho
 //!   más corto que JSON, y cada acción dice qué cambió (elementos y ventanas
 //!   nuevos, ya con referencia), sin tener que releer la ventana;
-//! - un resaltado translúcido marca dónde actúa, sin bloquear el ratón (Windows:
-//!   Wayland no deja dibujar sobre otras ventanas);
+//! - un resaltado translúcido marca dónde actúa, sin bloquear el ratón (solo en
+//!   Windows);
 //! - varios agentes no actúan a la vez sobre la misma ventana (`locks`);
 //! - los atajos de teclado solo existen si se permiten en Ajustes (`--keyboard`).
 //!
 //! Este archivo es común a todas las plataformas (catálogo, formato y servidor
-//! MCP); el motor de Windows está en `uia.rs` y el de Linux en `atspi.rs`.
+//! MCP); el motor de Windows está en `uia.rs`, el de Linux en `atspi.rs` y el de
+//! macOS en `ax.rs`.
 use anyhow::Result;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -41,6 +42,8 @@ pub mod locks;
 mod uia;
 #[cfg(target_os = "linux")]
 mod atspi;
+#[cfg(target_os = "macos")]
+mod ax;
 
 /// Herramientas de lectura (todas, también al planificar).
 pub const READ_TOOLS: [&str; 6] = ["snapshot", "find", "get", "list_windows", "wait", "status"];
@@ -280,32 +283,42 @@ fn execute_batch(steps: &[Value], guarded: bool, cancel: &AtomicBool, mut run: i
 // --- Catálogo ----------------------------------------------------------------------
 
 /// Ejemplos de apps de esta plataforma para las descripciones.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const APP_EXAMPLE: &str = "Process name (notepad)";
 #[cfg(target_os = "linux")]
 const APP_EXAMPLE: &str = "Process or app name (gnome-text-editor, nautilus)";
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+const APP_EXAMPLE: &str = "App name (safari, textedit)";
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const LAUNCH_DESCRIPTION: &str = "Open an application (notepad, calc, a path or a document) without activating it when the app allows, and report its new windows.";
 #[cfg(target_os = "linux")]
 const LAUNCH_DESCRIPTION: &str = "Open an application (a program such as gnome-text-editor, an installed app name such as Calculator, a path or a document) and report its new windows.";
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+const LAUNCH_DESCRIPTION: &str = "Open an application (an app name such as TextEdit or Calculator, a bundle path, a document or a link) without bringing it to the front, and report its new windows.";
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const PRESS_DESCRIPTION: &str = "Send a real key combination (ctrl+s, alt+f, enter) to a window or element. It briefly brings the window to the front and uses the keyboard, only while the user is not typing, then returns the focus. Use it only when no semantic action exists.";
 #[cfg(target_os = "linux")]
 const PRESS_DESCRIPTION: &str = "Send a real key combination (ctrl+s, alt+f, enter) to a window or element. Only into the window that is already active (Linux cannot bring windows to the front) and only while the user is not typing; the first time, the desktop asks the user for permission. Use it only when no semantic action exists.";
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+const PRESS_DESCRIPTION: &str = "Run a keyboard shortcut (cmd+s, cmd+shift+n, enter) in a window or element. When a menu item of the app has that shortcut, its menu item is used, without keyboard or focus; otherwise it briefly brings the window to the front and uses the keyboard, only while the user is not typing, then returns the focus. Use it only when no semantic action exists.";
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const SCROLL_DESCRIPTION: &str = "Scroll to read or reach more: pass ref_id to scroll its nearest scrollable container, or a window (window_id/app) to scroll its \
 main content. Uses the app's own scrolling, or mouse-wheel messages sent to the window when it has none (the user's pointer never moves). The \
 response lists what came into view, with refs.";
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const SCROLL_DESCRIPTION: &str = "Scroll to read or reach more: pass ref_id to scroll its nearest scrollable container, or a window (window_id/app) to scroll its \
 main content. Uses the app's accessible scroll bars, or brings the next off-screen element into view when there are none (web pages); the user's \
 pointer never moves. The response lists what came into view, with refs.";
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const SCROLL_TO_DESCRIPTION: &str = "Bring an element that is off screen into view (any ref; uses mouse-wheel messages when the app has no scroll support) and report \
 what came into view.";
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const SCROLL_TO_DESCRIPTION: &str = "Bring an element that is off screen into view (any ref; uses the app's own scrolling or its panel's scroll bar) and report what \
 came into view.";
+#[cfg(not(target_os = "macos"))]
+const KEYS_DESCRIPTION: &str = "For example ctrl+s, ctrl+shift+n, alt+f4, enter, f5. No Windows-key shortcuts.";
+#[cfg(target_os = "macos")]
+const KEYS_DESCRIPTION: &str = "For example cmd+s, cmd+shift+n, option+up, enter, f5. Use cmd, not ctrl, for the usual shortcuts. No system shortcuts (Spotlight, app switcher, log out).";
 
 fn window_target() -> Value {
     json!({
@@ -403,7 +416,7 @@ fn definition(tool: &str) -> (&'static str, Value, Vec<&'static str>) {
                     "after": {"type": "object", "description": "a11y_wait state, value or presence condition. Waits up to 2000 ms by default."}
                 }, "required": ["tool"]}}}), vec!["steps"]),
         "press" => (PRESS_DESCRIPTION,
-            with(with(window_target(), reference()), json!({"keys": {"type": "string", "description": "For example ctrl+s, ctrl+shift+n, alt+f4, enter, f5. No Windows-key shortcuts."}})), vec!["keys"]),
+            with(with(window_target(), reference()), json!({"keys": {"type": "string", "description": KEYS_DESCRIPTION}})), vec!["keys"]),
         _ => ("", json!({}), vec![]),
     };
     let schema = json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false});
@@ -434,17 +447,25 @@ fn tools_with_capture(mode: &str, keyboard: bool, screenshot: bool) -> Vec<Value
 pub fn instructions(mode: &str, keyboard: bool) -> String {
     let permissions = if mode == "plan" {
         "This process is read-only: only observation tools are available."
+    } else if keyboard && cfg!(target_os = "macos") {
+        "Actions follow the host agent's permission policy. a11y_press runs shortcuts such as cmd+s, through the app's menus when it can and with the real keyboard otherwise; prefer menus and buttons when they exist."
     } else if keyboard {
         "Actions follow the host agent's permission policy. a11y_press uses the real keyboard for shortcuts such as ctrl+s; prefer menus and buttons when they exist."
     } else {
         "Actions follow the host agent's permission policy. Keyboard shortcuts are disabled; use menus and buttons."
+    };
+    let platform = if cfg!(target_os = "macos") {
+        " A snapshot ends with the titles of the app's menu bar: a11y_expand on one lists its items with refs without opening it on screen, and a11y_find \
+finds an item by name."
+    } else {
+        ""
     };
     format!(
         "Trex accessibility engine (experimental) operates desktop apps through the operating system accessibility tree. It never moves the user's \
 mouse, never types on their keyboard and never brings windows to the front, so the user can keep working. Loop: a11y_list_windows, then \
 a11y_snapshot of one window (compact text; each line is `@ref role \"name\" states [actions]`; line breaks inside text appear as ⏎), act on a \
 fresh @ref, and read the result in the tool response: state changes are verified, and it lists what changed (new elements with refs, new \
-windows, changed values or focus), so use those refs directly instead of taking another snapshot. Several actions in a row (filling a form) \
+windows, changed values or focus), so use those refs directly instead of taking another snapshot.{platform} Several actions in a row (filling a form) \
 go in one a11y_batch call. To read a page or document use a11y_snapshot with format:\"text\" (no refs, much shorter); to reach content beyond \
 the window (long lists, hidden bars) use a11y_scroll or a11y_scroll_to: they report what came into view. Refs expire after a few snapshots. \
 USER_ACTIVE means the user kept working in that window: wait (a11y_wait) and retry. WINDOW_BUSY means another Trex agent is using that window. NOT_KEPT means the app did not keep \
@@ -1003,7 +1024,7 @@ where
 
 /// El motor de esta plataforma, si Trex lo tiene.
 pub fn available() -> bool {
-    cfg!(any(windows, target_os = "linux"))
+    cfg!(any(windows, target_os = "linux", target_os = "macos"))
 }
 
 pub fn window_inventory() -> Result<Value> {
@@ -1011,8 +1032,13 @@ pub fn window_inventory() -> Result<Value> {
     return uia::UiaEngine::new(false)?.inventory().map_err(|error| anyhow::anyhow!(error.message));
     #[cfg(target_os = "linux")]
     return Ok(atspi::AtspiEngine::new(false)?.inventory());
-    #[cfg(not(any(windows, target_os = "linux")))]
-    anyhow::bail!("window inventory is only available on Windows and Linux");
+    #[cfg(target_os = "macos")]
+    {
+        anyhow::ensure!(ax::probe().is_none(), "macOS has not granted trex the Accessibility permission");
+        Ok(ax::AxEngine::new(false)?.inventory())
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    anyhow::bail!("window inventory is not available on this system");
 }
 
 /// Por qué el motor no se puede usar ahora en este equipo, o None si se puede.
@@ -1022,8 +1048,17 @@ pub fn unavailable_reason() -> Option<&'static str> {
     return None;
     #[cfg(target_os = "linux")]
     return atspi::probe();
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    return ax::probe();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     return Some("unsupportedPlatform");
+}
+
+/// El motor de macOS sin servidor, para la prueba que lo usa sobre su propia ventana.
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub fn macos_engine(keyboard: bool) -> Result<impl Engine> {
+    ax::AxEngine::new(keyboard)
 }
 
 pub fn serve(mode: &str, keyboard: bool, _screenshot: bool, _scope: Option<PathBuf>) -> Result<()> {
@@ -1038,8 +1073,13 @@ pub fn serve(mode: &str, keyboard: bool, _screenshot: bool, _scope: Option<PathB
         let stdin = std::io::stdin();
         serve_with_grace(move || atspi::AtspiEngine::new(keyboard), mode, keyboard, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    anyhow::bail!("the Trex accessibility engine is only available on Windows and Linux")
+    #[cfg(target_os = "macos")]
+    {
+        let stdin = std::io::stdin();
+        serve_with_grace(move || ax::AxEngine::new(keyboard), mode, keyboard, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    anyhow::bail!("the Trex accessibility engine is not available on this system")
 }
 
 #[cfg(test)]

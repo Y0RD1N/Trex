@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { a11yStatus, blenderBridge, desktopStatus, formatError, githubConnectionStatus, hyperframesAdmin, integrationDependencies, type A11yStatus, type DesktopStatus, type GitHubConnectionStatus, type IntegrationDependencies } from "../api";
+import { a11yRequestPermission, a11yStatus, blenderBridge, desktopStatus, formatError, githubConnectionStatus, hyperframesAdmin, integrationDependencies, type A11yStatus, type DesktopStatus, type GitHubConnectionStatus, type IntegrationDependencies } from "../api";
 import { describeBridge, type BlenderBridgeStatus, type BridgeAction } from "../blenderBridge";
 import { describeHyperframes, type HyperframesAction, type HyperframesStatus } from "../hyperframesStatus";
 import "./BrowserSettings.css";
@@ -47,6 +47,7 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
   const [desktopError, setDesktopError] = useState<string | null>(null);
   const [a11y, setA11y] = useState<A11yStatus | null>(null);
   const [a11yError, setA11yError] = useState<string | null>(null);
+  const [askingPermission, setAskingPermission] = useState(false);
   const [bridge, setBridge] = useState<BlenderBridgeStatus | null>(null);
   const [bridgeBusy, setBridgeBusy] = useState<BridgeAction | null>(null);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
@@ -75,6 +76,21 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
       .catch(reason => { if (current) setA11yError(formatError(reason)); });
     return () => { current = false; };
   }, [revision]);
+  // El permiso se concede en Ajustes del Sistema: al volver a trex se comprueba solo.
+  const permissionMissing = a11y?.reason === "a11yPermissionMissing";
+  useEffect(() => {
+    if (!permissionMissing) return;
+    let current = true;
+    const recheck = () => void a11yStatus().then(result => { if (current) setA11y(result); }).catch(() => undefined);
+    window.addEventListener("focus", recheck);
+    return () => { current = false; window.removeEventListener("focus", recheck); };
+  }, [permissionMissing]);
+  const askPermission = async () => {
+    setAskingPermission(true); setA11yError(null);
+    try { await a11yRequestPermission(); }
+    catch (reason) { setA11yError(formatError(reason)); }
+    finally { setAskingPermission(false); }
+  };
   useEffect(() => {
     let current = true;
     setDesktop(null); setDesktopError(null);
@@ -105,11 +121,12 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
   const summary = describeBridge(bridge);
   const hyperframesSummary = describeHyperframes(hyperframes, !!cwd);
   const guide = (url: string) => void openUrl(url).catch(reason => setError(formatError(reason)));
-  // El motor de accesibilidad va dentro de Trex (Windows y Linux): no hay nada que instalar.
+  // El motor de accesibilidad va dentro de Trex: no hay nada que instalar.
   const engineReady = a11y?.available === true;
   const linux = a11y?.platform === "linux";
-  const engineLabel = !a11y && !a11yError ? "Comprobando…" : engineReady ? "Motor de Trex listo" : a11yError ? "Revisar instalación"
-    : a11y?.reason === "a11yBusUnavailable" || a11y?.reason === "sessionBusUnavailable" ? "Bus de accesibilidad no disponible" : "Solo en Windows y Linux";
+  const mac = a11y?.platform === "macos";
+  const engineLabel = !a11y && !a11yError ? "Comprobando…" : engineReady ? "Motor de Trex listo" : permissionMissing ? "Falta el permiso de macOS" : a11yError ? "Revisar instalación"
+    : a11y?.reason === "a11yBusUnavailable" || a11y?.reason === "sessionBusUnavailable" ? "Bus de accesibilidad no disponible" : "No disponible en este sistema";
   const checkGithub = async () => {
     setCheckingGithub(true); setError(null);
     try { setGithub(await githubConnectionStatus()); }
@@ -131,17 +148,22 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
       {desktopEnabled && <p className="browser-settings-note">La pantalla se envía al proveedor del modelo.</p>}
     </div>
     <div className="browser-settings-card integration-a11y">
-      <div className="browser-settings-heading"><div><h4>Control por accesibilidad <span className="integration-badge">Experimental</span><SettingInfo text={`Los agentes leen los controles de las ventanas y actúan sobre ellos sin mover tu ratón, así puedes seguir trabajando. ${linux ? "En Linux usa AT-SPI." : "Un marco naranja muestra dónde actúan."} Si usas esa misma ventana, esperan. Se detiene con «Detener» o Esc.`} /></h4></div>
+      <div className="browser-settings-heading"><div><h4>Control por accesibilidad <span className="integration-badge">Experimental</span><SettingInfo text={`Los agentes leen los controles de las ventanas y actúan sobre ellos sin mover tu ratón, así puedes seguir trabajando. ${linux ? "En Linux usa AT-SPI." : mac ? "Las ventanas a pantalla completa o en otro escritorio no se ven." : "Un marco naranja muestra dónde actúan."} Si usas esa misma ventana, esperan. Se detiene con «Detener» o Esc.`} /></h4></div>
         <span className={`browser-settings-status${engineReady ? " is-ready" : ""}`} role="status">{engineLabel}</span></div>
       <label className="browser-settings-toggle"><span><strong>Activar en chats nuevos</strong></span><input type="checkbox" role="switch" aria-label="Activar el control por accesibilidad para los agentes" checked={a11yEnabled} onChange={event => onA11yChange(event.currentTarget.checked)} /></label>
       <label className="browser-settings-toggle integration-keyboard"><span><strong>Permitir atajos de teclado <SettingInfo text={linux
         ? "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando y solo en la ventana activa; la primera vez el escritorio te pide permiso."
+        : mac ? "Para lo que no tiene botón (⌘S, F5…). Si el atajo está en un menú de la app, usa el menú sin tocar el teclado. Si no, y solo si no estás tecleando, trae la ventana al frente un instante, pulsa y te devuelve el foco."
         : "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando: trae la ventana al frente un instante, pulsa y te devuelve el foco."} /></strong></span><input type="checkbox" role="switch" aria-label="Permitir atajos de teclado en el control por accesibilidad" checked={a11yKeyboard} onChange={event => onA11yKeyboardChange(event.currentTarget.checked)} /></label>
       {a11y?.windowCapture && <label className="browser-settings-toggle">
         <span><strong>Permitir capturas de ventanas <SettingInfo text="Los agentes pueden pedir una imagen de una ventana concreta, sin cambiar el foco. Se aplica al abrir o reiniciar un chat con accesibilidad activa." /></strong></span>
         <input type="checkbox" role="switch" aria-label="Permitir capturas de ventanas" disabled={!a11yEnabled} checked={a11yWindowCapture} onChange={event => onA11yWindowCaptureChange(event.currentTarget.checked)} />
       </label>}
       {a11yError && <p className="browser-settings-error" role="alert">{a11yError}</p>}
+      {permissionMissing && <div className="browser-settings-foot">
+        <span>macOS pide tu permiso para que trex lea y maneje otras apps. Activa trex en Privacidad y seguridad → Accesibilidad y vuelve aquí.</span>
+        <button type="button" className="btn btn-small" disabled={askingPermission} onClick={() => void askPermission()}>{askingPermission ? "Abriendo…" : "Conceder permiso"}</button>
+      </div>}
       {a11y && !engineReady && linux && <p className="browser-settings-note">Falta el bus de accesibilidad: instala at-spi2-core.</p>}
       {a11yEnabled && <p className="browser-settings-note">{a11yWindowCapture && a11y?.windowCapture
         ? "El texto y las capturas solicitadas se envían al proveedor del modelo. Trex tapa los campos que la app identifica como contraseña. Otros datos privados visibles pueden aparecer en la imagen."

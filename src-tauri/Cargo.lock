@@ -5237,6 +5237,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bzip2 0.6.1",
+ "core-foundation",
  "futures-util",
  "getrandom 0.3.4",
  "if-addrs",

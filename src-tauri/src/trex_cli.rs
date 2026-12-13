@@ -1013,7 +1013,10 @@ fn a11y_ready(status: &serde_json::Value) -> Result<(), String> {
         Some("a11yBusUnavailable") | Some("sessionBusUnavailable") => {
             "El bus de accesibilidad (AT-SPI) no responde: instala at-spi2-core e inicia sesión en un escritorio gráfico.".into()
         }
-        _ => "El control por accesibilidad solo está disponible en Windows y Linux.".into(),
+        Some("a11yPermissionMissing") => {
+            "macOS aún no le ha dado a trex el permiso de Accesibilidad. Concédelo en Ajustes → Integraciones → Control por accesibilidad y abre un chat nuevo.".into()
+        }
+        _ => "El control por accesibilidad no está disponible en este sistema.".into(),
     })
 }
 
@@ -1033,7 +1036,8 @@ mod a11y_engine_tests {
     #[test]
     fn the_builtin_engine_is_used_where_it_exists() {
         assert_eq!(a11y_ready(&json!({"available": true, "engine": "trex"})), Ok(()));
-        assert!(a11y_ready(&json!({"available": false, "engine": "trex", "reason": "unsupportedPlatform"})).unwrap_err().contains("solo está disponible en Windows y Linux"));
+        assert!(a11y_ready(&json!({"available": false, "engine": "trex", "reason": "unsupportedPlatform"})).unwrap_err().contains("no está disponible en este sistema"));
+        assert!(a11y_ready(&json!({"available": false, "engine": "trex", "platform": "macos", "reason": "a11yPermissionMissing"})).unwrap_err().contains("permiso de Accesibilidad"));
         assert!(a11y_ready(&json!({"available": false, "engine": "trex", "platform": "linux", "reason": "a11yBusUnavailable"})).unwrap_err().contains("AT-SPI"));
         // Un Trex CLI anterior respondía con otro formato: no se da por disponible.
         assert!(a11y_ready(&json!({"native": {"available": true}})).is_err());

@@ -139,7 +139,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Accessibility control with Trex's built-in engine (Windows), as an MCP server.
+    /// Accessibility control with Trex's built-in engine, as an MCP server.
     A11yMcp {
         #[arg(long, value_parser = ["plan", "full"])]
         mode: String,
