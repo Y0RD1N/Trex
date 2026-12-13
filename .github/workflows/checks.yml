@@ -1,4 +1,4 @@
-name: Windows and Linux checks
+name: Windows, Linux and macOS checks
 
 on:
   push:
@@ -54,6 +54,25 @@ jobs:
       - name: Native backend tests (Windows)
         if: runner.os == 'Windows'
         run: pwsh -NoProfile -File scripts/cargo-test-windows.ps1
+
+  macos:
+    name: macOS accessibility engine and signing
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rust toolchain
+        run: rustup update stable --no-self-update
+      # It drives a real AppKit window of its own process, which needs no permission.
+      - name: Accessibility engine
+        run: |
+          cargo +stable test --locked --manifest-path trex-cli/Cargo.toml --lib a11y
+          cargo +stable test --locked --manifest-path trex-cli/Cargo.toml --test a11y_macos
+      - name: App identity across versions
+        run: node --test scripts/macos-signing.test.mjs
 
   fedora:
     name: Fedora 44 native components and RPM

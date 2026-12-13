@@ -109,6 +109,8 @@ jobs:
           dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg)
           "$app/Contents/MacOS/trex-agent" --version
           codesign --verify --deep --strict --verbose=2 "$app"
+          # The identity macOS ties permissions (Accessibility) to must not change between versions.
+          codesign -d -r- "$app" 2>/dev/null | grep -Fx 'designated => identifier "com.trex.app"'
           hdiutil verify "$dmg"
           mount=$(mktemp -d)
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
