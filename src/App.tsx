@@ -89,7 +89,7 @@ import { syncWindowMaterial } from "./windowMaterial";
 import { applyTimeFormat } from "./timeFormat";
 import { agentPermissionOptions, defaultAgentPermission, validAgentPermission } from "./agentPermissions";
 import type { ClipboardContent } from "./paste";
-import { canResume, listProfileConversations, resumedLaunch, validAcpId, validConversationId } from "./conversations";
+import { canResume, conversationTab, listProfileConversations, resumedLaunch, validAcpId, validConversationId } from "./conversations";
 import { codexChatSupported } from "./codexChat";
 import { EFFORT_LEVELS, modelDescription, modelName, normalizeEffortChoice, normalizeModelChoice } from "./chatState";
 import { loadProfileModels } from "./profileModels";
@@ -249,7 +249,7 @@ function AppShell() {
   const [usageOpen,setUsageOpen] = useState(false);
   // El uso vive en la pestaña «Uso» del chat; sin un chat a la vista, en su ventana.
   const openUsage = useCallback(() => { if (!requestUsagePanel()) setUsageOpen(true); }, []);
-  const [recoveryOpen,setRecoveryOpen] = useState(false);
+  const [recoveryProject,setRecoveryProject] = useState<Project | null>(null);
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection | null>(null);
   const [chatJump, setChatJump] = useState<{ session: string; jump: ChatJump } | null>(null);
   const workspaceSurfaceRef = useRef<HTMLDivElement>(null);
@@ -286,7 +286,7 @@ function AppShell() {
   const palettePresence = usePresence(paletteOpen ? true : null, 160, paletteSurfaceRef);
   const launcherPresence = usePresence(launcherOpen ? true : null, 160, launcherSurfaceRef);
   const usagePresence = usePresence(usageOpen ? true : null, 160, usageSurfaceRef);
-  const recoveryPresence = usePresence(recoveryOpen ? true : null, 160, recoverySurfaceRef);
+  const recoveryPresence = usePresence(recoveryProject, 160, recoverySurfaceRef);
   const handoffPresence = usePresence(handoffDialog, 160, handoffSurfaceRef);
   const workflowPresence = usePresence(workflowProject, 160, workflowSurfaceRef);
   const imagePreviewPresence = usePresence(imagePreview, 160, imagePreviewSurfaceRef);
@@ -654,6 +654,13 @@ function AppShell() {
     const lastTab = [...tabsRef.current].reverse().find(tab => tab.projectId === projectId && savedPanes?.includes(tab.id)) ??
       [...tabsRef.current].reverse().find(tab => tab.projectId === projectId);
     if (lastTab) setActiveTabId(lastTab.id);
+  }, []);
+
+  /** Chats anteriores de un proyecto: el de la barra lateral en el que se pidió o el activo. */
+  const openRecovery = useCallback((projectId?: string) => {
+    const current = configRef.current;
+    const project = current?.projects.find(item => item.id === (projectId ?? current.ui.activeProjectId));
+    if (project) setRecoveryProject(project);
   }, []);
 
   const addProject = useCallback(async () => {
@@ -1594,7 +1601,7 @@ function AppShell() {
       focusSearch,
       commandPalette: () => setPaletteOpen(true),
       openProject: () => setLauncherOpen(true),
-      recoverSessions: () => { if (configRef.current?.ui.activeProjectId) setRecoveryOpen(true); },
+      recoverSessions: () => openRecovery(),
       toggleSplit,
       focusOtherPane,
       toggleSidebar,
@@ -1887,7 +1894,7 @@ function AppShell() {
     {id:"attention",label:"Bandeja de atención",group:"Conversaciones",run:()=>setWorkspaceSection("attention")},
     {id:"search-chat-content",label:"Buscar en conversaciones",group:"Conversaciones",run:()=>setWorkspaceSection("search")},
     {id:"deliveries",label:"Entregables del proyecto",group:"Conversaciones",run:()=>setWorkspaceSection("files"),disabled:!activeProject},
-    {id:"recover",label:"Recuperar conversación",group:"Acciones",shortcut:config.settings.shortcuts.recoverSessions,run:()=>setRecoveryOpen(true),disabled:!activeProject},
+    {id:"recover",label:"Recuperar conversación",group:"Acciones",shortcut:config.settings.shortcuts.recoverSessions,run:()=>openRecovery(),disabled:!activeProject},
     {id:"usage",label:"Ver uso de las cuentas",detail:"Sesión de 5 horas y semana de cada perfil",group:"Acciones",run:openUsage},
     {id:"settings",label:"Abrir ajustes",group:"Acciones",shortcut:config.settings.shortcuts.toggleSettings,run:openSettings},
     {id:"theme",label:"Cambiar tema claro / oscuro",group:"Acciones",shortcut:config.settings.shortcuts.toggleTheme,run:toggleTheme},
@@ -1927,6 +1934,7 @@ function AppShell() {
         onQuickOpen={(projectId, profileId) => openTab(projectId, profileId)}
         onWorkflow={projectId => openWorkflow(projectId)}
         onNewShell={projectId => openTab(projectId, null)}
+        onRecover={openRecovery}
         selectedSubagent={selectedSubagent}
         onSelectSubagent={(projectId, choice) => {
           subagentTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1987,7 +1995,7 @@ function AppShell() {
           onCommandPalette={() => setPaletteOpen(true)}
           onAttention={() => setWorkspaceSection("attention")}
           waitingCount={tabs.filter(tab => tab.activity === "waiting" && !tab.exited).length}
-          onRecover={() => setRecoveryOpen(true)}
+          onRecover={() => openRecovery()}
           onChangeSplit={changeSplit}
           splitDirection={displayedSplit?.direction ?? null}
           shortcuts={config.settings.shortcuts}
@@ -2207,15 +2215,17 @@ function AppShell() {
         surfaceRef={launcherSurfaceRef} entering={launcherPresence.entering} leaving={launcherPresence.leaving} /></Suspense>}
       {usagePresence.value && <Suspense fallback={null}><UsageDialog settings={config.settings} onClose={()=>setUsageOpen(false)}
         surfaceRef={usageSurfaceRef} entering={usagePresence.entering} leaving={usagePresence.leaving} /></Suspense>}
-      {recoveryPresence.value && activeProject && <Suspense fallback={null}><RecoverConversations project={activeProject} settings={config.settings} onClose={()=>setRecoveryOpen(false)}
-        surfaceRef={recoverySurfaceRef} entering={recoveryPresence.entering} leaving={recoveryPresence.leaving} onResume={(profile,conversation)=>{
+      {recoveryPresence.value && <Suspense fallback={null}><RecoverConversations project={recoveryPresence.value} settings={config.settings} profiles={availableProfiles}
+        defaultProfileId={preferredProfile.id} tabs={tabs} onClose={()=>setRecoveryProject(null)}
+        surfaceRef={recoverySurfaceRef} entering={recoveryPresence.entering} leaving={recoveryPresence.leaving} onResume={(project,profile,conversation)=>{
         const surface = recoverySurfaceRef.current;
-        setRecoveryOpen(false);
+        setRecoveryProject(null);
         // La sesión recibe el foco cuando la ventana de recuperación ya ha
         // liberado el fondo, también si el proceso arranca inmediatamente.
         requestAnimationFrame(() => waitForMotion(surface, () => requestAnimationFrame(() => {
-          const existing=tabsRef.current.find(tab=>!tab.exited && tab.profileId===profile.id && tab.conversationId===conversation.id);
-          if(existing) setActiveTabId(existing.id); else { try { openTab(activeProject.id,profile.id,conversation); } catch(error) { showToast(formatError(error)); } }
+          const existing=conversationTab(tabsRef.current,profile.id,conversation.id);
+          if(existing) { selectProject(existing.projectId); setActiveTabId(existing.id); }
+          else { try { openTab(project.id,profile.id,conversation); } catch(error) { showToast(formatError(error)); } }
         })));
       }} /></Suspense>}
       {shownImagePreview && <FeatureDialog title="Vista previa de la captura" onClose={()=>dismissImage(false)}

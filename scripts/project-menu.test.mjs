@@ -57,6 +57,7 @@ function harness({ peek = false, profiles = [] } = {}) {
     profiles, activeProjectId: "active", activeTabId: null, tabs: [], sidebarWidth: 260, sidebarCollapsed: peek,
     claudeInfo: { found: true }, search: "", shortcuts: helpers["../shortcuts"].DEFAULT_SHORTCUTS, themeMode: "light", searchInputRef: { current: null }, updates: [],
     onNewShell: projectId => actions.push(["terminal", projectId]), onWorkflow: projectId => actions.push(["workflow", projectId]),
+    onRecover: projectId => actions.push(["recover", projectId]),
     onQuickOpen: (projectId, profileId) => actions.push(["profile", projectId, profileId]), onSelect: projectId => actions.push(["select", projectId]),
     onSearchChange: noop, onAdd: noop, onSelectSession: noop, onCloseSession: noop, onRenameSession: noop, onRename: noop, onToggleFavorite: noop,
     onReorder: move => actions.push(["reorder", move]),
@@ -81,6 +82,12 @@ test("terminal from an inactive project's menu targets that project and expands 
 test("workflow from an inactive project's menu keeps its identity and closes the floating sidebar", () => {
   const h = harness({ peek: true }); h.open(); h.choose("Configurar flujo de agentes…");
   assert.deepEqual(h.actions, [["workflow", "target"]]); assert.equal(h.menu.props.anchor, null); assert.equal(h.hides, 1);
+});
+
+test("previous chats open for the project whose menu was used, even if it is not the active one", () => {
+  const h = harness({ peek: true }); h.open(); h.choose("Recuperar chat anterior…");
+  assert.deepEqual(h.actions, [["recover", "target"]]); assert.equal(h.menu.props.anchor, null); assert.equal(h.hides, 1);
+  assert.equal(h.props.activeProjectId, "active");
 });
 
 test("new project actions coexist with profile shortcuts, including a project with no open tabs", () => {

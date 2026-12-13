@@ -29,7 +29,7 @@ const { DEFAULT_SHORTCUTS, bindingError, normalizeShortcuts, matchesShortcut } =
   await module("shortcuts");
 const { parseShortcut } = await module("paste");
 const { visibleSplit, clampSplitRatio, normalizeSplitLayout, createSplitLayout, replaceSplitPane, splitPaneStyle } = await module("splitLayout");
-const { canResume, resumedLaunch, validConversationId } =
+const { canResume, conversationTab, resumedLaunch, validConversationId } =
   await module("conversations");
 const { normalizeConfig } = await module("api");
 const { moveWithinGroup } = await module("sidebarOrder");
@@ -201,6 +201,15 @@ test("recuperar por ID conserva la cuenta, el shell y las opciones del perfil", 
   assert(!canResume({ ...launch, args: "resume --last" }, "codex"));
   assert.throws(() => resumedLaunch(launch, "claude", "id; rm -rf /"));
   assert(!validConversationId("../../session"));
+});
+test("una conversación ya abierta se reconoce por su cuenta y solo mientras el chat vive", () => {
+  const tabs = [
+    { id: "ended", exited: true, profileId: "claude", conversationId: "a" },
+    { id: "other-account", exited: false, profileId: "claude2", conversationId: "a" },
+    { id: "live", exited: false, profileId: "claude", conversationId: "a" },
+  ];
+  assert.equal(conversationTab(tabs, "claude", "a")?.id, "live");
+  assert.equal(conversationTab(tabs.slice(0, 2), "claude", "a"), undefined);
 });
 test("la configuración antigua migra y la nueva conserva atajos, paneles e IDs de conversaciones", () => {
   const old = normalizeConfig({});

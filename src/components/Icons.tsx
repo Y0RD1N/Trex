@@ -430,6 +430,11 @@ export function GaugeIcon({ size = 16, strokeWidth = 1.6, level = "default" }: I
   return <svg {...svgProps(size, strokeWidth)}><path d="M4.2 17.5a8.5 8.5 0 1 1 15.6 0" /><path d={GAUGE_NEEDLE[level]} /><circle cx="12" cy="14" r="1.4" /></svg>;
 }
 
+/** Reloj con flecha hacia atrás: los chats anteriores de un proyecto. */
+export function HistoryIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
+  return <svg {...svgProps(size, strokeWidth)}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 8.5" /><path d="M4.5 4.5v4h4M12 8v4l2.8 1.7" /></svg>;
+}
+
 export function RefreshIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   return <svg {...svgProps(size, strokeWidth)}><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" /></svg>;
 }

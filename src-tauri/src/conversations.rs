@@ -72,11 +72,62 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
 fn clean_title(value: &str) -> String {
     value
         .chars()
-        .filter(|c| !c.is_control())
+        .map(|c| if c.is_control() { ' ' } else { c })
         .take(160)
         .collect::<String>()
         .trim()
         .to_string()
+}
+/// Título a partir de lo que escribió la persona: sin los avisos de otras sesiones ni las marcas
+/// «[Imagen 1]» que trex antepone. Vacío si el texto lo puso el asistente y no ella.
+pub(crate) fn prompt_title(text: &str) -> String {
+    let mut rest = text.trim_start();
+    if let Some(notes) = rest.strip_prefix("[Trex · otras sesiones de este proyecto]") {
+        rest = notes.split_once("[/Trex]").map_or("", |(_, typed)| typed.trim_start());
+    }
+    while let Some((number, typed)) = rest.strip_prefix("[Imagen ").and_then(|tail| tail.split_once(']')) {
+        if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+            break;
+        }
+        rest = typed.trim_start();
+    }
+    if ["<", "Caveat:", "# AGENTS.md instructions"].iter().any(|mark| rest.starts_with(mark)) {
+        return String::new();
+    }
+    clean_title(rest)
+}
+/// Primer texto con título de un mensaje; una imagen deja delante un bloque que solo dice «[Imagen 1]».
+fn message_title(content: &Value) -> String {
+    if let Some(text) = content.as_str() {
+        return prompt_title(text);
+    }
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|block| matches!(block["type"].as_str(), Some("text" | "input_text")))
+        .filter_map(|block| block["text"].as_str())
+        .map(prompt_title)
+        .find(|title| !title.is_empty())
+        .unwrap_or_default()
+}
+/// Carpeta en la que Claude Code guarda las conversaciones de un proyecto: todo lo que no es letra
+/// o número pasa a guion.
+fn claude_folder(cwd: &str) -> String {
+    cwd.trim_end_matches(['/', '\\'])
+        .encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(byte) if byte.is_ascii_alphanumeric() => char::from(byte),
+            _ => '-',
+        })
+        .collect()
+}
+/// La conversación se llevó a la carpeta de este proyecto (por ejemplo, al moverlo de sitio), aunque por
+/// dentro conserve la ruta con la que empezó. Dos rutas que dan el mismo nombre de carpeta no cuentan.
+fn moved_here(path: &Path, directory: &str, cwd: &str) -> bool {
+    let folder = claude_folder(cwd);
+    path.parent().and_then(Path::file_name).is_some_and(|name| name.to_string_lossy() == folder.as_str())
+        && claude_folder(directory) != folder
 }
 fn files(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64)>) {
     if depth > 4 || out.len() >= 20_000 {
@@ -109,13 +160,30 @@ fn files(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64)>) {
         }
     }
 }
+/// Lo que se lee del principio de cada conversación para identificarla.
+const METADATA_LINES: usize = 80;
+const METADATA_BYTES: usize = 512 * 1024;
+/// Una imagen pegada en el primer mensaje ocupa una sola línea de varios MB: si aún falta algún dato se
+/// sigue leyendo hasta aquí. Sin ello, los chats que empiezan con una captura no salían en la lista.
+const METADATA_LIMIT: u64 = 24 * 1024 * 1024;
+
 fn metadata(path: &Path, provider: &str, cwd: &str, updated_at: u64) -> Option<Conversation> {
-    let reader = BufReader::new(fs::File::open(path).ok()?.take(512 * 1024));
+    let mut reader = BufReader::new(fs::File::open(path).ok()?.take(METADATA_LIMIT));
     let mut id = String::new();
     let mut directory = String::new();
     let mut title = String::new();
-    for line in reader.lines().take(80).flatten() {
-        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+    let mut line = Vec::new();
+    let mut read = 0;
+    for _ in 0..METADATA_LINES {
+        if read >= METADATA_BYTES && !id.is_empty() && !directory.is_empty() && !title.is_empty() {
+            break;
+        }
+        line.clear();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(bytes) => read += bytes,
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(&line) else {
             continue;
         };
         if provider == "codex" && value["type"] == "session_meta" {
@@ -130,7 +198,21 @@ fn metadata(path: &Path, provider: &str, cwd: &str, updated_at: u64) -> Option<C
                 .as_str()
                 .map(clean_title)
                 .unwrap_or_default();
-            break;
+            if !cwd.is_empty() && !same_path(&directory, cwd) {
+                return None;
+            }
+        }
+        if provider == "codex" {
+            // Codex solo guarda un nombre si se le pone: si no lo hay, sirve el primer mensaje.
+            let payload = &value["payload"];
+            if title.is_empty() && value["type"] == "event_msg" && payload["type"] == "user_message" {
+                title = payload["message"].as_str().map(prompt_title).unwrap_or_default();
+            } else if title.is_empty() && value["type"] == "response_item" && payload["role"] == "user" {
+                title = message_title(&payload["content"]);
+            }
+            if !id.is_empty() && !title.is_empty() {
+                break;
+            }
         }
         if provider == "claude" {
             if value["isSidechain"] == true {
@@ -148,29 +230,15 @@ fn metadata(path: &Path, provider: &str, cwd: &str, updated_at: u64) -> Option<C
                     .map(clean_title)
                     .unwrap_or_default();
             }
-            if value["type"] == "user" && title.is_empty() {
-                let content = &value["message"]["content"];
-                let text = content.as_str().or_else(|| {
-                    content.as_array().and_then(|blocks| {
-                        blocks.iter().find_map(|block| {
-                            if block["type"] == "text" {
-                                block["text"].as_str()
-                            } else {
-                                None
-                            }
-                        })
-                    })
-                });
-                if let Some(text) = text.filter(|text| !text.starts_with('<')) {
-                    title = clean_title(text);
-                }
+            if value["type"] == "user" && title.is_empty() && value["isMeta"] != true {
+                title = message_title(&value["message"]["content"]);
             }
-            if !cwd.is_empty() && !directory.is_empty() && !same_path(&directory, cwd) {
+            if !cwd.is_empty() && !directory.is_empty() && !same_path(&directory, cwd) && !moved_here(path, &directory, cwd) {
                 return None;
             }
         }
     }
-    if !valid_id(&id) || directory.is_empty() || !cwd.is_empty() && !same_path(&directory, cwd) {
+    if !valid_id(&id) || directory.is_empty() {
         return None;
     }
     if title.is_empty() {
@@ -360,14 +428,20 @@ fn claude_path(config_dir: &str, id: &str) -> Result<PathBuf, String> {
     if !valid_id(id) {
         return Err("La conversación necesita un identificador válido.".into());
     }
-    let file_name = format!("{id}.jsonl");
     claude_roots(config_dir)
-        .into_iter()
-        .filter_map(|root| fs::read_dir(root.join("projects")).ok())
-        .flat_map(|entries| entries.flatten())
-        .map(|entry| entry.path().join(&file_name))
-        .find(|path| path.is_file())
+        .iter()
+        .find_map(|root| latest_copy(root, id))
         .ok_or_else(|| "No se encontró esta conversación en el equipo.".to_string())
+}
+/// Al mover un proyecto, la misma conversación puede quedar en dos carpetas: vale la que siguió adelante.
+fn latest_copy(root: &Path, id: &str) -> Option<PathBuf> {
+    let file_name = format!("{id}.jsonl");
+    fs::read_dir(root.join("projects"))
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path().join(&file_name))
+        .filter(|path| path.is_file())
+        .max_by_key(|path| path.metadata().and_then(|meta| meta.modified()).ok())
 }
 
 pub fn history(config_dir: &str, id: &str) -> Result<Vec<Value>, String> {
@@ -541,6 +615,64 @@ mod tests {
         fs::write(&path,"{\"type\":\"user\",\"isSidechain\":true,\"sessionId\":\"550e8400-e29b-41d4-a716-446655440000\",\"cwd\":\"/work/project\"}\n").unwrap();
         assert!(metadata(&path, "claude", "/work/project", 1).is_none());
         let _ = fs::remove_file(path);
+    }
+    #[test]
+    fn titles_keep_only_what_the_person_wrote() {
+        for (text, title) in [
+            ("[Imagen 1]", ""),
+            ("[Imagen 1] [Imagen 2]  Cambia\nel menú", "Cambia el menú"),
+            ("[Imagen rota] hola", "[Imagen rota] hola"),
+            ("[Trex · otras sesiones de este proyecto]\n- aviso\n[/Trex]\n\nHola", "Hola"),
+            ("<command-name>/clear</command-name>", ""),
+            ("# AGENTS.md instructions for /work", ""),
+        ] {
+            assert_eq!(prompt_title(text), title, "{text}");
+        }
+    }
+    #[test]
+    fn a_chat_that_starts_with_a_large_image_is_listed_by_its_text() {
+        let path = std::env::temp_dir().join(format!("trex-image-title-{}.jsonl", std::process::id()));
+        let id = "550e8400-e29b-41d4-a716-446655440000";
+        let image = "A".repeat(METADATA_BYTES + 1);
+        let write = |kind: &str, content: Value| {
+            let entry = match kind {
+                "claude" => serde_json::json!({"type":"user","sessionId":id,"cwd":"/work/project","message":{"content":content}}).to_string(),
+                _ => format!("{}\n{}", serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":"/work/project"}}),
+                    serde_json::json!({"type":"response_item","payload":{"type":"message","role":"user","content":content}})),
+            };
+            fs::write(&path, format!("{entry}\n")).unwrap();
+        };
+        write("claude", serde_json::json!([{"type":"text","text":"[Imagen 1]"}, {"type":"image","source":{"data":image}},
+            {"type":"text","text":"[Imagen 1] Arregla las esquinas"}]));
+        assert_eq!(metadata(&path, "claude", "/work/project", 1).unwrap().title, "Arregla las esquinas");
+        write("codex", serde_json::json!([{"type":"input_text","text":"<environment_context>"}, {"type":"input_image","image_url":image},
+            {"type":"input_text","text":"Revisa el instalador"}]));
+        assert_eq!(metadata(&path, "codex", "/work/project", 1).unwrap().title, "Revisa el instalador");
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn a_moved_project_keeps_its_claude_conversations() {
+        let temp = std::env::temp_dir().join(format!("trex-moved-{}", std::process::id()));
+        let id = "550e8400-e29b-41d4-a716-446655440000";
+        let save = |cwd: &str, text: &str| {
+            let folder = temp.join("projects").join(claude_folder(cwd));
+            fs::create_dir_all(&folder).unwrap();
+            let path = folder.join(format!("{id}.jsonl"));
+            fs::write(&path, format!("{}\n", serde_json::json!({"type":"user","sessionId":id,"cwd":"/work/old-place","message":{"content":text}}))).unwrap();
+            path
+        };
+        assert_eq!(claude_folder("/work/año_1.0/"), "-work-a-o-1-0");
+        let old = save("/work/old-place", "antes");
+        let new = save("/work/new", "después");
+        assert!(metadata(&new, "claude", "/work/new", 1).is_some(), "la copia llevada al proyecto nuevo");
+        assert!(metadata(&old, "claude", "/work/new", 1).is_none());
+        assert!(metadata(&old, "claude", "/work/old/place", 1).is_none(), "otra ruta con el mismo nombre de carpeta");
+        let past = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        fs::File::options().write(true).open(&old).unwrap().set_modified(past).unwrap();
+        assert_eq!(latest_copy(&temp, id), Some(new.clone()));
+        fs::File::options().write(true).open(&new).unwrap().set_modified(past - std::time::Duration::from_secs(60)).unwrap();
+        assert_eq!(latest_copy(&temp, id), Some(old));
+        fs::remove_dir_all(temp).unwrap();
     }
     #[test]
     fn recovery_reads_each_profile_without_mixing_projects_or_subagents() {

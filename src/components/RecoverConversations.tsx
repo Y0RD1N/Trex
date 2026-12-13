@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { canResume, listProfileConversations } from "../conversations";
-import { launchForProfile } from "../profiles";
+import { canResume, conversationTab, listProfileConversations } from "../conversations";
+import { launchForProfile, PROVIDER_NAMES } from "../profiles";
 import { formatError, normalizeText } from "../api";
 import type {
   Conversation,
   LauncherProfile,
   Project,
   Settings,
+  TabState,
 } from "../types";
 import FeatureDialog, { type FeatureDialogMotionProps } from "./FeatureDialog";
 import AgentIcon from "./AgentIcon";
@@ -16,16 +17,24 @@ import { formatDateTime } from "../timeFormat";
 export default function RecoverConversations({
   project,
   settings,
+  profiles,
+  defaultProfileId,
+  tabs,
   onResume,
   onClose,
   ...motion
 }: {
   project: Project;
   settings: Settings;
-  onResume: (profile: LauncherProfile, conversation: Conversation) => void;
+  /** Perfiles que se pueden abrir ahora (sin Trex CLI si no está instalado). */
+  profiles: LauncherProfile[];
+  defaultProfileId: string;
+  /** Sesiones abiertas: sus conversaciones se marcan y llevan a su chat. */
+  tabs: TabState[];
+  onResume: (project: Project, profile: LauncherProfile, conversation: Conversation) => void;
   onClose: () => void;
 } & FeatureDialogMotionProps) {
-  const [profileId, setProfileId] = useState(settings.defaultProfileId),
+  const [profileId, setProfileId] = useState(defaultProfileId),
     [items, setItems] = useState<Conversation[]>([]),
     [query, setQuery] = useState(""),
     [loading, setLoading] = useState(false),
@@ -33,8 +42,8 @@ export default function RecoverConversations({
     [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const profile =
-    settings.profiles.find((item) => item.id === profileId) ??
-    settings.profiles[0];
+    profiles.find((item) => item.id === profileId) ??
+    profiles[0];
   const supported = canResume(
     launchForProfile(settings, profile),
     profile.provider,
@@ -112,7 +121,7 @@ export default function RecoverConversations({
             aria-label="Perfil para recuperar conversación"
             value={profile.id}
             onChange={setProfileId}
-            options={settings.profiles.map(item => ({ value: item.id, label: item.name, icon: <AgentIcon kind={item.provider} size={16} /> }))}
+            options={profiles.map(item => ({ value: item.id, label: item.name, icon: <AgentIcon kind={item.provider} size={16} /> }))}
           />
         </label>
         <label>
@@ -127,8 +136,7 @@ export default function RecoverConversations({
         </label>
       </div>
       <p className="feature-hint">
-        Se abre una terminal nueva con el contexto guardado por{" "}
-        {profile.provider === "antigravity" ? "Antigravity" : profile.provider === "trex" ? "Trex CLI" : profile.provider === "claude" ? "Claude Code" : "Codex"}.
+        El chat se abre donde lo dejaste, con lo que guardó {PROVIDER_NAMES[profile.provider]}.
       </p>
       <div className="conversation-results" aria-busy={loading}>
         {loading ? (
@@ -144,7 +152,7 @@ export default function RecoverConversations({
             <button
               className="conversation-item"
               key={conversation.id}
-              onClick={() => onResume(profile, conversation)}
+              onClick={() => onResume(project, profile, conversation)}
             >
               <AgentIcon kind={conversation.provider} size={16} />
               <span>
@@ -154,7 +162,7 @@ export default function RecoverConversations({
                   {conversation.id.slice(0, 8)}
                 </small>
               </span>
-              <span className="conversation-open">Continuar <ArrowRightIcon size={16} /></span>
+              <span className="conversation-open">{conversationTab(tabs, profile.id, conversation.id) ? "Ya abierto" : "Continuar"} <ArrowRightIcon size={16} /></span>
             </button>
           ))
         ) : (

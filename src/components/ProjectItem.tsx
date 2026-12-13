@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import type { ReorderButton } from "../hooks/useSidebarReorder";
 import type { AgentActivity, LauncherProfile, Project } from "../types";
-import { AlertIcon, ChevronIcon, CopyIcon, EllipsisIcon, FolderIcon, MapIcon, PencilIcon, StarIcon, TerminalIcon, TrashIcon } from "./Icons";
+import { AlertIcon, ChevronIcon, CopyIcon, EllipsisIcon, FolderIcon, HistoryIcon, MapIcon, PencilIcon, StarIcon, TerminalIcon, TrashIcon } from "./Icons";
 import DropdownMenu from "./DropdownMenu";
 import ProfileMenuItems from "./ProfileMenuItems";
 import ProjectCore from "./ProjectCore";
@@ -27,6 +27,7 @@ type Props = {
   onQuickOpen: (profileId: string) => void;
   onWorkflow: () => void;
   onNewShell: () => void;
+  onRecover: () => void;
   onReveal: () => void;
   onCopyPath: () => void;
   onRename: (name: string) => void;
@@ -47,6 +48,7 @@ export default function ProjectItem({
   onQuickOpen,
   onWorkflow,
   onNewShell,
+  onRecover,
   onReveal,
   onCopyPath,
   onRename,
@@ -214,6 +216,10 @@ export default function ProjectItem({
           <button type="button" role="menuitem" tabIndex={-1} className="context-item" onClick={() => runAction(onNewShell)}>
             <span className="context-icon" aria-hidden="true"><TerminalIcon size={16} /></span>
             Nueva terminal
+          </button>
+          <button type="button" role="menuitem" tabIndex={-1} className="context-item" onClick={() => runAction(onRecover)}>
+            <span className="context-icon" aria-hidden="true"><HistoryIcon size={16} /></span>
+            Recuperar chat anterior…
           </button>
           <div className="context-sep" role="separator" />
           <button type="button" role="menuitemcheckbox" tabIndex={-1} className="context-item" aria-checked={!!project.favorite} onClick={() => runAction(onToggleFavorite)}>

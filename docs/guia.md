@@ -47,8 +47,9 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   el atajo no hace nada y la combinación sigue llegando a la terminal (en
   PowerShell, `Ctrl+Space` abre su menú de autocompletado). La paleta también
   ofrece «Abrir proyecto con un agente…».
-- **Recuperar conversaciones**: continúa el historial local de Claude Code o
-  Codex desde el menú de nueva sesión o con `Ctrl+Shift+R`.
+- **Recuperar conversaciones**: vuelve a abrir un chat que cerraste de Claude
+  Code, Codex, Antigravity o Trex CLI desde el menú «⋯» de su proyecto, desde el
+  menú de nueva sesión o con `Ctrl+Shift+R`.
 - **Continuar con otro asistente**: transfiere el trabajo de un chat a otro
   perfil de Claude Code o Codex, incluso si el anterior se quedó sin cuota.
 - **Planificar e implementar**: elige un perfil y un modelo para cada etapa;
@@ -540,11 +541,18 @@ anteriores de dos terminales se conservan al actualizar.
 
 ## Recuperar una conversación
 
-En **Nueva sesión → Recuperar conversación** elige un perfil y una conversación
-del proyecto actual. TREX lee su historial local y abre una terminal con
-`claude --resume ID` o `codex resume ID`, conservando las opciones y la cuenta de
-ese perfil. Las pestañas recuperadas conservan el comando de continuación al
-reiniciar la app. La recuperación requiere que el historial siga en el equipo.
+En el menú «⋯» de un proyecto (o con clic derecho sobre él), **Recuperar chat
+anterior…** muestra los chats que guardó cada perfil en esa carpeta, aunque no sea
+el proyecto activo. **Nueva sesión → Recuperar conversación** abre la misma lista
+para el proyecto actual. Elige el perfil (Claude Code, Codex, Antigravity o Trex
+CLI) y la conversación: el chat se abre con sus mensajes, las opciones y la cuenta
+de ese perfil. Si ya estaba abierto, la lista lo indica y vuelves a él. Las
+pestañas recuperadas se conservan al reiniciar la app. La recuperación requiere
+que el historial siga en el equipo.
+
+Cada chat aparece con su nombre o, si no tiene, con lo primero que escribiste. Las
+conversaciones de Claude Code que se llevaron a la carpeta de un proyecto movido
+de sitio también salen en la lista.
 
 Indica **Carpeta de configuración** cuando un alias o función del shell elige
 una cuenta distinta: TREX necesita esa ruta para localizar su historial. Si está

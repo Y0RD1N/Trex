@@ -453,17 +453,22 @@ fn filter_sessions(
                 && crate::conversations::valid_id(&item.id)
                 && same_cwd(&item.cwd, cwd, windows)
         })
-        .map(|item| crate::conversations::Conversation {
-            id: item.id,
-            provider: "trex".into(),
-            title: item
+        .map(|item| {
+            let title: String = item
                 .title
                 .chars()
                 .filter(|character| !character.is_control())
                 .take(160)
-                .collect(),
-            cwd: item.cwd,
-            updated_at: item.updated_at,
+                .collect();
+            // Sin «[Imagen 1]» delante; si no queda nada más, mejor esa marca que una fila vacía.
+            let typed = crate::conversations::prompt_title(&title);
+            crate::conversations::Conversation {
+                id: item.id,
+                provider: "trex".into(),
+                title: if typed.is_empty() { title } else { typed },
+                cwd: item.cwd,
+                updated_at: item.updated_at,
+            }
         })
         .collect();
     conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_at));

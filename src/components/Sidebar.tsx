@@ -66,6 +66,7 @@ type Props = {
   onQuickOpen: (projectId: string, profileId: string) => void;
   onWorkflow: (projectId: string) => void;
   onNewShell: (projectId: string) => void;
+  onRecover: (projectId: string) => void;
   onSelectSession: (projectId: string, tabId: string) => void;
   selectedSubagent?: SubagentSelection;
   onSelectSubagent: (projectId: string, choice: SubagentSelection) => void;
@@ -109,6 +110,7 @@ export default function Sidebar({
   onQuickOpen,
   onWorkflow,
   onNewShell,
+  onRecover,
   onSelectSession,
   selectedSubagent,
   onSelectSubagent,
@@ -310,6 +312,10 @@ export default function Sidebar({
                   onNewShell={() => {
                     onNewShell(project.id);
                     expandProject(project.id);
+                    if (peek) reveal.hide();
+                  }}
+                  onRecover={() => {
+                    onRecover(project.id);
                     if (peek) reveal.hide();
                   }}
                   onReveal={() => onReveal(project.id)}

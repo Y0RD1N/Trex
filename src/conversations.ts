@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { trexProfileName } from "./profiles";
-import type { AgentProvider, Conversation, LauncherProfile, SessionLaunch, Settings } from "./types";
+import type { AgentProvider, Conversation, LauncherProfile, SessionLaunch, Settings, TabState } from "./types";
 export const validConversationId = (id: unknown): id is string =>
   typeof id === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -37,6 +37,9 @@ export async function listProfileConversations(
   }
   return listConversations(profile.provider, configDir, projectPath, profile.provider === "trex" ? trexProfileName(profile) : undefined);
 }
+/** El chat que ya tiene abierta esta conversación: se vuelve a él en vez de abrirla dos veces. */
+export const conversationTab = <T extends Pick<TabState, "exited" | "profileId" | "conversationId">>(tabs: readonly T[], profileId: string, id: string): T | undefined =>
+  tabs.find(tab => !tab.exited && tab.profileId === profileId && tab.conversationId === id);
 /** Mensajes guardados de una conversación de Claude Code, para pintarla en el chat. */
 export const readConversation = (configDir: string, id: string): Promise<unknown[]> =>
   invoke("read_conversation", { configDir, id });
