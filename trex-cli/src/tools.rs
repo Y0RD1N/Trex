@@ -252,10 +252,10 @@ impl ToolRegistry {
             true
         }
     }
-    pub fn with_desktop(mut self, enabled: bool) -> Self {
+    pub fn with_desktop(mut self, enabled: bool, fast: bool, assist: bool) -> Self {
         if enabled {
             self.providers
-                .push(Box::new(crate::desktop::DesktopProvider::default()));
+                .push(Box::new(crate::desktop::DesktopProvider::new(fast).with_assist(assist)));
         }
         self
     }

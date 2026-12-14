@@ -247,6 +247,9 @@ export const DEFAULT_SETTINGS: Settings = {
   // Sin carpetas raíz: el atajo del lanzador no hace nada hasta que la persona elija una.
   projectLauncher: normalizeProjectLauncher(null),
   desktopEnabled: false,
+  desktopFast: false,
+  desktopAssist: false,
+  desktopLive: false,
   a11yEnabled: false,
   a11yKeyboard: false,
   a11yWindowCapture: false,
@@ -495,6 +498,9 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     autoCompact: normalizeAutoCompact(settingsRaw.autoCompact),
     projectLauncher: normalizeProjectLauncher(settingsRaw.projectLauncher),
     desktopEnabled: asBool(settingsRaw.desktopEnabled, false),
+    desktopFast: asBool(settingsRaw.desktopFast, false),
+    desktopAssist: asBool(settingsRaw.desktopAssist, false),
+    desktopLive: asBool(settingsRaw.desktopLive, false),
     a11yEnabled: asBool(settingsRaw.a11yEnabled, false),
     a11yKeyboard: asBool(settingsRaw.a11yKeyboard, false),
     a11yWindowCapture: asBool(settingsRaw.a11yWindowCapture, false),
@@ -634,7 +640,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
   };
 };
 
-export const trexDesktopMcpConfig = (mode: BrowserMode): Promise<BrowserConfig> => invoke("trex_desktop_mcp_config", { mode });
+export const trexDesktopMcpConfig = (mode: BrowserMode, fast = false, assist = false): Promise<BrowserConfig> => invoke("trex_desktop_mcp_config", { mode, fast, assist });
 /** Estado de HyperFrames y, solo a petición, instalar o actualizar sus skills (escribe en las carpetas de skills de los agentes). */
 export const hyperframesAdmin = (action: HyperframesAction, cwd: string): Promise<HyperframesStatus> => invoke("hyperframes_admin", { action, cwd });
 /** Estado e instalación del puente con Blender; `open` arranca Blender con el puente (hasta un minuto). */

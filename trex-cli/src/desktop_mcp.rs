@@ -7,16 +7,18 @@ use crate::{
 use anyhow::{ensure, Result};
 use std::{path::PathBuf, sync::Arc};
 
-pub async fn serve(mode: &str) -> Result<()> {
+pub async fn serve(mode: &str, fast: bool, assist: bool) -> Result<()> {
     ensure!(
         matches!(mode, "plan" | "full"),
         "desktop MCP mode must be plan or full"
     );
-    let provider = Arc::new(DesktopProvider::default());
+    ensure!(!fast || cfg!(windows), "fast desktop requires Windows");
+    ensure!(!assist || fast, "assist requires fast desktop");
+    let provider = Arc::new(DesktopProvider::new(fast).with_assist(assist));
     let spec = Spec {
         server_name: "trex-desktop",
         label: "Desktop",
-        instructions: crate::desktop::guidance(mode == "plan"),
+        instructions: provider.guidance(mode).unwrap_or_default(),
         read_only: crate::desktop::read_only,
         is_uncertain: |error| error.downcast_ref::<DesktopUncertain>().is_some(),
         uncertain_error: || DesktopUncertain.into(),

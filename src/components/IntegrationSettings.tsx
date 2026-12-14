@@ -25,10 +25,16 @@ const guides = {
 };
 
 /** Availability is a file probe only; it never launches or configures an integration. */
-export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, a11yEnabled, onA11yChange, a11yKeyboard, onA11yKeyboardChange, a11yWindowCapture, onA11yWindowCaptureChange, integrations, onIntegrationsChange }: {
+export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, desktopFast, onDesktopFastChange, desktopAssist, onDesktopAssistChange, desktopLive, onDesktopLiveChange, a11yEnabled, onA11yChange, a11yKeyboard, onA11yKeyboardChange, a11yWindowCapture, onA11yWindowCaptureChange, integrations, onIntegrationsChange }: {
   cwd?: string;
   desktopEnabled: boolean;
   onDesktopChange: (enabled: boolean) => void;
+  desktopFast: boolean;
+  onDesktopFastChange: (enabled: boolean) => void;
+  desktopAssist: boolean;
+  onDesktopAssistChange: (enabled: boolean) => void;
+  desktopLive: boolean;
+  onDesktopLiveChange: (enabled: boolean) => void;
   a11yEnabled: boolean;
   onA11yChange: (enabled: boolean) => void;
   a11yKeyboard: boolean;
@@ -142,10 +148,24 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
     <div className="browser-settings-card">
       <div className="browser-settings-heading"><div><h4>Control de computadora<SettingInfo text="Los agentes capturan la pantalla y manejan ratón y teclado. Experimental en Windows; no controla ventanas elevadas ni pantallas de seguridad. Vale para chats nuevos: cierra los abiertos para retirarles el acceso." /></h4></div><span className={`browser-settings-status${desktop?.available ? " is-ready" : ""}`} role="status">{desktop?.available ? "Escritorio disponible" : desktopError ? "Revisar instalación" : desktop ? "No disponible" : "Comprobando…"}</span></div>
       <label className="browser-settings-toggle"><span><strong>Activar en chats nuevos</strong></span><input type="checkbox" role="switch" aria-label="Activar control de computadora para los agentes" checked={desktopEnabled} onChange={event => onDesktopChange(event.currentTarget.checked)} /></label>
+      {desktop?.backend === "windows" && <label className="browser-settings-toggle integration-keyboard">
+        <span><strong>Modo rápido <SettingInfo text="Observa los cambios mientras ejecuta acciones y devuelve el resultado en cuanto se estabiliza la pantalla. Las capturas intermedias se procesan en este equipo. Mantén Esc para interrumpir una secuencia. Se aplica a chats nuevos." /></strong></span>
+        <input type="checkbox" role="switch" aria-label="Modo rápido del control de computadora" disabled={!desktopEnabled} checked={desktopFast} onChange={event => onDesktopFastChange(event.currentTarget.checked)} />
+      </label>}
       {desktop?.available && <div className="integration-displays" aria-label="Pantallas disponibles">{desktop.monitors.map(monitor => <div className="integration-display" key={monitor.id}><span aria-hidden="true"><SystemIcon size={21}/></span><div><strong>{monitor.primary ? "Pantalla principal" : monitor.name}</strong><small>{monitor.width} × {monitor.height} · {Math.round(monitor.scaleFactor * 100)} %</small></div></div>)}</div>}
       {desktop && !desktop.available && <p className="browser-settings-note">{desktop.reason === "waylandUnsupported" ? "Esta sesión usa Wayland; el control necesita X11." : "No hay un escritorio interactivo al que conectarse."}</p>}
       {desktopError && <p className="browser-settings-error" role="alert">{desktopError}</p>}
-      {desktopEnabled && <p className="browser-settings-note">La pantalla se envía al proveedor del modelo.</p>}
+      {desktop?.backend === "windows" && desktopEnabled && desktopFast && <>
+        <label className="browser-settings-toggle integration-keyboard">
+          <span><strong>Percepción local <SettingInfo text="Usa la GPU durante la actividad y hasta tres segundos después. El agente podrá leer texto y nombres de controles visibles con Windows y consultar Qwen 3.5 de 0,8B en Ollama local. Las consultas visuales son opcionales." /></strong></span>
+          <input type="checkbox" role="switch" aria-label="Percepción local del escritorio" checked={desktopAssist} onChange={event => onDesktopAssistChange(event.currentTarget.checked)} />
+        </label>
+        {desktopAssist && <label className="browser-settings-toggle integration-keyboard">
+          <span><strong>Compartir en Gemini Live <SettingInfo text="Muestra un botón en las llamadas de voz. Solo al pulsarlo y confirmar se envía la pantalla principal a Google, hasta una imagen por segundo. Revisa cada acción en el diálogo de Trex. Se detiene al dejar de compartir o colgar." /></strong></span>
+          <input type="checkbox" role="switch" aria-label="Ofrecer pantalla compartida en Gemini Live" checked={desktopLive} onChange={event => onDesktopLiveChange(event.currentTarget.checked)} />
+        </label>}
+      </>}
+      {desktopEnabled && <p className="browser-settings-note">Las capturas solicitadas por el agente y los resultados de lectura se envían a su proveedor.</p>}
     </div>
     <div className="browser-settings-card integration-a11y">
       <div className="browser-settings-heading"><div><h4>Control por accesibilidad <span className="integration-badge">Experimental</span><SettingInfo text={`Los agentes leen los controles de las ventanas y actúan sobre ellos sin mover tu ratón, así puedes seguir trabajando. ${linux ? "En Linux usa AT-SPI." : mac ? "Las ventanas a pantalla completa o en otro escritorio no se ven." : "Un marco naranja muestra dónde actúan."} Si usas esa misma ventana, esperan. Se detiene con «Detener» o Esc.`} /></h4></div>

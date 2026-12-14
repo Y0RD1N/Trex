@@ -105,6 +105,12 @@ enum Command {
     DesktopMcp {
         #[arg(long)]
         mode: String,
+        /// Observe screen changes during input on Windows.
+        #[arg(long)]
+        fast: bool,
+        /// Enable GPU capture, local control detection and loopback visual queries.
+        #[arg(long, requires = "fast")]
+        assist: bool,
         /// Accent colour (#rrggbb) of the on-screen aura shown while Trex controls the computer.
         #[arg(long)]
         accent: Option<String>,
@@ -697,11 +703,11 @@ async fn run() -> Result<()> {
                 HyperframesAction::SkillsUpdate => trex_agent::hyperframes::admin_skills_update(&root, &cancel).await?,
             })?
         }
-        Command::DesktopMcp { mode, accent } => {
+        Command::DesktopMcp { mode, accent, fast, assist } => {
             if let Some(hex) = accent.as_deref() {
                 trex_agent::aura::set_accent(hex);
             }
-            trex_agent::desktop_mcp::serve(&mode).await?
+            trex_agent::desktop_mcp::serve(&mode, fast, assist).await?
         }
         Command::AppsMcp { mode, cwd, apps } => trex_agent::apps_mcp::serve(&mode, cwd, &trex_agent::apps_mcp::App::parse_list(&apps)?).await?,
         Command::DesktopDoctor { json: _ } => print_json(&trex_agent::desktop::doctor().await?)?,

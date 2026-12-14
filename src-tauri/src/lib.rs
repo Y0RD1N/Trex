@@ -50,6 +50,8 @@ mod voice_cloud;
 mod voice_dictation;
 mod voice_keys;
 mod voice_live;
+#[cfg(windows)]
+mod voice_desktop;
 mod voice_orb;
 #[cfg(windows)]
 mod voice_playback;
@@ -620,6 +622,7 @@ pub fn run() {
             voice_keys::voice_key_clear,
             voice_live::voice_live_tool_result,
             voice_live::voice_live_hangup,
+            voice_live::voice_live_screen,
             voice::voice_speak,
             voice::voice_hush,
             voice::voice_orb_ready,

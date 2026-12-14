@@ -166,6 +166,10 @@ struct Journal {
     rejected_responses: Vec<Value>,
     #[serde(skip)]
     desktop_enabled: bool,
+    #[serde(skip)]
+    desktop_fast: bool,
+    #[serde(skip)]
+    desktop_assist: bool,
 }
 
 struct Active {
@@ -641,6 +645,8 @@ impl Server {
         summary["applicationIntegrations"] =
             data.application_integrations.clone().unwrap_or(Value::Null);
         summary["desktopEnabled"] = json!(data.desktop_enabled);
+        summary["desktopFast"] = json!(data.desktop_fast);
+        summary["desktopAssist"] = json!(data.desktop_assist);
         summary["imageSupport"] = json!(self.image_support(&data.model).await);
         summary["contextManagement"] = json!({"compactions":data.compactions,"archivedMessages":data.context_cutoff,"fullHistoryPreserved":true,"estimateOnly":true});
         summary["budget"] = json!({"reservedEstimateUsd":data.budget_reserved_estimate_usd,"reservedEstimateTokens":data.budget_reserved_estimate_tokens,"notProviderBill":true});
@@ -744,6 +750,18 @@ impl Server {
             Some(Value::Bool(value)) => *value,
             _ => bail!("desktopEnabled must be a boolean"),
         };
+        let desktop_fast = match params.get("desktopFast") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(value)) => *value,
+            _ => bail!("desktopFast must be a boolean"),
+        };
+        ensure!(!desktop_fast || (desktop_enabled && cfg!(windows)), "fast desktop requires desktop access on Windows");
+        let desktop_assist = match params.get("desktopAssist") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(value)) => *value,
+            _ => bail!("desktopAssist must be a boolean"),
+        };
+        ensure!(!desktop_assist || desktop_fast, "desktopAssist requires fast desktop");
         // true, o un objeto con permisos adicionales. Un
         // nombre de motor (configuraciones antiguas) también vale: siempre es el propio.
         let accessibility = match params.get("accessibility") {
@@ -785,7 +803,8 @@ impl Server {
                 data.mode == requested_mode,
                 "mode is fixed for this live session; restart the process to change mode"
             );
-            ensure!(data.desktop_enabled == desktop_enabled, "desktop configuration is fixed for this live session; restart the process to change it");
+            ensure!(data.desktop_enabled == desktop_enabled && data.desktop_fast == desktop_fast, "desktop configuration is fixed for this live session; restart the process to change it");
+            ensure!(data.desktop_assist == desktop_assist, "desktop assistance is fixed for this live session");
             ensure!(session.accessibility.as_ref().map(|(options, _)| options) == accessibility.as_ref(), "accessibility configuration is fixed for this live session; restart the process to change it");
             ensure!(
                 session.tools.team_config() == &team,
@@ -899,9 +918,13 @@ impl Server {
                 recovery_required: false,
                 rejected_responses: vec![],
                 desktop_enabled: false,
+                desktop_fast: false,
+                desktop_assist: false,
             }
         };
         data.desktop_enabled = desktop_enabled;
+        data.desktop_fast = desktop_fast;
+        data.desktop_assist = desktop_assist;
         let settings = Arc::new(crate::settings::overlay(
             crate::settings::Settings::load(Some(&self.profile.name))?,
             params.get("settings"),
@@ -1021,13 +1044,15 @@ impl Server {
                 recovery_required: false,
                 rejected_responses: vec![],
                 desktop_enabled: false,
+                desktop_fast: false,
+                desktop_assist: false,
             }),
             active: Mutex::new(None),
             tools: tools::ToolRegistry::configured(settings)
                 .with_mcp(mcp)
                 .with_browser(browser)
                 .with_workspace(data.cwd.clone())
-                .with_desktop(desktop_enabled)
+                .with_desktop(desktop_enabled, desktop_fast, desktop_assist)
                 .with_team(team.clone())
                 .with_session_instructions(instructions.clone())
                 .with_role_instructions(role_instructions.clone()),

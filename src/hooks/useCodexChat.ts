@@ -584,7 +584,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         // An unavailable accessibility engine is reported once, not on each attempt.
         let a11yUnavailable = false, appsUnavailable = false;
         for (let attempt = 0; attempt < 2; attempt++) {
-        const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await trexDesktopMcpConfig(bindingMode), shell) : null;
+        const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await trexDesktopMcpConfig(bindingMode, callbacks.current.desktopFast, callbacks.current.desktopAssist), shell) : null;
         if (!isCurrent()) return;
         // Experimental: where the accessibility engine cannot run, the thread starts without it, with a notice.
         const a11yConfig = callbacks.current.a11yEnabled && !a11yUnavailable ? await accessibilityServer(bindingMode, message => notice("warn", message), sessionId) : null;

@@ -186,6 +186,9 @@ pub struct Shared {
     /// Gemini confirmó la sesión: la llamada ya no se está conectando.
     connected: AtomicBool,
     hangup: AtomicBool,
+    screen_allowed: AtomicBool,
+    screen: Arc<AtomicU64>,
+    call: AtomicU64,
     next: AtomicU64,
 }
 
@@ -230,7 +233,33 @@ pub fn voice_live_tool_result(state: State<'_, LiveState>, id: String, result: V
 /// Cuelga la llamada en curso.
 #[tauri::command]
 pub fn voice_live_hangup(state: State<'_, LiveState>) {
+    state.0.screen.store(0,Ordering::SeqCst);
     state.0.hangup.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn voice_live_screen(app:AppHandle,state:State<'_,LiveState>,enabled:Option<bool>)->Result<Value,String>{
+    let available=|| state.active() && state.0.connected.load(Ordering::SeqCst)
+        && !state.0.hangup.load(Ordering::SeqCst) && state.0.screen_allowed.load(Ordering::SeqCst);
+    #[cfg(windows)]
+    if let Some(enable)=enabled {
+        use crate::voice_desktop::{allowed,approve,announce};
+        if enable {
+            let call=state.0.call.load(Ordering::SeqCst);
+            if !available() || !allowed(&app){return Err("El escritorio no está disponible en esta llamada.".into());}
+            if approve(&app,"¿Compartir la pantalla principal con Google Gemini durante esta llamada? Se enviará hasta una imagen por segundo. Puedes detener el envío desde la barra de Trex o al colgar. Cada clic se confirma por separado.".into()).await
+                && available() && allowed(&app) && call==state.0.call.load(Ordering::SeqCst) {
+                state.0.screen.store(state.0.next.fetch_add(1,Ordering::SeqCst)+1,Ordering::SeqCst);
+                announce(&app,true,false);
+            }
+        } else {
+            state.0.screen.store(0,Ordering::SeqCst);
+            announce(&app,false,false);
+        }
+    }
+    #[cfg(not(windows))]
+    let _=(app,enabled);
+    Ok(json!({"available":available(),"sharing":state.0.screen.load(Ordering::SeqCst)!=0}))
 }
 
 // --- Sesión -----------------------------------------------------------------------
@@ -258,6 +287,9 @@ impl LiveLink {
 
 #[cfg(windows)]
 pub fn start(app: AppHandle, state: LiveState, options: LiveOptions) -> LiveLink {
+    state.0.call.fetch_add(1,Ordering::SeqCst);
+    state.0.screen.store(0,Ordering::SeqCst);
+    state.0.screen_allowed.store(crate::voice_desktop::allowed(&app),Ordering::SeqCst);
     let (audio, audio_rx) = mpsc::unbounded_channel();
     state.0.hangup.store(false, Ordering::SeqCst);
     state.0.connected.store(false, Ordering::SeqCst);
@@ -270,6 +302,7 @@ pub fn start(app: AppHandle, state: LiveState, options: LiveOptions) -> LiveLink
             Err(error) => json!({ "kind": "state", "state": "ended", "error": error }),
         };
         if cfg!(debug_assertions) { eprintln!("[voz] llamada terminada: {reason}"); }
+        task_state.0.screen.store(0,Ordering::SeqCst);
         task_state.0.active.store(false, Ordering::SeqCst);
         lock(&task_state.0.tools).clear();
         let _ = app.emit(EVENT_LIVE, reason);
@@ -280,6 +313,7 @@ pub fn start(app: AppHandle, state: LiveState, options: LiveOptions) -> LiveLink
 #[cfg(windows)]
 mod session {
     use super::*;
+    use crate::voice_desktop::{Bridge,Event as ScreenEvent,announce};
     use crate::voice_playback::Playback;
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
@@ -313,8 +347,14 @@ mod session {
         let mut last_activity = Instant::now();
         let mut closing: Option<Instant> = None;
         let mut reconnects = 0u32;
+        // Tool ids may be replayed after reconnect. Never replay desktop input.
+        let mut desktop_ids = std::collections::HashSet::new();
 
         'connection: loop {
+            state.0.connected.store(false,Ordering::SeqCst);
+            if state.0.screen.swap(0,Ordering::SeqCst)!=0 {announce(app,false,false);}
+            let mut bridge:Option<Bridge>=None;
+            let (screen_tx,mut screen_rx)=mpsc::channel(2);
             let connect = tokio_tungstenite::connect_async_tls_with_config(url.as_str(), None, false, Some(tls()?));
             let (socket, _) = tokio::time::timeout(Duration::from_secs(12), connect).await
                 .map_err(|_| "Gemini tardó demasiado en contestar.".to_string())?
@@ -322,13 +362,36 @@ mod session {
                 .map_err(|_| "No se pudo conectar con Gemini. Revisa la conexión y la clave.".to_string())?;
             let (mut sink, mut stream) = socket.split();
             let lost = |_| "Se perdió la conexión con Gemini.".to_string();
-            sink.send(Message::text(setup_message(&options.voice, &status, handle.as_deref()))).await.map_err(lost)?;
+            let mut setup=setup_message(&options.voice,&status,handle.as_deref());
+            if state.0.screen_allowed.load(Ordering::SeqCst) {
+                let payload=serde_json::from_str(&setup).map_err(|_|"No se pudo preparar la llamada.")?;
+                setup=crate::voice_desktop::setup(payload).to_string();
+            }
+            sink.send(Message::text(setup)).await.map_err(lost)?;
 
             let mut ready = false;
             let mut outgoing: Vec<i16> = Vec::new();
             let mut tick = tokio::time::interval(Duration::from_millis(250));
             loop {
                 tokio::select! {
+                    Some((epoch,event))=screen_rx.recv()=>{
+                        if epoch!=state.0.screen.load(Ordering::SeqCst)||state.0.hangup.load(Ordering::SeqCst){continue;}
+                        match event{
+                            ScreenEvent::Video(frame)=>sink.send(Message::text(frame)).await.map_err(lost)?,
+                            ScreenEvent::Reply(id,result)=>{
+                                if bridge.as_mut().and_then(Bridge::take_pending).as_deref()!=Some(id.as_str()){continue;}
+                                sink.send(Message::text(tool_response(&id,"desktop_step",&result))).await.map_err(lost)?;
+                            }
+                            ScreenEvent::Failed=>{
+                                if let Some(id)=bridge.as_mut().and_then(Bridge::take_pending) {
+                                    let _=results_tx.send((id,"desktop_step".into(),json!({"error":"Se perdió el acceso. No repitas la acción."})));
+                                }
+                                state.0.screen.store(0,Ordering::SeqCst);
+                                bridge=None;
+                                announce(app,false,true);
+                            }
+                        }
+                    }
                     chunk = audio.recv() => {
                         let Some(pcm) = chunk else { return Ok("stopped") };
                         // Sin auriculares, el micrófono oiría a trex y Gemini creería que le interrumpen.
@@ -372,6 +435,11 @@ mod session {
                                 }
                                 ServerEvent::Audio(pcm) => { last_activity = Instant::now(); playback.push(&pcm); }
                                 ServerEvent::Interrupted => {
+                                    if bridge.as_ref().is_some_and(Bridge::busy){
+                                        state.0.screen.store(0,Ordering::SeqCst);
+                                        bridge=None;
+                                        announce(app,false,false);
+                                    }
                                     playback.clear();
                                     let _ = app.emit(EVENT_LIVE, json!({ "kind": "interrupted" }));
                                 }
@@ -383,8 +451,17 @@ mod session {
                                 ServerEvent::Said(text) => { let _ = app.emit(EVENT_LIVE, json!({ "kind": "said", "text": text })); }
                                 ServerEvent::ToolCall { id, name, args } => {
                                     last_activity = Instant::now();
-                                    if cfg!(debug_assertions) { eprintln!("[voz] Gemini pide {name} {args}"); }
+                                    if name=="desktop_step" {
+                                        let active=state.0.screen.load(Ordering::SeqCst);
+                                        let accepted=!id.is_empty() && desktop_ids.len()<1024 && desktop_ids.insert(id.clone()) &&
+                                            bridge.as_mut().is_some_and(|b| b.epoch==active && b.request(&id,&args));
+                                        if !accepted {let _=results_tx.send((id,name,json!({"error":"No hay pantalla compartida, la acción es inválida o hay otra pendiente."})));}
+                                        continue;
+                                    }
+                                    if cfg!(debug_assertions) { eprintln!("[voz] Gemini pide {name}"); }
                                     if name == "end_call" {
+                                        state.0.screen.store(0,Ordering::SeqCst);
+                                        bridge=None;
                                         closing = Some(Instant::now());
                                         let _ = results_tx.send((id, name, json!({ "ok": true })));
                                         continue;
@@ -396,7 +473,14 @@ mod session {
                                     });
                                 }
                                 // La persona interrumpió: lo pendiente ya no interesa.
-                                ServerEvent::ToolCancelled(ids) => { let mut tools = lock(&state.0.tools); for id in ids { tools.remove(&id); } }
+                                ServerEvent::ToolCancelled(ids) => {
+                                    if bridge.as_ref().is_some_and(|b|b.cancelled(&ids)) {
+                                        state.0.screen.store(0,Ordering::SeqCst);
+                                        bridge=None;
+                                        announce(app,false,false);
+                                    }
+                                    let mut tools = lock(&state.0.tools); for id in ids { tools.remove(&id); }
+                                }
                                 ServerEvent::GoAway => { if handle.is_some() { continue 'connection; } }
                                 ServerEvent::Resumable(next) => handle = Some(next),
                             }
@@ -407,6 +491,16 @@ mod session {
                     }
                     _ = tick.tick() => {
                         if state.0.hangup.load(Ordering::SeqCst) { playback.clear(); let _ = sink.close().await; return Ok("hangup"); }
+                        let epoch=state.0.screen.load(Ordering::SeqCst);
+                        if bridge.as_ref().is_some_and(|b|b.epoch!=epoch){
+                            if let Some(id)=bridge.as_mut().and_then(Bridge::take_pending){
+                                let _=results_tx.send((id,"desktop_step".into(),json!({"error":"Se interrumpió la pantalla compartida. No repitas la acción."})));
+                            }
+                            bridge=None;
+                        }
+                        if ready && closing.is_none() && epoch!=0 && bridge.is_none(){
+                            bridge=Some(Bridge::start(app.clone(),epoch,state.0.screen.clone(),screen_tx.clone()));
+                        }
                         if playback.pending() { last_activity = Instant::now(); }
                         // Tras despedirse se espera a que termine de sonar la despedida.
                         if closing.is_some_and(|since| since.elapsed() > Duration::from_secs(2)) && !playback.pending() {

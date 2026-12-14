@@ -40,8 +40,12 @@ struct Server {
 }
 impl Server {
     fn start(mode: &str) -> Self {
+        Self::start_with(mode, &[])
+    }
+    fn start_with(mode: &str, extra: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_trex-agent"))
             .args(["desktop-mcp", "--mode", mode])
+            .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -83,6 +87,36 @@ impl Drop for Server {
         let _ = self.child.wait();
     }
 }
+#[cfg(windows)]
+#[test]
+fn assist_is_separate_and_does_not_expand_read_only_access() {
+    for extra in [&["--fast"][..], &["--fast","--assist"][..]] {
+        let mut server=Server::start_with("plan",extra);
+        let listing=server.call(1,"tools/list",json!({}));
+        let tools=listing["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(),4);
+        let screenshot=tools.iter().find(|t|t["name"]=="desktop_screenshot").unwrap();
+        assert_eq!(screenshot["inputSchema"]["properties"]["visualQuery"].is_object(),extra.len()==2);
+        assert!(!tools.iter().any(|t|t["name"]=="desktop_actions"));
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn fast_mode_is_bound_at_startup_and_does_not_grant_input() {
+    for mode in ["plan", "full"] {
+        let mut server = Server::start_with(mode, &["--fast"]);
+        let init = server.call(1, "initialize", json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}));
+        let guide = init["result"]["instructions"].as_str().unwrap();
+        assert_eq!(guide.contains("Fast observation"), mode == "full");
+        let list = server.call(2, "tools/list", json!({}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.iter().any(|t| t["name"] == "desktop_actions"), mode == "full");
+        let bad = server.call(3, "tools/call", json!({"name":"desktop_actions","arguments":{"observation":"stale","actions":[{"type":"click","x":1,"y":1}]}}));
+        assert_eq!(bad["result"]["isError"], true);
+    }
+}
+
 #[test]
 fn planning_is_fixed_and_requests_are_deduplicated() {
     let mut server = Server::start("plan");

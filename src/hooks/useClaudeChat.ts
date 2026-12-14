@@ -472,7 +472,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         const chosenMode = planningOnly ? "plan" : accessEnabled ? browserModeIntent.current ?? current.modeChoice : current.modeChoice;
         browserConnecting.current = callbacks.current.desktopEnabled === true;
         let desktop = null;
-        try { desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await whileCurrent(trexDesktopMcpConfig(browserMode(chosenMode, planningOnly)), startup.signal), shell) : null; }
+        try { desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await whileCurrent(trexDesktopMcpConfig(browserMode(chosenMode, planningOnly), callbacks.current.desktopFast, callbacks.current.desktopAssist), startup.signal), shell) : null; }
         finally { if (startupRef.current === startup) browserConnecting.current = false; }
         // Experimental: where the accessibility engine cannot run, the chat starts without it, with a notice.
         const a11yConfig = callbacks.current.a11yEnabled ? await whileCurrent(accessibilityServer(browserMode(chosenMode, planningOnly),
@@ -660,7 +660,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       const wantApps = appsWanted(callbacks.current.integrations, available);
       const accessEnabled = callbacks.current.desktopEnabled === true || callbacks.current.a11yEnabled === true || wantApps.length > 0;
       const chosenMode = planningOnly ? "plan" : accessEnabled ? browserModeIntent.current ?? current.modeChoice : current.modeChoice;
-      const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await whileCurrent(trexDesktopMcpConfig(browserMode(chosenMode, planningOnly)), request.signal), shell) : null;
+      const desktop = callbacks.current.desktopEnabled ? browserConfigForShell(await whileCurrent(trexDesktopMcpConfig(browserMode(chosenMode, planningOnly), callbacks.current.desktopFast, callbacks.current.desktopAssist), request.signal), shell) : null;
       const a11yConfig = callbacks.current.a11yEnabled ? await whileCurrent(accessibilityServer(browserMode(chosenMode, planningOnly),
         message => dispatch({ type: "notice", id: localId(), tone: "warn", text: message }), sessionId), request.signal) : null;
       const a11y = a11yConfig ? browserConfigForShell(a11yConfig, shell) : null;

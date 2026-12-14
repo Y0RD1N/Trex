@@ -86,6 +86,8 @@ export default function AgentTeamView(props: Props) {
   const current = useRef(team), received = useRef(team);
   if (received.current !== team) { received.current=team; current.current=team; }
   const desktopEnabled = useRef(props.settings.desktopEnabled).current;
+  const desktopFast = useRef(props.settings.desktopFast === true).current;
+  const desktopAssist = useRef(props.settings.desktopAssist === true).current;
   // Control por accesibilidad: cada miembro reserva las ventanas en las que actúa.
   const a11yEnabled = useRef(props.settings.a11yEnabled === true).current;
   const root = useRef<HTMLDivElement>(null);
@@ -531,7 +533,7 @@ export default function AgentTeamView(props: Props) {
       const historyOnly=paused && openedEpoch!==team.epoch;
       const readOnly=!member.canWrite || historyOnly;
       // Computer and accessibility control follow the user's settings only for members that can act.
-      const options:ChatSessionOptions={...member.agent.launch,integrations:props.settings.integrations,autoCompact:props.settings.autoCompact,desktopEnabled: !historyOnly && desktopEnabled, a11yEnabled: !historyOnly && a11yEnabled,
+      const options:ChatSessionOptions={...member.agent.launch,integrations:props.settings.integrations,autoCompact:props.settings.autoCompact,desktopEnabled: !historyOnly && desktopEnabled, desktopFast: !historyOnly && desktopFast, desktopAssist: !historyOnly && desktopAssist, a11yEnabled: !historyOnly && a11yEnabled,
         chatLabel:member.name+" · "+TEAM_ROLES[member.role].name,worktreeRoot:props.settings.worktreeRoot,
         sessionId:team.id+"-"+member.id+"-"+team.epoch,queueId:messageQueueId(team.id+"-"+member.id),cwd:props.cwd,
         conversationId:member.conversationId,mode:readOnly?"plan":member.mode??defaultAgentPermission(member.agent.provider),

@@ -32,6 +32,8 @@ export type ChatSessionOptions = {
   /** Nombre del chat (cuenta · título): «Tu navegador» lo usa para el grupo de pestañas de este chat. */
   chatLabel?: string;
   desktopEnabled?: boolean;
+  desktopFast?: boolean;
+  desktopAssist?: boolean;
   /** Control por accesibilidad (experimental): motor propio de Trex, servidor `trex_a11y`. */
   a11yEnabled?: boolean;
   integrations?: ApplicationIntegrations;

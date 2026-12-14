@@ -207,11 +207,14 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
         instructions: [FILE_SHARING_INSTRUCTIONS, TREX_INBOX_INSTRUCTIONS, taskInstructions("trex"), integrationInstructions("trex", integrations),
           memoryInstructions(coordination ? await loadMemory(current.cwd) : null)].filter(Boolean).join(" "),
         ...(current.planningInstruction ? { roleInstructions: current.planningInstruction } : {}),
-        settings: { ...integrationRestrictions(current.integrations), ...trexAutoCompactSettings(autoCompactAt.current = autoCompactTokens(current.autoCompact, "trex")), ...(current.peerReply ? { mcpServers: [] } : {}) }, desktopEnabled: current.desktopEnabled === true, ...(accessibility ? { accessibility } : {}), ...(team ? { team: { command: team.command, args: team.callArgs } } : {}),
+        settings: { ...integrationRestrictions(current.integrations), ...trexAutoCompactSettings(autoCompactAt.current = autoCompactTokens(current.autoCompact, "trex")), ...(current.peerReply ? { mcpServers: [] } : {}) }, desktopEnabled: current.desktopEnabled === true,
+        ...(current.desktopEnabled && current.desktopFast ? { desktopFast: true, desktopAssist: current.desktopAssist === true } : {}), ...(accessibility ? { accessibility } : {}), ...(team ? { team: { command: team.command, args: team.callArgs } } : {}),
         ...(coordination ? { coordination } : {}) });
       if (!agent.isCurrent(procId) || !mounted.current || startupGeneration.current !== token) throw new Error("La sesión se sustituyó durante el arranque.");
       assertIntegrationRestrictions(result, current.integrations);
       if (result.instructionsApplied !== true) throw new Error("Trex CLI no confirmó las instrucciones de las herramientas. Actualiza el CLI antes de iniciar esta conversación.");
+      if (current.desktopEnabled && current.desktopFast && current.desktopAssist && result.desktopAssist !== true) startupNotices.push("Actualiza Trex CLI para activar la percepción local del escritorio.");
+      if (current.desktopEnabled && current.desktopFast && result.desktopFast !== true) startupNotices.push("Actualiza Trex CLI para usar el modo rápido. Este chat usa la velocidad normal.");
       if (current.desktopEnabled && result.desktopEnabled !== true) throw new Error("Este Trex CLI no confirmó el control de computadora. Actualiza el CLI antes de activarlo.");
       if (windowScope && result.accessibilityEnabled === true && result.accessibilityWindowScope !== true)
         throw new Error("Trex CLI no confirmó la selección de ventanas de este chat. Actualiza el CLI antes de iniciar la conversación.");

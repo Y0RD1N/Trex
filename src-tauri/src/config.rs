@@ -89,6 +89,9 @@ pub struct Settings {
     pub auto_compact: AutoCompactSettings,
     pub project_launcher: ProjectLauncherSettings,
     pub desktop_enabled: bool,
+    pub desktop_fast: bool,
+    pub desktop_assist: bool,
+    pub desktop_live: bool,
     /// Control por accesibilidad (experimental, desactivado por defecto).
     pub a11y_enabled: bool,
     /// Atajos de teclado reales en el control por accesibilidad (desactivado por defecto).
@@ -148,6 +151,9 @@ impl Default for Settings {
             auto_compact: AutoCompactSettings::default(),
             project_launcher: ProjectLauncherSettings::default(),
             desktop_enabled: false,
+            desktop_fast: false,
+            desktop_assist: false,
+            desktop_live: false,
             a11y_enabled: false,
             a11y_keyboard: false,
             a11y_window_capture: false,
@@ -231,10 +237,11 @@ mod settings_tests {
     #[test]
     fn desktop_access_is_opt_in_and_roundtrips() {
         for enabled in [false, true] {
-            let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"desktopEnabled":enabled}})).unwrap();
+            let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"desktopEnabled":enabled,"desktopFast":!enabled}})).unwrap();
             assert_eq!(config.settings.desktop_enabled, enabled);
             let saved = serde_json::to_value(config).unwrap();
             assert_eq!(saved["settings"]["desktopEnabled"], enabled);
+            assert_eq!(saved["settings"]["desktopFast"], !enabled);
         }
     }
     #[test]
@@ -282,6 +289,9 @@ mod settings_tests {
     fn older_configuration_keeps_desktop_control_off() {
         let config:AppConfig=serde_json::from_value(serde_json::json!({"settings":{}})).unwrap();
         assert!(!config.settings.desktop_enabled);
+        assert!(!config.settings.desktop_fast);
+        assert!(!config.settings.desktop_assist);
+        assert!(!config.settings.desktop_live);
     }
 }
 

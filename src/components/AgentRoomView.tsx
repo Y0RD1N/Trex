@@ -66,6 +66,8 @@ const deliveredTo = (current: AgentRoom, pending: NonNullable<AgentRoom["pending
 export default function AgentRoomView(props: AgentRoomViewProps) {
   const { room } = props;
   const desktopEnabled = useRef(props.settings.desktopEnabled).current;
+  const desktopFast = useRef(props.settings.desktopFast === true).current;
+  const desktopAssist = useRef(props.settings.desktopAssist === true).current;
   const a11yEnabled = useRef(props.settings.a11yEnabled === true).current;
   const latest = useRef(props);
   latest.current = props;
@@ -558,7 +560,7 @@ export default function AgentRoomView(props: AgentRoomViewProps) {
       const options: ChatSessionOptions = {
       worktreeRoot: props.settings.worktreeRoot,
       // Computer and accessibility control follow the user's settings only for a role that can act.
-      chatLabel: `${ROLE_NAMES[role]} · ${participant.agent.profileName}`, desktopEnabled, a11yEnabled, integrations: props.settings.integrations, autoCompact: props.settings.autoCompact, sessionId: `${room.id}-${role}`, queueId: messageQueueId(`${room.id}-${role}`), cwd: props.cwd, ...launch,
+      chatLabel: `${ROLE_NAMES[role]} · ${participant.agent.profileName}`, desktopEnabled, desktopFast, desktopAssist, a11yEnabled, integrations: props.settings.integrations, autoCompact: props.settings.autoCompact, sessionId: `${room.id}-${role}`, queueId: messageQueueId(`${room.id}-${role}`), cwd: props.cwd, ...launch,
         conversationId: participant.conversationId, model: participant.agent.model, effort: participant.agent.effort, fast: participant.agent.fast ?? null,
         mode: participant.mode ?? defaultAgentPermission(participant.agent.provider, role !== "planner"),
         planningOnly: readOnly,

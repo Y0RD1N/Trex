@@ -751,7 +751,7 @@ mod tests {
 
 /// Bind desktop access to a fresh MCP process. The mode cannot be changed by a tool call.
 #[tauri::command]
-pub async fn trex_desktop_mcp_config(app: tauri::AppHandle, mode: String) -> Result<serde_json::Value, String> {
+pub async fn trex_desktop_mcp_config(app: tauri::AppHandle, mode: String, fast: Option<bool>, assist: Option<bool>) -> Result<serde_json::Value, String> {
     let fixed_mode = match mode.as_str() {
         "observe" => "plan",
         "qa" | "full" => "full",
@@ -760,6 +760,10 @@ pub async fn trex_desktop_mcp_config(app: tauri::AppHandle, mode: String) -> Res
     let binary = installed_cli_path()?;
     let command = binary.to_str().ok_or("La ruta del agente no es UTF-8 válida.")?;
     let mut args = vec!["desktop-mcp".to_owned(), "--mode".into(), fixed_mode.into()];
+    if cfg!(windows) && fast == Some(true) {
+        args.push("--fast".into());
+        if assist==Some(true) {args.push("--assist".into());}
+    }
     args.extend(aura_accent(&crate::config::load_settings(&app).theme).into_iter().flatten());
     Ok(serde_json::json!({"command":command,"args":args}))
 }

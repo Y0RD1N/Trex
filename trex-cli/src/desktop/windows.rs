@@ -88,6 +88,17 @@ pub(super) fn focus() -> Option<(usize, u32)> {
     (pid != 0).then_some((window as usize, pid))
 }
 
+pub(super) fn cursor() -> Option<(i32, i32)> {
+    let mut point = windows_sys::Win32::Foundation::POINT::default();
+    let ok = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut point) };
+    (ok != 0).then_some((point.x, point.y))
+}
+
+pub(super) fn escape_pressed() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+    unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE)) < 0 }
+}
+
 /// Título de la ventana en primer plano.
 pub(super) fn foreground_title() -> Option<String> {
     let window = unsafe { GetForegroundWindow() };

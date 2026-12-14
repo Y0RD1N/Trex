@@ -783,7 +783,13 @@ fn session_guidance_is_bounded_and_standalone_sessions_have_tool_guidance() {
 
 #[test]
 fn desktop_tools_are_opt_in_and_input_respects_permissions() {
-    for (enabled, mode) in [(false, "ask"), (true, "plan"), (true, "ask")] {
+    for (enabled, mode, fast) in [
+        (false, "ask", false), (true, "plan", false), (true, "ask", false),
+        #[cfg(windows)]
+        (true, "plan", true),
+        #[cfg(windows)]
+        (true, "ask", true),
+    ] {
         let f = Fixture::new();
         let mut agent = f.agent();
         let models = agent.request("models/list", json!({}));
@@ -793,9 +799,10 @@ fn desktop_tools_are_opt_in_and_input_respects_permissions() {
         agent.result(models);
         let started = agent.rpc(
             "session/start",
-            json!({"cwd":f.workspace.path(),"mode":mode,"desktopEnabled":enabled}),
+            json!({"cwd":f.workspace.path(),"mode":mode,"desktopEnabled":enabled,"desktopFast":fast}),
         );
         assert_eq!(started["desktopEnabled"], enabled);
+        assert_eq!(started["desktopFast"], fast);
         let session = started["sessionId"].as_str().unwrap();
         agent.turn(session, "desktop-policy", "Inspect available tools.");
         let request = f.api.chat();

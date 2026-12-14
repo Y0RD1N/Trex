@@ -81,6 +81,9 @@ export type Settings = {
   projectLauncher: import("./projectLauncher").ProjectLauncherSettings;
   /** Preguntas entre proyectos: apagadas salvo que la persona las active, y qué proyectos contestan. */
   desktopEnabled: boolean;
+  desktopFast: boolean;
+  desktopAssist: boolean;
+  desktopLive: boolean;
   /** Control por accesibilidad (experimental). */
   a11yEnabled: boolean;
   /** Atajos de teclado reales (Ctrl+S…): traen la ventana al frente un instante. */

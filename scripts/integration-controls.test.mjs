@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "./ts-loader.mjs";
-const { normalizeIntegrations, integrationInstructions, integrationRestrictions, assertIntegrationRestrictions } = await load("integrations");
+const { normalizeIntegrations, integrationInstructions, integrationRestrictions, assertIntegrationRestrictions, integrationContext, detectedIntegrations } = await load("integrations");
 const { normalizeConfig } = await load("api");
 const { claudeChatFlags } = await load("claudeChat");
 const { claudeInboxReply } = await load("inboxProtocol");
 const off = { github: false, blender: false, hyperframes: false };
+
+test("fast desktop is opt-in and never grants desktop access", () => {
+  assert.equal(normalizeConfig({ settings: { desktopEnabled: true } }).settings.desktopFast, false);
+  const fast = normalizeConfig({ settings: { desktopFast: true } });
+  assert.equal(fast.settings.desktopEnabled, false);
+  assert.equal(fast.settings.desktopAssist, false);
+  assert.equal(fast.settings.desktopLive, false);
+  const advanced = normalizeConfig({ settings: {desktopAssist: true, desktopLive: true} });
+  assert.equal(advanced.settings.desktopAssist && advanced.settings.desktopLive, true);
+  assert.equal(advanced.settings.desktopEnabled, false);
+  assert.equal(normalizeConfig(JSON.parse(JSON.stringify(fast))).settings.desktopFast, true);
+  assert.equal(normalizeConfig({ settings: { desktopFast: "true" } }).settings.desktopFast, false);
+  for (const provider of ["codex", "antigravity"]) {
+    assert.doesNotMatch(integrationInstructions(provider, integrationContext({ desktopFast: true })), /desktop_actions/);
+    assert.match(integrationInstructions(provider, integrationContext({ desktopFast: true, desktopEnabled: true })), /desktop_actions/);
+  }
+});
 
 test("integration switches migrate old preferences and survive native-bound config normalization", () => {
   assert.deepEqual(normalizeIntegrations(undefined), { github: true, blender: true, hyperframes: true });
@@ -35,7 +52,6 @@ test("Claude launch and inbox initialization cannot reintroduce a disabled integ
   const instructions = JSON.parse(response.line).response.response.mcp_response.result.instructions;
   assert.doesNotMatch(instructions, /GitHub|Blender|HyperFrames/); assert.match(instructions, /task|plan/i);
 });
-const { integrationContext, detectedIntegrations } = await load("integrations");
 test("only enabled applications that were not detected as missing are announced; preferences stay untouched", () => {
   const preferences = { github: true, blender: true, hyperframes: true };
   const context = integrationContext({ integrations: preferences }, { available: { github: true, blender: false, hyperframes: false } });

@@ -162,7 +162,7 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       // El navegador de la persona (extensión de trex): opcional. Su token va en el entorno del adaptador.
       const chrome = chromeAvailable() ? await connectChromeStdio(current.sessionId, null, false, "", { label: current.chatLabel, cwd: current.cwd }) : null;
       const servers = [...(chrome ? [{ ...acpMcpServer(CHROME_SERVER, chrome), env: [{ name: CHROME_TOKEN_ENV, value: chrome.token }] }] : []), acpMcpServer("trex_inbox", { command: text(tasks["mcp_servers.trex_inbox.command"]), args: tasks["mcp_servers.trex_inbox.args"] as string[] }),
-        ...(current.desktopEnabled ? [acpMcpServer("trex_desktop", await trexDesktopMcpConfig("full"))] : []),
+        ...(current.desktopEnabled ? [acpMcpServer("trex_desktop", await trexDesktopMcpConfig("full", current.desktopFast, current.desktopAssist))] : []),
         ...(a11y ? [acpMcpServer(A11Y_SERVER, a11y)] : []), ...(apps ? [acpMcpServer(APPS_SERVER, apps)] : [])];
       if (!isCurrent(token)) throw new Error("Se canceló la conexión.");
       const capabilities = record(native.init.agentCapabilities);
