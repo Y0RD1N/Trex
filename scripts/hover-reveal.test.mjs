@@ -25,8 +25,18 @@ function harness(t, extra = {}) {
   const render=()=>{for(let i=0;i<15;i++){cursor=0;dirty=false;effects=[];state=exports.useHoverReveal(options);for(const effect of effects)effect();if(!dirty)return state;}throw Error("Reveal did not settle");};
   const advance=ms=>{const end=now+ms;for(;;){const next=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;now=next[1].at;timers.delete(next[0]);next[1].fn();render();}now=end;render();};
   render();t.after(()=>{for(const slot of slots)slot?.cleanup?.();});
-  return {get state(){return state;},move(x,y,buttons=0){listeners.get("pointermove")({clientX:x,clientY:y,buttons});render();},advance};
+  return {get state(){return state;},move(x,y,buttons=0){listeners.get("pointermove")({clientX:x,clientY:y,buttons});render();},
+    enter(x,y){listeners.get("pointerenter")({clientX:x,clientY:y,buttons:0});render();},
+    leave(){listeners.get("pointerleave")();render();},advance};
 }
+
+test("entering the window at the left edge works without a following move", t=>{
+  const h=harness(t);
+  h.enter(7,300);h.advance(40);h.leave();h.advance(100);
+  assert.equal(h.state.revealed,false);
+  h.enter(7,300);h.advance(80);assert.equal(h.state.revealed,true);
+  h.leave();h.advance(360);assert.equal(h.state.revealed,false);
+});
 
 test("sidebar can reveal inside the native resize border rather than requiring a precise edge pixel", t=>{
   const h=harness(t);h.move(12,300);h.advance(79);assert.equal(h.state.revealed,false);h.advance(1);assert.equal(h.state.revealed,true);

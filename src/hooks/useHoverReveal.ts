@@ -167,9 +167,12 @@ export function useHoverReveal<T extends HTMLElement>({
       }
     };
     window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+    // Al entrar desde fuera y detenerse en el borde, WebKit puede enviar solo la entrada.
+    document.documentElement.addEventListener("pointerenter", onMove);
     document.documentElement.addEventListener("pointerleave", onLeaveWindow);
     return () => {
       window.removeEventListener("pointermove", onMove, { capture: true });
+      document.documentElement.removeEventListener("pointerenter", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeaveWindow);
     };
   }, [edge, clear, schedule, inHoldZone]);

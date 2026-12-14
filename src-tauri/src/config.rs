@@ -127,11 +127,11 @@ pub struct Settings {
     pub terminal_margin: u32,
     pub terminal_border: bool,
     pub motion: String,
-    /// Transparencias: Mica en Windows 11 y cristal en lo que flota sobre el chat.
+    /// Material nativo y cristal en las superficies flotantes.
     pub glass: bool,
-    /// Fondo de la ventana: "solid" | "mica" | "mica-alt" | "acrylic" (Windows 11).
+    /// Fondo sólido o un material de Windows 11 o macOS.
     pub window_backdrop: String,
-    /// Opacidad (20–90 %) del gris grafito sobre el material.
+    /// Opacidad (45–90 %) del tono de la interfaz sobre el material.
     pub material_tint: u32,
     /// Matiz (0–360°) del tono de la interfaz; 40 es el marrón «sedimento».
     pub surface_hue: u32,

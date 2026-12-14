@@ -3,7 +3,7 @@
    ----------------------------------------------------------------------------
    Dos capas que se encienden juntas con el mismo interruptor:
 
-   - Material de Windows 11 (`data-material`: "mica", "mica-alt" o "acrylic"):
+   - Material nativo de Windows 11 o macOS (`data-material`):
      el sistema lo pinta detrás de la ventana. Toda la ventana lo deja ver bajo
      un gris grafito cuya opacidad elige el usuario (`--material-tint`, 45–90 %):
      sobrio por defecto, con un toque del color del fondo de escritorio. El área
@@ -31,7 +31,7 @@
   --glass-float: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
 }
 
-/* --- Material de Windows 11: toda la ventana lo deja ver -------------------- */
+/* --- Material nativo: toda la ventana lo deja ver --------------------------- */
 :root[data-material]:not([data-material="none"]) .app {
   background: color-mix(in srgb, var(--bg-app) var(--material-tint, 60%), transparent);
 }

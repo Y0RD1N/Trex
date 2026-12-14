@@ -466,6 +466,7 @@ details[open] > summary.disclosure > .disclosure-chevron { transform: rotate(90d
 .sidebar {
   position: relative;
   z-index: var(--z-sidebar);
+  width: var(--sidebar-width);
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -479,11 +480,13 @@ details[open] > summary.disclosure > .disclosure-chevron { transform: rotate(90d
   transition: width var(--dur-layout) var(--ease-layout);
 }
 body.dragging-sidebar .sidebar { transition: none; }
+.sidebar.collapsed { width: 0; }
 .sidebar.collapsed .sidebar-resizer { display: none; }
 
 /* La capa que se desplaza mantiene el ancho completo y su propia composición:
    el estado inerte va en el contenido para que WebKit no reconstruya la capa. */
 .sidebar-clip {
+  width: var(--sidebar-width);
   flex: 1 1 auto;
   display: flex;
   min-width: 0;
@@ -497,6 +500,7 @@ body.dragging-sidebar .sidebar { transition: none; }
 .sidebar.collapsed .sidebar-clip { transform: translate3d(-100%, 0, 0); pointer-events: none; }
 .sidebar.collapsed.peek .sidebar-clip { transform: translate3d(0, 0, 0); pointer-events: auto; }
 .sidebar-inner {
+  width: var(--sidebar-width);
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -513,6 +517,29 @@ body.dragging-sidebar .sidebar { transition: none; }
   border-radius: 0 var(--radius-2xl) var(--radius-2xl) 0;
   box-shadow: var(--shadow-4);
 }
+/* En WebKit una capa 3D desplazada fuera de un contenedor de ancho cero puede
+   quedarse fuera de pantalla al reabrir. El margen devuelve el espacio al chat
+   y la barra conserva su ancho real. Solo el panel se mueve al asomarse. */
+:root[data-platform="macos"] .sidebar {
+  width: var(--sidebar-width);
+  transition-property: margin-right;
+}
+:root[data-platform="macos"] .sidebar.collapsed {
+  margin-right: calc(0px - var(--sidebar-width));
+  pointer-events: none;
+  border-right: 0;
+  background: transparent;
+}
+:root[data-platform="macos"] .sidebar .sidebar-clip {
+  position: relative;
+  left: 0;
+  transform: none;
+  backface-visibility: visible;
+  will-change: auto;
+  transition-property: left;
+}
+:root[data-platform="macos"] .sidebar.collapsed:not(.peek) .sidebar-clip { left: -100%; }
+:root[data-platform="macos"] .sidebar-inner[inert] { visibility: hidden; }
 .sidebar-top { flex: 0 0 auto; display: flex; flex-direction: column; }
 .sidebar-header {
   flex: 0 0 auto;

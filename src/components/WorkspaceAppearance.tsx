@@ -1,10 +1,11 @@
 import { useId, type CSSProperties } from "react";
 import type { Settings } from "../types";
-import { FRAME_PRESETS, WINDOW_MATERIALS, matchingFrame } from "../visualDesign";
+import { FRAME_PRESETS, matchingFrame } from "../visualDesign";
+import { localBackdrop, windowMaterials } from "../windowMaterial";
 import { PALETTES, paletteFor, toneUi } from "../palettes";
 import { resolveThemeMode } from "../theme";
 import { CheckIcon } from "./Icons";
-import { IS_WINDOWS } from "../platform";
+import { IS_MAC } from "../platform";
 import TonePicker from "./TonePicker";
 import SettingInfo from "./SettingInfo";
 
@@ -18,6 +19,7 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
   // Las superficies salen del tono elegido; la paleta solo aporta los colores ANSI.
   const ui = toneUi(mode, { hue: settings.surfaceHue, tint: settings.surfaceTint });
   const preset = matchingFrame(settings);
+  const backdrop = localBackdrop(settings.windowBackdrop);
   const previewStyle = {
     "--preview-bg": ui.sidebar,
     "--preview-term": ui.app,
@@ -94,22 +96,24 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
     <div className="settings-block">
       <h4>Transparencias</h4>
       <label className="settings-toggle">
-        <span className="setting-field-info"><span id={`${id}-glass-label`}>Efecto cristal</span><SettingInfo text={`${IS_WINDOWS ? "Mica de Windows 11 detrás de la ventana y un desenfoque suave" : "Un desenfoque suave"} en la cabecera del chat, la caja de mensaje y los menús. Si tu equipo pide reducir las transparencias, se respeta.`} /></span>
+        <span className="setting-field-info"><span id={`${id}-glass-label`}>Efecto cristal</span><SettingInfo text={`Aplica un desenfoque suave en la cabecera del chat, la caja de mensaje y los menús.${windowMaterials.length ? " También permite elegir un fondo translúcido." : ""} Respeta la opción del sistema de reducir la transparencia.`} /></span>
         <input type="checkbox" role="switch" className="settings-switch" checked={settings.glass} aria-labelledby={`${id}-glass-label`} onChange={event => onChange({ glass: event.currentTarget.checked })} />
       </label>
-      {IS_WINDOWS && <>
-        <h4 id={`${id}-material`}>Fondo de la ventana<SettingInfo text="Mica y Acrílico los pinta Windows 11 detrás de la ventana. Más gris lo vuelve más sobrio; menos deja ver el color de tu fondo de escritorio. En Windows 10 la ventana sigue opaca." /></h4>
+      {windowMaterials.length > 0 && <>
+        <h4 id={`${id}-material`}>Fondo de la ventana<SettingInfo text={IS_MAC
+          ? "macOS difumina lo que hay detrás de la ventana. Baja la opacidad para ver más del escritorio."
+          : "Mica y Acrílico los pinta Windows 11 detrás de la ventana. Baja la opacidad para ver más del fondo de escritorio. En Windows 10 la ventana sigue opaca."} /></h4>
         <div className="design-palette-grid design-material-grid" role="group" aria-labelledby={`${id}-material`}>
-          {WINDOW_MATERIALS.map(material => <button key={material.id} type="button" disabled={!settings.glass && material.id !== "solid"}
-            className={`design-frame${settings.windowBackdrop === material.id ? " selected" : ""}`}
-            aria-pressed={settings.windowBackdrop === material.id} onClick={() => onChange({ windowBackdrop: material.id })}>
-            <span className="design-choice-title">{material.name}{settings.windowBackdrop === material.id && <CheckIcon size={13} />}</span>
+          {windowMaterials.map(material => <button key={material.id} type="button" disabled={!settings.glass && material.id !== "solid"}
+            className={`design-frame${backdrop === material.id ? " selected" : ""}`}
+            aria-pressed={backdrop === material.id} onClick={() => onChange({ windowBackdrop: material.id })}>
+            <span className="design-choice-title">{material.name}{backdrop === material.id && <CheckIcon size={13} />}</span>
             <span className="design-choice-description">{material.description}</span>
           </button>)}
         </div>
         <label className="design-slider" htmlFor={`${id}-tint`}>
-          <span>Gris <output>{settings.materialTint} %</output></span>
-          <input id={`${id}-tint`} type="range" min="45" max="90" step="5" value={settings.materialTint} disabled={!settings.glass || settings.windowBackdrop === "solid"}
+          <span>Opacidad <output>{settings.materialTint} %</output></span>
+          <input id={`${id}-tint`} type="range" min="45" max="90" step="5" value={settings.materialTint} disabled={!settings.glass || backdrop === "solid"}
             onChange={event => onChange({ materialTint: Number(event.currentTarget.value) })} />
         </label>
       </>}

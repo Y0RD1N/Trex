@@ -6,7 +6,7 @@
  * en el input de búsqueda) para poder arrastrar la ventana desde ahí.
  *
  * La barra se puede colapsar (Ctrl+B o el botón de panel de la barra superior):
- * el ancho se anima hasta 0 mientras el contenido se desliza hacia la izquierda,
+ * el espacio reservado se reduce mientras el contenido se desliza hacia la izquierda,
  * de modo que el área principal queda completa y sin huecos.
  *
  * Colapsada, al acercar el cursor al borde izquierdo reaparece como una capa
@@ -14,7 +14,7 @@
  * se redimensiona. Se esconde al alejar el cursor; el botón de panel la fija.
  */
 import { SubagentBranch, type SubagentSelection } from "./NativeSubagents";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { clamp, normalizeText } from "../api";
 import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
@@ -208,11 +208,11 @@ export default function Sidebar({
       id="workspace-sidebar"
       ref={reveal.ref}
       className={`sidebar${sidebarCollapsed ? " collapsed" : ""}${peekShown ? " peek" : ""}${sidebarWidth <= 220 ? " compact" : ""}`}
-      style={{ width: sidebarCollapsed ? 0 : sidebarWidth }}
+      style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
       {...reveal.handlers}
     >
-      <div ref={slideRef} className="sidebar-clip" style={{ width: sidebarWidth }}>
-      <div className="sidebar-inner" style={{ width: sidebarWidth }} inert={slide.value === null} aria-hidden={(sidebarCollapsed && !peek) || undefined}>
+      <div ref={slideRef} className="sidebar-clip">
+      <div className="sidebar-inner" inert={slide.value === null} aria-hidden={(sidebarCollapsed && !peek) || undefined}>
         <div className="sidebar-top" data-tauri-drag-region="deep">
           <header className="sidebar-header" data-tauri-drag-region>
             <span className="sidebar-brand" aria-hidden="true" data-tauri-drag-region>

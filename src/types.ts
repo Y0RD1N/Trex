@@ -120,9 +120,9 @@ export type Settings = {
   terminalMargin: number;
   terminalBorder: boolean;
   motion: MotionPreference;
-  /** Transparencias: Mica en Windows 11 y cristal en lo que flota sobre el chat. */
+  /** Material nativo y cristal en las superficies flotantes. */
   glass: boolean;
-  /** Fondo de la ventana: sólido o un material de Windows 11. */
+  /** Fondo sólido o un material de Windows 11 o macOS. */
   windowBackdrop: WindowMaterial;
   /** Opacidad del gris grafito sobre el material (45–90). */
   materialTint: number;

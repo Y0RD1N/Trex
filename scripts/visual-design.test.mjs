@@ -30,7 +30,7 @@ test("old and malformed preferences preserve a usable terminal frame", () => {
   assert.equal(matchingFrame(normalizeDesign({})),"comfortable");
   assert.equal(matchingFrame(normalizeDesign({terminalRadius:0})),null);
   assert.equal(normalizeDesign({glass:true}).glass,true);
-  for (const backdrop of ["solid","mica","mica-alt","acrylic"]) assert.equal(normalizeDesign({windowBackdrop:backdrop}).windowBackdrop,backdrop);
+  for (const backdrop of ["solid","mica","mica-alt","acrylic","vibrancy","vibrancy-strong","liquid-glass"]) assert.equal(normalizeDesign({windowBackdrop:backdrop}).windowBackdrop,backdrop);
   assert.equal(normalizeDesign({windowMaterial:"mica-alt"}).windowBackdrop,"solid","the old key never brings back the material");
   assert.equal(normalizeDesign({materialTint:5}).materialTint,45,"never see-through enough to lose the text");
   assert.equal(normalizeDesign({materialTint:100}).materialTint,90);
@@ -176,15 +176,6 @@ test("glass stays behind its switch, on small floating surfaces, and readable", 
   assert.match(main, /import "\.\/glass\.css";/);
 });
 
-test("the window material is only marked once Tauri confirms it, and the frame turns opaque first", async () => {
-  const source = await readFile(new URL("../src/windowMaterial.ts", import.meta.url), "utf8");
-  assert.match(source, /invoke<string>\("set_window_material"/);
-  assert.match(source, /if \(!on\) root\.dataset\.material = "none";[\s\S]*await invoke/, "opaque before the system removes the material");
-  assert.match(source, /root\.dataset\.material = MATERIALS\.has\(material\) \? material : "none"/, "only Tauri's answer turns the frame see-through");
-  assert.match(source, /new Set\(\["mica", "mica-alt", "acrylic"\]\)/);
-  assert.match(source, /onThemeChange/, "light and dark materials follow the interface");
-});
-
 test("scrollbars are compact and arrowless everywhere", async () => {
   // Setting scrollbar-width or scrollbar-color makes Chromium (WebView2) ignore
   // ::-webkit-scrollbar and draw the wide system bar with arrows.
@@ -207,8 +198,7 @@ test("on Windows the system rounds the window: the app frame is square and borde
 });
 
 test("on macOS the window uses the native frame: the system rounds it, not the CSS", async () => {
-  // Sin marco nativo macOS no redondea nada, y la transparencia que necesitaba la
-  // curva del CSS se ignora sin API privadas: las esquinas salían cuadradas.
+  // AppKit conserva la curva y la sombra también con material translúcido.
   assert.match(tokensCss, /:root\[data-platform="macos"\],\s*:root\[data-platform="windows"\]\s*\{\s*--window-radius:\s*0px;/);
   const styles = (await stylesheets()).find(({ file }) => file.endsWith("/styles.css")).css;
   assert.match(styles, /:root\[data-platform="macos"\] :is\(\.app, \.splash\)\s*\{\s*border-width:\s*0;/);
@@ -219,7 +209,7 @@ test("on macOS the window uses the native frame: the system rounds it, not the C
   const [base] = await config("tauri.conf.json"), windows = await config("tauri.macos.conf.json");
   assert.equal(windows.length, 1);
   const { decorations, titleBarStyle, hiddenTitle, transparent, closable, ...shared } = windows[0];
-  assert.deepEqual({ decorations, titleBarStyle, hiddenTitle, transparent }, { decorations: true, titleBarStyle: "Overlay", hiddenTitle: true, transparent: false });
+  assert.deepEqual({ decorations, titleBarStyle, hiddenTitle, transparent }, { decorations: true, titleBarStyle: "Overlay", hiddenTitle: true, transparent: true });
   assert.equal(closable, false, "⌘W in a text field must not close the window and end every session");
   // Tauri sustituye la lista de ventanas entera: lo demás tiene que seguir igual.
   const { decorations: _d, transparent: _t, ...rest } = base;

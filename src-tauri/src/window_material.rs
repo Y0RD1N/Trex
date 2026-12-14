@@ -1,23 +1,25 @@
-//! Material de la ventana en Windows 11: Mica, Mica intensa o Acrílico.
+//! Fondo nativo en macOS y Windows 11. La interfaz conserva el fondo sólido
+//! hasta recibir el nombre del efecto aplicado.
 //!
 //! El sistema pinta el material detrás del webview, que ya es transparente:
 //! - Mica: el fondo de escritorio difuminado y teñido, discreto.
 //! - Mica intensa (Mica Alt): el mismo fondo con más color.
 //! - Acrílico: deja ver difuminado lo que hay detrás de la ventana.
 //!
-//! Tauri no informa si el efecto llegó a aplicarse, así que la compatibilidad
-//! se decide aquí por el número de compilación y la respuesta dice qué material
-//! quedó puesto. El frontend solo aclara el marco con esa respuesta, para que
-//! nunca deje ver el escritorio sin difuminar.
+//! En Windows se comprueba la compilación. En macOS se usa la misma biblioteca
+//! que Tauri para poder comprobar el resultado de AppKit.
 
 /// Primera compilación de Windows 11, la que trae Mica.
+#[cfg(any(windows, test))]
 const MICA_FIRST_BUILD: u32 = 22000;
 /// Desde aquí los fondos del sistema (Mica intensa y Acrílico) van por
 /// `DWMWA_SYSTEMBACKDROP_TYPE`, sin el acrílico antiguo que se arrastraba.
+#[cfg(any(windows, test))]
 const SYSTEM_BACKDROP_BUILD: u32 = 22523;
 
 /// Material que puede ponerse en esta compilación; si el pedido no está, el más
 /// cercano que sí lo esté.
+#[cfg(any(windows, test))]
 fn supported_material(requested: &str, build: u32) -> &'static str {
     let wanted = match requested {
         "mica" => "mica",
@@ -35,7 +37,7 @@ fn supported_material(requested: &str, build: u32) -> &'static str {
 }
 
 /// Pone el material pedido (claro u oscuro, como la interfaz) o lo retira.
-/// Devuelve el material que queda puesto: "mica", "mica-alt", "acrylic" o "none".
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub fn set_window_material(window: tauri::WebviewWindow, material: String, dark: bool) -> String {
     #[cfg(windows)]
@@ -66,8 +68,49 @@ pub fn set_window_material(window: tauri::WebviewWindow, material: String, dark:
         let _ = window.set_effects(None::<WindowEffectsConfig>);
     }
     #[cfg(not(windows))]
-    let _ = (window, material, dark, supported_material("", 0));
+    let _ = (window, material, dark);
     "none".into()
+}
+
+// El comando es síncrono para que las vistas de AppKit se manipulen en el hilo
+// principal. Cada aplicación inserta una vista nueva, así que se quita la anterior.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn set_window_material(
+    window: tauri::WebviewWindow,
+    material: String,
+    dark: bool,
+    follow_system: bool,
+) -> &'static str {
+    use window_vibrancy::{
+        apply_liquid_glass, apply_vibrancy, clear_liquid_glass, clear_vibrancy,
+        LiquidGlassOptions, NSVisualEffectMaterial as Effect, NSVisualEffectState,
+    };
+
+    let _ = clear_liquid_glass(&window);
+    let _ = clear_vibrancy(&window);
+    let enabled = matches!(material.as_str(), "vibrancy" | "vibrancy-strong" | "liquid-glass");
+    let theme = if dark { tauri::Theme::Dark } else { tauri::Theme::Light };
+    let _ = window.set_theme((enabled && !follow_system).then_some(theme));
+    if !enabled {
+        return "none";
+    }
+    // La biblioteca comprueba la versión de AppKit antes de crear NSGlassEffectView.
+    // En macOS anterior a 26 se conserva el desenfoque con NSVisualEffectView.
+    if material == "liquid-glass" && apply_liquid_glass(&window, LiquidGlassOptions::default()).is_ok() {
+        return "liquid-glass";
+    }
+    let (name, effect) = if material == "vibrancy-strong" {
+        ("vibrancy-strong", if dark { Effect::HudWindow } else { Effect::Popover })
+    } else {
+        ("vibrancy", Effect::Sidebar)
+    };
+    if apply_vibrancy(&window, effect, Some(NSVisualEffectState::Active), None).is_ok() {
+        name
+    } else {
+        let _ = window.set_theme(None);
+        "none"
+    }
 }
 
 #[cfg(test)]
