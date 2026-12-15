@@ -81,8 +81,8 @@ export type Tone = { hue: number; tint: number };
 export const BASE_TONE: Tone = { hue: 40, tint: 100 };
 type Rgb = [number, number, number];
 
-const toRgb = (hex: string): Rgb => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16)) as Rgb;
-const toHex = (rgb: Rgb): string => "#" + rgb.map(value => Math.round(Math.max(0, Math.min(255, value))).toString(16).padStart(2, "0")).join("");
+export const toRgb = (hex: string): Rgb => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16)) as Rgb;
+export const toHex = (rgb: Rgb): string => "#" + rgb.map(value => Math.round(Math.max(0, Math.min(255, value))).toString(16).padStart(2, "0")).join("");
 const linear = (value: number): number => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 /** Luminancia relativa WCAG de un color. */
 export const relativeLuminance = ([r, g, b]: Rgb): number => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);

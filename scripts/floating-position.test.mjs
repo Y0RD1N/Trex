@@ -6,7 +6,7 @@ import ts from 'typescript';
 const source = await readFile(new URL('../src/hooks/useFloatingPosition.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
-function harness({ track = false, cssMax = 784, nested = false } = {}) {
+function harness({ track = false, cssMax = 784, nested = false, bottomInset = 0 } = {}) {
   const previous = Object.fromEntries(['window', 'Node', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle'].map(key => [key, globalThis[key]]));
   const listeners = new Map(), frames = new Map(), observers = new Set(), slots = [], effects = [];
   let cursor = 0, dirty = false, nextFrame = 0, writes = 0;
@@ -47,7 +47,7 @@ function harness({ track = false, cssMax = 784, nested = false } = {}) {
   const element = new Node();
   element.rect = { left: 24, right: 134, top: 230, bottom: 264 };
   element.getBoundingClientRect = () => ({ ...element.rect });
-  const anchor = { element }, ref = { current: surface };
+  const anchor = { element, bottomInset }, ref = { current: surface };
   globalThis.window = window;
   globalThis.Node = Node;
   globalThis.ResizeObserver = class {
@@ -148,6 +148,18 @@ test('tracking a stationary anchor does not resize or invalidate the floating la
     h.frame();
     assert.equal(h.position.top, 282);
     assert.ok(h.writes > writes);
+  } finally { h.restore(); }
+});
+
+test('an anchored picker leaves room for a fixed footer and flips before covering it', () => {
+  const h = harness({ bottomInset: 84 });
+  try {
+    assert.equal(h.position.side, 'bottom');
+    assert.equal(h.position.top + h.surface.offsetHeight, 800 - 8 - 84);
+    h.element.rect.top = 360; h.element.rect.bottom = 398;
+    h.scroll(h.element);
+    assert.equal(h.position.side, 'top');
+    assert.equal(h.position.top + h.surface.offsetHeight, 360 - 6);
   } finally { h.restore(); }
 });
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export type AnchorRect = Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">;
-export type FloatingAnchor = { element: HTMLElement } | { rect: AnchorRect } | { x: number; y: number };
+export type FloatingAnchor = { element: HTMLElement; bottomInset?: number } | { rect: AnchorRect } | { x: number; y: number };
 export type FloatingSide = "top" | "bottom";
 /** `frozen` conserva la última posición: una capa que se desvanece no debe moverse. */
 type Options = { side?: FloatingSide; align?: "start" | "center" | "end"; gap?: number; track?: boolean; frozen?: boolean; minHeight?: number; flip?: boolean };
@@ -34,7 +34,9 @@ export function useFloatingPosition(
       const leftEdge = (viewport?.offsetLeft ?? 0) + margin;
       const topEdge = (viewport?.offsetTop ?? 0) + margin;
       const rightEdge = leftEdge + (viewport?.width ?? window.innerWidth) - margin * 2;
-      const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - margin * 2;
+      // Los formularios con pie fijo pueden reservar su espacio antes de elegir el lado.
+      const inset = "element" in anchor ? anchor.bottomInset ?? 0 : 0;
+      const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - margin * 2 - inset;
       surface.style.setProperty("--floating-max-width", `${Math.max(1, rightEdge - leftEdge)}px`);
       const rect = "element" in anchor
         ? anchor.element.getBoundingClientRect()
