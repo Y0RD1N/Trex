@@ -14,7 +14,7 @@
 .browser-settings-status { margin-left:auto; padding:var(--sp-1) var(--sp-2); border:1px solid var(--border); border-radius:var(--radius-lg); font-size:var(--fs-xs); color:var(--text-muted); }
 .browser-settings-status.is-ready { color: var(--accent-strong); }
 .browser-settings-toggle { display:flex; align-items:center; gap:var(--sp-5); padding:var(--sp-1) 0; cursor:pointer; }
-.browser-settings-toggle span { display:grid; gap:var(--sp-1-5); flex:1; }
+.browser-settings-toggle > span { display:grid; gap:var(--sp-1-5); flex:1; }
 .browser-settings-toggle strong { font-size:var(--fs-md); font-weight:500; }
 .browser-settings-toggle small { color:var(--text-muted); font-size:var(--fs-sm); line-height:1.6; }
 .browser-settings-toggle input { accent-color:var(--accent); width:18px; height:18px; flex-shrink:0; }
