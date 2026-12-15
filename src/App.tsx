@@ -224,6 +224,7 @@ function AppShell() {
   const closingTabIdsRef = useRef(new Set<string>());
   const playNotificationSound = useNotificationSound(config?.ui.notificationSound ?? true);
   const liveTabIds = useMemo(() => new Set(tabs.map(tab => tab.id)), [tabs]);
+  const [chatToolsHost, setChatToolsHost] = useState<HTMLDivElement | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [selectedSubagent, setSelectedSubagent] = useState<SubagentSelection>();
   const subagentTrigger = useRef<HTMLElement | null>(null);
@@ -1971,6 +1972,7 @@ function AppShell() {
           <PanelIcon size={18} />
         </button>
         <TerminalTabs
+          chatToolsRef={setChatToolsHost}
           tabs={projectTabs}
           projects={config.projects}
           activeProjectId={activeProjectId}
@@ -2063,6 +2065,7 @@ function AppShell() {
                     projectWorktrees={projectWorktrees}
                     profileId={tab.profileId}
                     profileName={tab.profileName}
+                    chatToolsHost={chatCanvas && isVisible && !nativeChild ? chatToolsHost : null}
                     sessionTitle={sessionLabel(tab)}
                     jump={chatJump?.session === tab.id ? chatJump.jump : undefined}
                     handoff={tab.handoff}

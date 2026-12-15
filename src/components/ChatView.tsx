@@ -14,6 +14,7 @@ import { BranchIcon, MemoryIcon } from "./Icons";
  * TerminalView, se monta una vez por pestaña y el padre la oculta con
  * display:none, así que el proceso y el hilo se conservan al cambiar de sesión.
  */
+import { createPortal } from "react-dom";
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { formatError, gitBranch, listProjectFiles, readClipboard } from "../api";
@@ -138,6 +139,7 @@ export type ChatViewProps = ChatSessionOptions & {
   onHandoffConsumed?: (tabId: string, id: string) => void;
   provider: AgentProvider;
   projectName: string;
+  chatToolsHost?: HTMLDivElement | null;
   settings: Settings;
   visible: boolean;
   focused: boolean;
@@ -466,8 +468,9 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     if (!bottom && element.scrollTop < 400 && threadStart > 0) showEarlier();
   };
   const scrollToBottom = (): void => {
+    // onScroll oculta la flecha al llegar. Ocultarla al arrancar el movimiento
+    // la volvería a mostrar en el primer fotograma de un salto largo.
     stickRef.current = true;
-    setAtBottom(true);
     const reduce = reducedMotion(settings.motion, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "instant" : "smooth" });
   };
@@ -491,7 +494,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
 
   // El alto reservado también limita el panel de uso en ventanas estrechas.
   // Escribirlo fuera de la entrega de ResizeObserver evita volver a medir
-  // el hilo dentro del mismo ciclo al mostrar «Ir al final».
+  // el hilo dentro del mismo ciclo al crecer la caja de mensaje.
   useLayoutEffect(() => {
     const composer = composerRef.current, root = rootRef.current;
     if (!composer || !root) return;
@@ -1583,9 +1586,20 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const sideToggle = (tab: SideTab): { current: HTMLButtonElement | null } =>
     tab === "team" ? teamToggle : tab === "git" ? gitToggle : tab === "usage" ? usageToggle : tab === "peers" ? peersToggle : tab === "memory" ? memoryToggle : taskToggle;
   const sideTip = (tab: SideTab, text: string): string => activeSide !== tab ? text : "Contraer panel · Esc";
+  const header = visible && !activeSide ? props.chatToolsHost : null;
+  // Al pasar de la cabecera al panel (y de vuelta) se montan botones nuevos.
+  const pendingSideFocus = useRef<{ current: HTMLButtonElement | null } | null>(null);
+  useLayoutEffect(() => {
+    pendingSideFocus.current?.current?.focus({ preventScroll: true });
+    pendingSideFocus.current = null;
+  }, [activeSide]);
+  const toggleSide = (side: SideTab): void => {
+    pendingSideFocus.current = sideToggle(side);
+    setSideTab(tab => tab === side ? null : side);
+  };
   const closeSide = (focus: { current: HTMLButtonElement | null }): void => {
+    pendingSideFocus.current = focus;
     setSideTab(null);
-    focus.current?.focus({ preventScroll: true });
   };
   // Acciones con identidad fija para los paneles memorizados (ver `modeOptions` más arriba).
   const removeQueued = useStableCallback((id: string): void => {
@@ -1646,6 +1660,48 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     ...(props.onHandoffRequest ? [{ id: "handoff", label: "Continuar con otro agente", icon: <RotateIcon size={14} />,
       hint: handoffHint, disabled: handoffDisabled, run: requestHandoff }] : []),
   ];
+
+  const sideTabs = (
+    <div className="chat-side-tabs" role="group" aria-label="Paneles del chat"
+      onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"));
+        const current = tabs.indexOf(event.target as HTMLButtonElement);
+        if (current < 0) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+          : (current + tabs.length + (event.key === "ArrowRight" ? 1 : -1)) % tabs.length;
+        tabs[next].focus({ preventScroll: true });
+      }}>
+      {props.toolbar && <button ref={teamToggle} type="button" className={`chat-side-tab chat-team-toggle tip-below${running ? " is-live" : ""}`} aria-label="Equipo"
+        data-tip={sideTip("team", "Equipo")} aria-expanded={activeSide === "team"} aria-controls={activeSide === "team" ? `team-${sessionId}` : undefined}
+        onClick={() => toggleSide("team")}>
+        <ProfilesIcon size={18} /><span className="chat-side-label">Equipo</span></button>}
+      <UsageToggle ref={usageToggle} profiles={props.settings.profiles} expanded={usageOpen} controls={usageOpen ? `usage-${sessionId}` : undefined}
+        onClick={() => toggleSide("usage")} />
+      <button ref={taskToggle} type="button" className="chat-task-toggle tip-below" aria-label={tasks.length ? `Tareas: ${tasksDone} de ${tasks.length} completadas` : "Tareas"}
+        data-tip={sideTip("tasks", tasks.length ? `Tareas · ${tasksDone} de ${tasks.length}` : "Tareas")} aria-expanded={tasksOpen} aria-controls={tasksOpen ? `tasks-${sessionId}` : undefined}
+        onClick={() => toggleSide("tasks")}>
+        <ListIcon size={18} /><span className="chat-side-label">Tareas</span>{tasks.length > 0 && <small>{tasksDone}/{tasks.length}</small>}</button>
+      {peers.length > 0 && <button ref={peersToggle} type="button" className={`chat-task-toggle chat-peers-toggle tip-below${peers.some(peer => peer.working) ? " is-live" : ""}`}
+        data-tip={sideTip("peers", peers.length === 1 ? "Sesiones · otra sesión en este proyecto" : `Sesiones · ${peers.length} más en este proyecto`)}
+        aria-label={peers.length === 1 ? "Sesiones: otra sesión trabaja en este proyecto" : `Sesiones: ${peers.length} sesiones más trabajan en este proyecto`}
+        aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
+        onClick={() => toggleSide("peers")}>
+        <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
+      {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
+        aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
+        onClick={() => toggleSide("git")}>
+        <BranchIcon size={18} /><span className="chat-side-label">Git</span></button>}
+      <button ref={memoryToggle} type="button" className="chat-task-toggle chat-memory-toggle tip-below" aria-label="Memoria compartida de los agentes"
+        data-tip={sideTip("memory", "Memoria · lo que recuerdan todos los agentes")} aria-expanded={memoryOpen} aria-controls={memoryOpen ? `memory-${sessionId}` : undefined}
+        onClick={() => toggleSide("memory")}>
+        <MemoryIcon size={18} /><span className="chat-side-label">Memoria</span></button>
+      {activeSide && <button type="button" className="chat-side-fold tip-below" aria-label="Contraer barra"
+        data-tip="Contraer barra · Esc" onClick={() => closeSide(sideToggle(activeSide))}>
+        <CollapseRightIcon /></button>}
+    </div>
+  );
 
   return <div ref={rootRef} className={`chat${empty ? " is-empty" : ""}${dragging ? " is-dragging" : ""}${activeSide ? " has-side" : ""}`}
     style={{ "--chat-font-size": `${settings.fontSize}px` } as CSSProperties}
@@ -1738,8 +1794,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     </div>
 
     <div className="chat-composer-wrap" ref={composerRef}>
-     {!atBottom && !empty && <button type="button" className="chat-to-bottom" onClick={scrollToBottom}>
-       <ArrowDownIcon size={13} /> Ir al final
+     {!atBottom && !empty && <button type="button" className="chat-to-bottom" aria-label="Ir al final" data-tip="Ir al final" onClick={scrollToBottom}>
+       <ArrowDownIcon size={17} />
      </button>}
      <div className="chat-composer-accessories">
       {props.composerLead && <ComposerPanel label="Planificación" title="Planificación y ejecución" icon={<MapIcon size={13} />}>{props.composerLead}</ComposerPanel>}
@@ -1928,51 +1984,13 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     </div>
     </div>
     {/* Equipo, uso, tareas y Git: un solo panel con pestañas. Contraído, queda un riel de iconos. */}
-    <div className={`chat-side${activeSide ? " is-open" : ""}`} data-side={activeSide ?? undefined}
+    <div className={`chat-side${activeSide ? " is-open" : ""}`} hidden={!!header} data-side={activeSide ?? undefined}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.defaultPrevented || !activeSide) return;
         event.preventDefault();
         closeSide(sideToggle(activeSide));
       }}>
-      <div className="chat-side-tabs" role="group" aria-label="Paneles del chat"
-        onKeyDown={event => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"));
-          const current = tabs.indexOf(event.target as HTMLButtonElement);
-          if (current < 0) return;
-          event.preventDefault();
-          const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-            : (current + tabs.length + (event.key === "ArrowRight" ? 1 : -1)) % tabs.length;
-          tabs[next].focus({ preventScroll: true });
-        }}>
-        {props.toolbar && <button ref={teamToggle} type="button" className={`chat-side-tab chat-team-toggle tip-below${running ? " is-live" : ""}`} aria-label="Equipo"
-          data-tip={sideTip("team", "Equipo")} aria-expanded={activeSide === "team"} aria-controls={activeSide === "team" ? `team-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "team" ? null : "team")}>
-          <ProfilesIcon size={18} /><span className="chat-side-label">Equipo</span></button>}
-        <UsageToggle ref={usageToggle} profiles={props.settings.profiles} expanded={usageOpen} controls={usageOpen ? `usage-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "usage" ? null : "usage")} />
-        <button ref={taskToggle} type="button" className="chat-task-toggle tip-below" aria-label={tasks.length ? `Tareas: ${tasksDone} de ${tasks.length} completadas` : "Tareas"}
-          data-tip={sideTip("tasks", tasks.length ? `Tareas · ${tasksDone} de ${tasks.length}` : "Tareas")} aria-expanded={tasksOpen} aria-controls={tasksOpen ? `tasks-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "tasks" ? null : "tasks")}>
-          <ListIcon size={18} /><span className="chat-side-label">Tareas</span>{tasks.length > 0 && <small>{tasksDone}/{tasks.length}</small>}</button>
-        {peers.length > 0 && <button ref={peersToggle} type="button" className={`chat-task-toggle chat-peers-toggle tip-below${peers.some(peer => peer.working) ? " is-live" : ""}`}
-          data-tip={sideTip("peers", peers.length === 1 ? "Sesiones · otra sesión en este proyecto" : `Sesiones · ${peers.length} más en este proyecto`)}
-          aria-label={peers.length === 1 ? "Sesiones: otra sesión trabaja en este proyecto" : `Sesiones: ${peers.length} sesiones más trabajan en este proyecto`}
-          aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "peers" ? null : "peers")}>
-          <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
-        {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
-          aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "git" ? null : "git")}>
-          <BranchIcon size={18} /><span className="chat-side-label">Git</span></button>}
-        <button ref={memoryToggle} type="button" className="chat-task-toggle chat-memory-toggle tip-below" aria-label="Memoria compartida de los agentes"
-          data-tip={sideTip("memory", "Memoria · lo que recuerdan todos los agentes")} aria-expanded={memoryOpen} aria-controls={memoryOpen ? `memory-${sessionId}` : undefined}
-          onClick={() => setSideTab(tab => tab === "memory" ? null : "memory")}>
-          <MemoryIcon size={18} /><span className="chat-side-label">Memoria</span></button>
-        {activeSide && <button type="button" className="chat-side-fold tip-below" aria-label="Contraer barra"
-          data-tip="Contraer barra · Esc" onClick={() => closeSide(sideToggle(activeSide))}>
-          <CollapseRightIcon /></button>}
-      </div>
+      {header ? createPortal(<div className="chat-side">{sideTabs}</div>, header) : sideTabs}
       {props.toolbar && <div id={`team-${sessionId}`} className="chat-side-team" hidden={activeSide !== "team"}>{props.toolbar}</div>}
       {usageOpen && <AccountSummary id={`usage-${sessionId}`} profiles={settings.profiles} />}
       {tasksOpen && <TaskPanel panelId={`tasks-${sessionId}`} tasks={tasks} author={props.taskAuthor ?? props.profileName ?? agent.name} paused={props.tasksPaused}

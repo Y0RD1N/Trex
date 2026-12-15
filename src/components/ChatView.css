@@ -1100,22 +1100,21 @@
 }
 
 .chat-to-bottom {
-  position: relative;
-  display: flex;
-  width: fit-content;
-  margin: 0 auto var(--sp-2);
+  /* Flota en el margen de lectura y nunca cambia el alto del compositor. */
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  right: max(14px, calc((100% - var(--chat-width)) / 2 - 46px));
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   pointer-events: auto;
-  align-items: center;
-  gap: var(--sp-1-5);
-  height: var(--control-h);
-  padding: 0 var(--sp-3) 0 var(--sp-2-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border: 1px solid var(--edge-floating);
+  border-radius: 50%;
   background: var(--bg-elevated);
   color: var(--text-muted);
   box-shadow: var(--shadow-2);
-  font: inherit;
-  font-size: var(--fs-sm);
   cursor: pointer;
   animation: chat-glass-rise var(--dur) var(--ease-out) backwards;
   transition: transform var(--dur) var(--ease-spring), color var(--t), border-color var(--t);
@@ -1649,8 +1648,8 @@ pre.chat-ask-preview-body {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: calc(var(--sp-6) * -1) 12px 0 0;
-  background: linear-gradient(transparent, var(--bg-app) var(--sp-6));
+  inset: calc(var(--sp-3) * -1) 12px 0 0;
+  background: linear-gradient(transparent, var(--bg-app) var(--sp-3));
   pointer-events: none;
 }
 /* Una sola superficie opaca: escritura arriba y una repisa de controles. La
@@ -2353,8 +2352,7 @@ pre.chat-ask-preview-body {
 .chat-browser-capture:hover { border-color: var(--border-strong, var(--border)); }
 .chat-browser-capture:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* El selector ocupa su propia fila, también durante el desplazamiento.
-   Solo un panel abierto con espacio suficiente va al costado del hilo. */
+/* En vistas divididas o estrechas los controles permanecen junto a su conversación. */
 .chat-workspace {
   display: flex;
   flex-direction: column-reverse;
@@ -2364,6 +2362,16 @@ pre.chat-ask-preview-body {
   padding-top: var(--chat-header-space, 0px);
 }
 .chat-main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.chat-main::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 12px auto 0;
+  height: var(--sp-2);
+  pointer-events: none;
+  background: linear-gradient(var(--bg-app), transparent);
+}
+.chat-side[hidden] { display: none; }
 .chat-side {
   position: relative;
   z-index: var(--z-float);
@@ -2413,12 +2421,24 @@ pre.chat-ask-preview-body {
 .chat-side-tabs small, .chat-side-tabs > button:not([aria-expanded="true"]) .chat-side-label { display: none; }
 .chat-side-tabs .chat-usage-toggle[data-severity="warning"] { --peak: var(--warn-text); }
 .chat-side-tabs .chat-usage-toggle[data-severity="critical"] { --peak: var(--danger-text); }
-.chat-side:not(.is-open) { max-width: calc(100% - 24px); }
+.chat-workspace > .chat-side:not(.is-open) { max-width: calc(100% - 24px); margin-block: 3px 0; }
 .chat-side:not(.is-open) > .chat-side-tabs {
   border: 1px solid var(--edge-soft);
   border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-1);
+}
+.chat-workspace > .chat-side:not(.is-open) .chat-side-tabs { padding-block: 1px; }
+.chat-header-slot .chat-side { margin: 0; }
+.chat-header-slot .chat-side:not(.is-open) > .chat-side-tabs {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+@container titlebar (max-width: 620px) {
+  .chat-header-slot .chat-side-tabs > button { width: 28px; flex-basis: 28px; }
+  .chat-header-slot .chat-side:not(.is-open) .chat-usage-toggle:has(small) { padding-inline: 4px 8px; }
 }
 .chat-side:not(.is-open) .chat-usage-toggle { color: var(--peak, var(--accent-strong)); }
 .chat-side:not(.is-open) .chat-usage-toggle:has(small) {

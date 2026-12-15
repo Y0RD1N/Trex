@@ -43,11 +43,11 @@
   box-shadow: inset 1px 0 0 var(--border-subtle);
 }
 /* Con material, el hilo se desvanece sobre la caja sin pintar una franja opaca. */
-:root[data-material]:not([data-material="none"]) .chat-composer-wrap::before { content: none; }
+:root[data-material]:not([data-material="none"]) :is(.chat-main, .chat-composer-wrap)::before { content: none; }
 :root[data-material]:not([data-material="none"]) .chat-scroll {
   --thread-bottom: calc(100% - var(--composer-space, 120px));
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
-  mask-image: linear-gradient(to bottom, #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(var(--thread-bottom) - 12px), transparent var(--thread-bottom));
+  mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(var(--thread-bottom) - 12px), transparent var(--thread-bottom));
 }
 /* La caja de tus mensajes deja ver un poco el material, sin desenfoque: se desplaza con el hilo. */
 :root[data-material]:not([data-material="none"]) .chat-user-group {
@@ -78,7 +78,7 @@
 }
 
 /* El riel de paneles del chat (y el panel, cuando flota sobre el hilo). */
-:root[data-glass="on"] :is(.chat-side:not(.is-open) > .chat-side-tabs, .chat-side.is-open) {
+:root[data-glass="on"] :is(.chat-workspace > .chat-side:not(.is-open) > .chat-side-tabs, .chat-side.is-open) {
   background: var(--glass-bar);
   backdrop-filter: var(--glass-blur);
 }

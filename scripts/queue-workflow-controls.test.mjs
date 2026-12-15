@@ -165,7 +165,7 @@ const api = { formatError: error => error?.message ?? String(error),
 function panelModule(env, overrides = {}) {
   const stable = evaluate("stable", env);
   const workflow = evaluate("workflow", env, { "../api": api, "./useStableCallback": stable });
-  return evaluate("panel", env, { "../api": api, "../motion": evaluate("motion", env), "../hooks/useStableCallback": stable, "../hooks/useAgentWorkflow": workflow,
+  return evaluate("panel", env, { "react-dom": { createPortal: (children, host) => ({ type: "portal", props: { children, host } }) }, "../api": api, "../motion": evaluate("motion", env), "../hooks/useStableCallback": stable, "../hooks/useAgentWorkflow": workflow,
     "./chat/WindowScopeDialog": { default: forbidden("window sharing outside its own dialog") },
     "./chat/WindowActivityDialog": { default: forbidden("window activity outside its own dialog") },
     "../hooks/useHandoffDelivery": { useHandoffDelivery: () => ({ prepared: { content: "Original request" }, loading: false, sending: false }) },
@@ -510,6 +510,25 @@ function roomHarness(t, scenario = {}) {
     get draft() { return find(tree, node => node.type === "textarea").props.value; },
   };
 }
+
+test("only the visible chat lends its folded panel controls to the window header", t => {
+  const env = environment(), panel = host(t);
+  const { ChatPanel } = panelModule(env, { "../api": { ...api, gitBranch: async () => null } });
+  const slot = {};
+  const session = { provider: "codex", state: dependencies["../chatState"].initialChatState(), queue: queueStore() };
+  const render = (visible, chatToolsHost) => panel.render(() =>
+    ChatPanel({ ...baseProps(), provider: "codex", session, visible, chatToolsHost }));
+  const portals = tree => [...elements(tree)].filter(node => node.type === "portal");
+  assert.equal(portals(render(false, slot)).length, 0);
+  assert.equal(portals(render(true, null)).length, 0);
+  const shown = render(true, slot);
+  assert.equal(find(shown, node => node.type === "portal").props.host, slot);
+  find(shown, node => node.props["aria-label"] === "Tareas").props.onClick();
+  const open = render(true, slot);
+  assert.equal(portals(open).length, 0);
+  find(open, node => node.props["aria-label"] === "Contraer barra").props.onClick();
+  assert.equal(portals(render(true, slot)).length, 1);
+});
 
 test("the composer keeps manual dictation edits and sends only after the last phrase arrives", async t => {
   const env = environment(), panel = host(t), sends = [];

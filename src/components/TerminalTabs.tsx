@@ -10,7 +10,7 @@
  * desactivar el modo lo hace, una vez y animado.
  * Los tres controles de ventana se ocultan y aparecen con la misma barra.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
@@ -30,6 +30,7 @@ import { shortcutLabel, type ShortcutBindings } from "../shortcuts";
 const TOP_BAR_HEIGHT = 57;
 
 type Props = {
+  chatToolsRef?: (host: HTMLDivElement | null) => void;
   tabs: TabState[];
   projects: Project[];
   activeProjectId: string | null;
@@ -69,7 +70,7 @@ type Props = {
 };
 
 export default function TerminalTabs({
-  projects, activeProjectId, onNavigate, onAddProject, tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
+  chatToolsRef, projects, activeProjectId, onNavigate, onAddProject, tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
   autoHideTopBar, onToggleTopBar, closeToTray, onRevealProject, onNew, onNewShell, onWorkflow, onOpenSettings, onOpenProfiles,
   onCommandPalette,onAttention,waitingCount,onRecover,onChangeSplit,splitDirection,shortcuts,
   notices, soundEnabled, liveTabIds, onOpenNotice, onMarkNoticesRead, onClearNotices, onToggleSound, onPreviewSound,
@@ -113,6 +114,18 @@ export default function TerminalTabs({
   });
   const shown = !autoHideTopBar || reveal.revealed;
   const barRef = useRef<HTMLElement>(null);
+  // Medir la barra real también cubre el zoom y el ancho de la barra lateral.
+  const [roomForTools, setRoomForTools] = useState(false);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    // La zona del botón que vuelve a abrir la barra lateral ocupa parte del padding.
+    const style = getComputedStyle(bar);
+    setRoomForTools(bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 520);
+    const observer = new ResizeObserver(([entry]) => setRoomForTools(entry.contentRect.width >= 520));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
   const bar = usePresence(shown ? true : null, 380, barRef);
   const slideShown = !autoHideTopBar || shown && !bar.entering;
 
@@ -174,6 +187,7 @@ export default function TerminalTabs({
           </>}
         </DropdownMenu>
       </div>
+      {roomForTools && <div ref={chatToolsRef} className="chat-header-slot" />}
       <div className="session-create">
         {splitDirection && <button ref={layoutButtonRef} type="button" className={`icon-btn tip tip-below${splitDirection ? " active" : ""}`} aria-label="Distribución de terminales" data-tip={`Distribución de terminales (${shortcutLabel(shortcuts.toggleSplit)})`} aria-expanded={layoutMenu !== null} aria-haspopup="menu" disabled={!hasProject || tabs.length === 0} onClick={event => { setMenu(null); setLayoutMenu(layoutMenu ? null : { element:event.currentTarget }); }} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setMenu(null); setLayoutMenu({ element:event.currentTarget }); } }}>
           {splitDirection === "grid" ? <GridIcon /> : <LayoutIcon />}
