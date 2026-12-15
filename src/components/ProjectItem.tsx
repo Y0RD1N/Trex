@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import type { ReorderButton } from "../hooks/useSidebarReorder";
 import type { AgentActivity, LauncherProfile, Project } from "../types";
-import { AlertIcon, ChevronIcon, CopyIcon, EllipsisIcon, FolderIcon, HistoryIcon, MapIcon, PencilIcon, StarIcon, TerminalIcon, TrashIcon } from "./Icons";
+import { AlertIcon, ChevronIcon, CopyIcon, EllipsisIcon, FolderIcon, HistoryIcon, MapIcon, PencilIcon, PlusIcon, StarIcon, TerminalIcon, TrashIcon } from "./Icons";
 import DropdownMenu from "./DropdownMenu";
 import ProfileMenuItems from "./ProfileMenuItems";
 import ProjectCore from "./ProjectCore";
@@ -56,6 +56,8 @@ export default function ProjectItem({
   onDelete,
 }: Props) {
   const [menu, setMenu] = useState<FloatingAnchor | null>(null);
+  const [creating, setCreating] = useState(false);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(project.name);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -94,12 +96,10 @@ export default function ProjectItem({
       onContextMenu={(event) => {
         event.preventDefault();
         onSelect();
+        setCreating(false);
         setMenu({ x: event.clientX, y: event.clientY });
       }}
     >
-      {/* Con sesiones, el botón de desplegar hace de galón: en la fila activa toma el acento y no se
-          pinta un segundo «›» en el margen. Sin sesiones no hay botón y el galón vuelve al margen. */}
-      {active && tabCount === 0 && <span className="row-pointer" aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>}
       {tabCount > 0 ? (
         <button
           type="button"
@@ -108,7 +108,7 @@ export default function ProjectItem({
           aria-expanded={expanded}
           onClick={(event) => { event.stopPropagation(); onToggleExpanded(); }}
         >
-          <ChevronIcon size={11} strokeWidth={active ? 2.2 : undefined} />
+          <ChevronIcon size={13} />
         </button>
       ) : <span className="project-disclosure-placeholder" />}
       <span className={`project-icon${logo && logo !== brokenLogo ? " has-logo" : ""}`} aria-hidden="true" title={activityText || undefined}>
@@ -148,7 +148,7 @@ export default function ProjectItem({
             aria-label={project.name}
             aria-describedby={activityText ? activityId : undefined}
             {...reorderButton}
-            onClick={(event) => { event.stopPropagation(); onSelect(); }}
+            onClick={(event) => { event.stopPropagation(); if (!active) onSelect(); if (tabCount > 0 && (active || !expanded)) onToggleExpanded(); }}
           >
             <span
               className="project-name-text"
@@ -159,15 +159,7 @@ export default function ProjectItem({
             >
               {project.name}
             </span>
-            {tabCount > 0 && (
-              <span
-                className="project-tabcount"
-                title={`${tabCount} ${tabCount === 1 ? "pestaña abierta" : "pestañas abiertas"}`}
-              >
-                {tabCount}
-              </span>
-            )}
-            {activity !== "idle" && (
+            {activity !== "idle" && (!expanded || activity === "waiting") && (
               <span className={`project-activity is-${activity}`} aria-hidden="true">
                 {activity === "waiting" && <AlertIcon size={12} strokeWidth={2} />}
               </span>
@@ -177,34 +169,37 @@ export default function ProjectItem({
         )}
       </div>
 
-      <button
-        ref={menuButtonRef}
-        type="button"
-        className="project-menu-btn"
-        data-tip="Opciones del proyecto"
-        aria-label={`Opciones de ${project.name}`}
-        aria-expanded={menu !== null}
-        aria-haspopup="menu"
+      <button type="button" ref={newButtonRef} className="project-menu-btn project-new-btn"
+        aria-expanded={!!menu && creating} aria-haspopup="menu" data-tip="Nueva sesión" aria-label={`Nueva sesión en ${project.name}`}
         onKeyDown={event => {
-          if (event.key === "ArrowDown") { event.preventDefault(); setMenu({ element: event.currentTarget }); }
+          if (event.key === "ArrowDown") { event.preventDefault(); setCreating(true); setMenu({ element: event.currentTarget }); }
         }}
-        onClick={(event) => {
+        onClick={event => {
           event.stopPropagation();
-          if (menu) {
-            setMenu(null);
-            return;
-          }
-          setMenu({ element: event.currentTarget });
+          setCreating(true);
+          setMenu(menu && creating ? null : { element: event.currentTarget });
+        }}>
+        <PlusIcon size={16} />
+      </button>
+      <button type="button" ref={menuButtonRef} className="project-menu-btn"
+        data-tip="Opciones del proyecto" aria-label={`Opciones de ${project.name}`}
+        aria-expanded={!!menu && !creating} aria-haspopup="menu"
+        onKeyDown={event => {
+          if (event.key === "ArrowDown") { event.preventDefault(); setCreating(false); setMenu({ element: event.currentTarget }); }
         }}
-      >
+        onClick={event => {
+          event.stopPropagation();
+          setCreating(false);
+          setMenu(menu && !creating ? null : { element: event.currentTarget });
+        }}>
         <EllipsisIcon size={16} />
       </button>
 
       {
         <DropdownMenu
           anchor={menu}
-          triggerRef={menuButtonRef}
-          label={`Opciones de ${project.name}`}
+          triggerRef={creating ? newButtonRef : menuButtonRef}
+          label={creating ? `Nueva sesión en ${project.name}` : `Opciones de ${project.name}`}
           className="project-context-menu"
           onClose={() => setMenu(null)}
         >
@@ -221,6 +216,7 @@ export default function ProjectItem({
             <span className="context-icon" aria-hidden="true"><HistoryIcon size={16} /></span>
             Recuperar chat anterior…
           </button>
+          {!creating && <>
           <div className="context-sep" role="separator" />
           <button type="button" role="menuitemcheckbox" tabIndex={-1} className="context-item" aria-checked={!!project.favorite} onClick={() => runAction(onToggleFavorite)}>
             <span className="context-icon" aria-hidden="true"><StarIcon size={16} /></span>
@@ -260,6 +256,7 @@ export default function ProjectItem({
             </span>
             Eliminar proyecto
           </button>
+          </>}
         </DropdownMenu>
       }
     </div>

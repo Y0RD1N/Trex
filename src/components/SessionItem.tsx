@@ -1,15 +1,13 @@
 import { useState, type ReactNode } from "react";
 import type { ReorderButton, ReorderTarget } from "../hooks/useSidebarReorder";
 import type { TabState } from "../types";
-import { ChevronIcon, CloseIcon } from "./Icons";
+import { CloseIcon } from "./Icons";
 import AgentIcon from "./AgentIcon";
 import { activityLabel } from "../agentActivity";
 import { sessionTitle } from "../sessionTitle";
 
 type Props = {
   tab: TabState;
-  /** Posición de la sesión dentro del proyecto. */
-  number: number;
   reorder?: { button?: ReorderButton; target: ReorderTarget };
   active: boolean;
   branchToggle?: ReactNode;
@@ -19,7 +17,7 @@ type Props = {
   onRename: (name: string) => void;
 };
 
-export default function SessionItem({ tab, number, reorder, active, branchToggle, branchCount, onSelect, onClose, onRename }: Props) {
+export default function SessionItem({ tab, reorder, active, branchToggle, branchCount, onSelect, onClose, onRename }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const { label, nativeIndicator } = sessionTitle(tab);
@@ -34,7 +32,6 @@ export default function SessionItem({ tab, number, reorder, active, branchToggle
 
   return (
     <div className={`session-row${active ? " active" : ""}${tab.exited ? " exited" : ""}`} {...reorder?.target}>
-      {active && <span className="row-pointer" aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>}
       {branchToggle}
       {editing ? (
         <input
@@ -61,14 +58,14 @@ export default function SessionItem({ tab, number, reorder, active, branchToggle
           onDoubleClick={() => { setDraft(label); setEditing(true); }}
         >
           <span className="session-kind" aria-hidden="true">
-            <AgentIcon kind={tab.kind} size={14} activity={activity} nativeIndicator={nativeIndicator} />
+            <AgentIcon kind={tab.kind} size={16} activity={activity} nativeIndicator={nativeIndicator} />
           </span>
-          <span className="session-no" aria-hidden="true">{String(number).padStart(2, "0")}</span>
           <span className="session-label">{label}</span>
           {branchCount !== undefined && <span className="native-branch-count" aria-hidden="true">{branchCount}</span>}
           {tab.exited && <span className="session-ended" aria-label="Proceso finalizado" />}
         </button>
       )}
+      {activity === "working" && <span className="session-working" aria-hidden="true" />}
       <button
         type="button"
         className="session-close"

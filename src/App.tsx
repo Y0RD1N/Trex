@@ -1972,6 +1972,15 @@ function AppShell() {
         </button>
         <TerminalTabs
           tabs={projectTabs}
+          projects={config.projects}
+          activeProjectId={activeProjectId}
+          onAddProject={() => void addProject()}
+          onNavigate={(projectId, tabId) => {
+            setSearch("");
+            setSelectedSubagent(undefined);
+            selectProject(projectId);
+            if (tabId) setActiveTabId(tabId);
+          }}
           activeTabId={activeTabId}
           projectName={activeProject?.name ?? "trex"}
           hasProject={activeProjectId !== null}

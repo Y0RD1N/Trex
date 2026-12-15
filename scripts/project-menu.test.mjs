@@ -72,6 +72,23 @@ function harness({ peek = false, profiles = [] } = {}) {
     get menu() { return find(tree, node => node.type === "DropdownMenu"); } };
 }
 
+test("the tree's plus button creates a session in its own project without project management actions", () => {
+  const h = harness({ profiles: [{ id: "codex", name: "Codex", provider: "codex", command: "codex" }] });
+  find(h.tree, node => node.props["aria-label"] === "Nueva sesión en Other project")
+    .props.onClick({ currentTarget: {}, stopPropagation: noop });
+  h.render();
+  assert.ok(h.menu.props.anchor);
+  assert.equal(h.menu.props.label, "Nueva sesión en Other project");
+  const actions = [...elements(h.tree)].filter(node => node.props.role === "menuitem").map(label);
+  assert.ok(actions.includes("Nueva terminal"));
+  assert.ok(!actions.some(text => /Eliminar|Renombrar/.test(text)));
+  find(h.tree, node => node.type === "ProfileMenuItems").props.onOpen("codex");
+  h.render();
+  assert.deepEqual(h.actions, [["profile", "target", "codex"]]);
+  assert.equal(h.menu.props.anchor, null);
+  assert.ok(h.target().props.expanded);
+});
+
 test("terminal from an inactive project's menu targets that project and expands its sessions", () => {
   const h = harness(); h.open(); h.choose("Nueva terminal");
   assert.deepEqual(h.actions, [["terminal", "target"]]);

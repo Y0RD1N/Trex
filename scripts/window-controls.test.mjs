@@ -26,7 +26,7 @@ function harness(t, extra = {}) {
   const exports = {};
   compile(name => ({ react,
     "react/jsx-runtime": { jsx, jsxs: jsx }, "./Icons": icons, "./DropdownMenu": { __esModule: true, default: "DropdownMenu" }, "../window": native, "../tray": { quitApp: () => calls.push("quit") }, "../platform": { MOD_LABEL: "Ctrl" } })[name], exports, { body });
-  const props = { onOpenSettings: () => calls.push("settings"), onRevealProject: () => calls.push("folder"), autoHideTopBar: false, onToggleTopBar: () => calls.push("auto-hide"), ...extra };
+  const props = { menuButtonRef: { current: null }, navigation: [], onOpenSettings: () => calls.push("settings"), onRevealProject: () => calls.push("folder"), autoHideTopBar: false, onToggleTopBar: () => calls.push("auto-hide"), ...extra };
   const render = () => { cursor = 0; const tree = exports.default(props); for (const effect of effects.splice(0)) effect(); return tree; };
   const unmount = () => { if (!mounted) return; mounted = false; for (const slot of slots) slot?.cleanup?.(); };
   t.after(unmount);
@@ -76,6 +76,20 @@ test("native maximize and resize changes keep the restore action accurate", asyn
   const restored = button(h.render(), "Restaurar ventana"); assert.equal(restored.props.children.type, "RestoreIcon"); restored.props.onClick();
   assert.deepEqual(h.calls, ["maximize"]);
   await h.maximize(false); assert.equal(button(h.render(), "Maximizar ventana").props.children.type, "MaximizeIcon");
+});
+
+test("the compact window menu dispatches navigation and closes before the next menu", t => {
+  const history = [];
+  const h = harness(t, { navigation: [
+    { label: "Distribución", action: () => history.push("layout") },
+    { label: "Notificaciones", action: () => history.push("notices") },
+  ] });
+  button(h.render(), "Más opciones").props.onClick({ currentTarget: { id: "menu" } });
+  const menu = find(h.render(), node => node.type === "DropdownMenu");
+  assert.ok(menu.props.anchor);
+  find(menu, node => node.props.role === "menuitem" && node.props.children.includes("Distribución")).props.onClick();
+  assert.deepEqual(history, ["layout"]);
+  assert.equal(find(h.render(), node => node.type === "DropdownMenu").props.anchor, null);
 });
 
 test("the application menu still opens settings and closes itself", async t => {

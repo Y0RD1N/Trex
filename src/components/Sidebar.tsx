@@ -15,7 +15,7 @@
  */
 import { SubagentBranch, type SubagentSelection } from "./NativeSubagents";
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { clamp, normalizeText } from "../api";
+import { clamp, DEFAULT_CONFIG, normalizeText } from "../api";
 import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
 import { useSidebarReorder } from "../hooks/useSidebarReorder";
@@ -35,9 +35,6 @@ import { sessionLabel } from "../sessionTitle";
 import { projectActivity } from "../agentActivity";
 import ProjectFilterControl from "./ProjectFilter";
 import type { ProjectFilter } from "../projectFilter";
-
-/** Ancho al que vuelve la barra lateral con doble clic en el divisor. */
-const DEFAULT_SIDEBAR_WIDTH = 290;
 
 type Props = {
   /** Proyectos ya filtrados por el buscador. */
@@ -136,9 +133,7 @@ export default function Sidebar({
   useEffect(() => { if (!updates.length) setUpdatesOpen(null); }, [updates.length]);
   const [dragging, setDragging] = useState(false);
   const reorder = useSidebarReorder(onReorder);
-  // Al abrir la app todas las carpetas empiezan contraídas.
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
-  const restoredTab = useRef(false);
   const onResizeRef = useRef(onResize);
   onResizeRef.current = onResize;
   // Escribir en el buscador o renombrar una sesión mantiene la capa abierta.
@@ -161,11 +156,10 @@ export default function Sidebar({
     setExpandedProjects((previous) => previous.has(projectId) ? previous : new Set(previous).add(projectId));
   };
 
-  // Los atajos pueden activar sesiones de carpetas contraídas; la sesión que se
-  // restaura al abrir la app no despliega su carpeta.
+  // Mostrar la sesión restaurada o elegida por atajo sin reabrir una carpeta
+  // que el usuario haya contraído mientras sigue en la misma sesión.
   useEffect(() => {
     if (!activeTabId || !activeProjectId) return;
-    if (!restoredTab.current) { restoredTab.current = true; return; }
     expandProject(activeProjectId);
   }, [activeTabId, activeProjectId]);
 
@@ -203,6 +197,7 @@ export default function Sidebar({
   const query = search.trim();
   const noResults = projects.length === 0 && query.length > 0;
 
+  const sections = projectSections(projects);
   return (
     <aside
       id="workspace-sidebar"
@@ -216,13 +211,10 @@ export default function Sidebar({
         <div className="sidebar-top" data-tauri-drag-region="deep">
           <header className="sidebar-header" data-tauri-drag-region>
             <span className="sidebar-brand" aria-hidden="true" data-tauri-drag-region>
-              <BrandMark size={28} />
+              <BrandMark size={22} />
             </span>
             <span className="sidebar-identity" data-tauri-drag-region>
               <span className="sidebar-name" data-tauri-drag-region>trex</span>
-              <span className="sidebar-caption" data-tauri-drag-region>
-                {allProjects.length === 0 ? "sin proyectos" : `${allProjects.length} ${allProjects.length === 1 ? "proyecto" : "proyectos"}`}
-              </span>
             </span>
             <button type="button" className="icon-btn sidebar-collapse tip tip-below"
               aria-label={peek ? "Fijar barra lateral" : "Ocultar barra lateral"}
@@ -243,7 +235,7 @@ export default function Sidebar({
               className="search-input"
               type="text"
               value={search}
-              placeholder="Buscar…"
+              placeholder="Buscar"
               spellCheck={false}
               aria-label="Buscar proyectos y sesiones"
               onChange={(event) => onSearchChange(event.currentTarget.value)}
@@ -255,7 +247,8 @@ export default function Sidebar({
                 }
               }}
             />
-            {search.length === 0 && (
+            {search.length ? <button type="button" className="icon-btn search-clear" aria-label="Limpiar búsqueda"
+              onClick={() => { onSearchChange(""); searchInputRef.current?.focus(); }}><CloseIcon size={14} /></button> : (
               <span className="kbd search-kbd" aria-hidden="true">
                 {shortcutLabel(shortcuts.focusSearch)}
               </span>
@@ -263,15 +256,20 @@ export default function Sidebar({
           </div>
         </div>
 
-        <ProjectFilterControl projects={allProjects} value={projectFilter} activeProjectId={activeProjectId} onChange={onProjectFilterChange} />
+        <div className="sidebar-project-heading">
+          <ProjectFilterControl projects={allProjects} value={projectFilter} activeProjectId={activeProjectId} onChange={onProjectFilterChange} />
+          <button type="button" className="icon-btn tip" data-tip="Nuevo proyecto" aria-label="Añadir proyecto" onClick={onAdd}>
+            <FolderPlusIcon size={17} />
+          </button>
+        </div>
 
         <span className="sr-only" role="status">{reorder.announcement}</span>
         <nav className="project-list" aria-label="Proyectos y sesiones" onDragOver={reorder.clearInsertion}
           onDragLeave={event => {
             if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) reorder.clearInsertion();
           }}>
-          {projectSections(projects).map(section => <section key={section.id} className="sidebar-project-section" aria-label={section.label}>
-          <div className="sidebar-section-label"><span>{section.label}</span><span>{section.projects.length}</span></div>
+          {sections.map(section => <section key={section.id} className="sidebar-project-section" aria-label={section.label}>
+          {sections.length > 1 && <div className="sidebar-section-label">{section.label}</div>}
           {section.projects.map((project, index) => {
             const sessions = tabs.filter((tab) => tab.projectId === project.id);
             const expanded = query.length > 0 || expandedProjects.has(project.id);
@@ -330,7 +328,7 @@ export default function Sidebar({
                     aria-label={`Sesiones de ${project.name}`}>
                     <div className="project-sessions-clip"><div className="project-sessions-inner">
                     {visibleSessions.map((tab, sessionIndex) => (
-                      <SubagentBranch key={tab.id} tab={tab}
+                      <div className="project-branch" key={tab.id}><SubagentBranch tab={tab}
                         selected={tab.id === activeTabId && project.id === activeProjectId ? selectedSubagent : undefined}
                         select={choice => { onSelectSubagent(project.id, choice); if (peek) reveal.hide(); }}
                         renderChat={(branchToggle, branchCount) => <SessionItem
@@ -339,7 +337,6 @@ export default function Sidebar({
                         branchCount={branchCount}
                         reorder={reorder.row({ kind: "session", group: project.id, id: tab.id, label: sessionLabel(tab) },
                           sessionNeighbor(sessionIndex - 1), sessionNeighbor(sessionIndex + 1))}
-                        number={sessions.indexOf(tab) + 1}
                         active={tab.id === activeTabId && project.id === activeProjectId && selectedSubagent?.tab !== tab.id}
                         onSelect={() => {
                           onSelectSession(project.id, tab.id);
@@ -347,7 +344,7 @@ export default function Sidebar({
                         }}
                         onClose={trigger => onCloseSession(tab.id, trigger)}
                         onRename={(name) => onRenameSession(tab.id, name)}
-                      />} />
+                      />} /></div>
                     ))}
                     </div></div>
                   </div>
@@ -391,13 +388,12 @@ export default function Sidebar({
           <div className="sidebar-footer-row">
             <button
               type="button"
-              className="icon-btn sidebar-footer-control sidebar-add tip"
-              data-tip="Añadir proyecto"
-              aria-label="Añadir proyecto"
-              onClick={onAdd}
+              className="icon-btn sidebar-footer-control sidebar-settings tip"
+              data-tip={`Ajustes (${shortcutLabel(shortcuts.toggleSettings)})`}
+              aria-label="Ajustes"
+              onClick={onOpenSettings}
             >
-              <FolderPlusIcon size={17} />
-              <span>{sidebarWidth < 260 ? "Nuevo" : "Nuevo proyecto"}</span>
+              <SettingsIcon size={17} /><span>Ajustes</span>
             </button>
             {updates.length > 0 && <>
               <button ref={updatesButton} type="button" className="icon-btn sidebar-footer-control sidebar-updates tip"
@@ -442,15 +438,6 @@ export default function Sidebar({
             >
               {goesToLight ? <SunIcon size={19} strokeWidth={1.7} /> : <MoonIcon size={19} strokeWidth={1.7} />}
             </button>
-            <button
-              type="button"
-              className="icon-btn sidebar-footer-control tip"
-              data-tip={`Ajustes (${shortcutLabel(shortcuts.toggleSettings)})`}
-              aria-label="Ajustes"
-              onClick={onOpenSettings}
-            >
-              <SettingsIcon size={19} strokeWidth={1.7} />
-            </button>
           </div>
         </footer>
       </div>
@@ -466,7 +453,7 @@ export default function Sidebar({
           event.preventDefault();
           setDragging(true);
         }}
-        onDoubleClick={() => onResize(DEFAULT_SIDEBAR_WIDTH)}
+        onDoubleClick={() => onResize(DEFAULT_CONFIG.ui.sidebarWidth)}
       />
     </aside>
   );

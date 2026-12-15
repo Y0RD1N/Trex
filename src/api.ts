@@ -284,7 +284,7 @@ export const DEFAULT_SETTINGS: Settings = {
 const DEFAULT_UI: UiStateExtended = {
   projectFilter: { mode: "all", projectIds: [] },
   lastProjectId: null,
-  sidebarWidth: 290,
+  sidebarWidth: 246,
   activeProjectId: null,
   sidebarCollapsed: false,
   notificationSound: true,

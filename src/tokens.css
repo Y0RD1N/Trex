@@ -305,7 +305,7 @@
     --terminal-content-y: max(12px, calc(var(--terminal-radius) * .8));
     --terminal-content-x: max(14px, calc(var(--terminal-radius) * .9));
     --window-radius: var(--radius-xl);
-    --header-h: 42px;
+    --header-h: 56px;
 
     /* --- Alias de compatibilidad (nombres anteriores que siguen en uso) --- */
     --r-chip: var(--radius-xs);

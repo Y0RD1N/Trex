@@ -4,7 +4,7 @@ import { filterProjects, type ProjectFilter as Filter } from "../projectFilter";
 import { normalizeText } from "../api";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import DropdownMenu from "./DropdownMenu";
-import { ChevronIcon, FilterIcon, FolderIcon, SearchIcon, StarIcon } from "./Icons";
+import { ChevronIcon, FolderIcon, SearchIcon, StarIcon } from "./Icons";
 
 type Props = {
   projects: Project[];
@@ -22,7 +22,7 @@ export default function ProjectFilter({ projects, value, activeProjectId, onChan
   const selected = new Set(value.projectIds);
   const needle = normalizeText(search);
   const choices = projects.filter(project => normalizeText(project.name).includes(needle) || normalizeText(project.path).includes(needle));
-  const label = value.mode === "all" ? "Todos los proyectos" : value.mode === "favorites" ? "Solo favoritos"
+  const label = value.mode === "all" ? "Proyectos" : value.mode === "favorites" ? "Favoritos"
     : visible.length === 1 ? visible[0].name : "Mi selección";
   const close = (): void => { triggerRef.current?.focus({ preventScroll: true }); setAnchor(null); };
   const chooseMode = (mode: Filter["mode"]): void => {
@@ -36,8 +36,8 @@ export default function ProjectFilter({ projects, value, activeProjectId, onChan
     <button ref={triggerRef} type="button" className={`project-filter-trigger${value.mode !== "all" ? " filtered" : ""}`}
       aria-label={`Filtrar proyectos: ${label}`} aria-haspopup="dialog" aria-expanded={anchor !== null} aria-controls={anchor ? id : undefined}
       title={label} onClick={event => { setSearch(""); setAnchor(anchor ? null : { element: event.currentTarget }); }}>
-      <FilterIcon size={15} /><span className="project-filter-label">{label}</span>
-      <span className="project-filter-count">{visible.length}</span><span className="project-filter-chevron"><ChevronIcon size={12} /></span>
+      <span className="project-filter-label">{label}</span>
+      <span className="project-filter-chevron"><ChevronIcon size={12} /></span>
     </button>
     <DropdownMenu anchor={anchor} triggerRef={triggerRef} id={id} label="Filtrar proyectos" role="dialog" align="start"
       className="project-filter-menu" onClose={() => setAnchor(null)}>

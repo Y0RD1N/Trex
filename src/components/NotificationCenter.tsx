@@ -1,6 +1,6 @@
 import { formatClock } from "../timeFormat";
 import { useTimeFormat } from "../hooks/useTimeFormat";
-import { useRef, useState } from "react";
+import { useRef, type RefObject } from "react";
 import type { AgentNotice } from "../types";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import { noticeLabel } from "../agentNotices";
@@ -10,6 +10,9 @@ import DropdownMenu from "./DropdownMenu";
 import "./NotificationCenter.css";
 
 type Props = {
+  anchor: FloatingAnchor | null;
+  onAnchor: (anchor: FloatingAnchor | null) => void;
+  optionsRef: RefObject<HTMLButtonElement | null>;
   notices: AgentNotice[];
   soundEnabled: boolean;
   liveTabIds: Set<string>;
@@ -20,23 +23,25 @@ type Props = {
   onPreviewSound: () => void;
 };
 
-export default function NotificationCenter({ notices, soundEnabled, liveTabIds, onOpenSession,
+export default function NotificationCenter({ anchor, onAnchor: setAnchor, optionsRef, notices, soundEnabled, liveTabIds, onOpenSession,
   onMarkRead, onClear, onToggleSound, onPreviewSound }: Props) {
   const timeFormat = useTimeFormat();
-  const [anchor, setAnchor] = useState<FloatingAnchor | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const unread = notices.filter(notice => !notice.read).length;
   const latest = notices[0];
+  const fromOptions = anchor && "element" in anchor && anchor.element === optionsRef.current;
+  // Al marcar el último aviso, mantener el ancla hasta cerrar el menú.
+  const showBell = unread > 0 || (!!anchor && !fromOptions);
   return <>
-    <button ref={triggerRef} type="button" className={`window-btn notification-bell tip tip-below${unread ? " has-unread" : ""}`}
+    {showBell && <button ref={triggerRef} type="button" className={`window-btn notification-bell tip tip-below${unread ? " has-unread" : ""}`}
       data-tip={`Notificaciones${unread ? ` (${unread} sin leer)` : ""}`} aria-label={`Notificaciones${unread ? `, ${unread} sin leer` : ""}`}
-      aria-expanded={anchor !== null} aria-haspopup="menu"
+      aria-expanded={!!anchor && !fromOptions} aria-haspopup="menu"
       onClick={event => setAnchor(anchor ? null : { element: event.currentTarget })}
       onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setAnchor({ element: event.currentTarget }); } }}>
       <span key={latest?.id ?? "empty"} className={latest && !latest.read ? "notification-bell-motion" : undefined}><BellIcon /></span>
-      {unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
-    </button>
-    <DropdownMenu anchor={anchor} triggerRef={triggerRef} label="Notificaciones" className="notification-menu" onClose={() => setAnchor(null)}>
+      {unread > 0 && <span className="notification-count" aria-hidden="true" />}
+    </button>}
+    <DropdownMenu anchor={anchor} triggerRef={fromOptions ? optionsRef : triggerRef} label="Notificaciones" className="notification-menu" onClose={() => setAnchor(null)}>
       <div className="notification-heading"><div className="notification-heading-copy"><strong>Notificaciones</strong><span>{unread ? `${unread} sin leer` : "Estás al día"}</span></div>
         {unread > 0 && <button type="button" role="menuitem" tabIndex={-1} className="notification-text-action" onClick={onMarkRead}><CheckIcon size={14} />Marcar leídas</button>}
       </div>

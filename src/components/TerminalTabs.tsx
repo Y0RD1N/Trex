@@ -14,8 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
-import type { AgentNotice, LauncherProfile, TabState } from "../types";
-import { AlertIcon, FolderIcon, GridIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
+import type { AgentNotice, LauncherProfile, Project, TabState } from "../types";
+import { AlertIcon, BellIcon, CheckIcon, ChevronIcon, FolderIcon, FolderPlusIcon, GridIcon, HistoryIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
 import type { SplitDirection } from "../splitLayout";
 import { sessionTitle } from "../sessionTitle";
 import WindowControls from "./WindowControls";
@@ -26,11 +26,15 @@ import NotificationCenter from "./NotificationCenter";
 import VoiceIndicator from "./VoiceIndicator";
 import { shortcutLabel, type ShortcutBindings } from "../shortcuts";
 
-/** Alto de la barra en px: `--header-h` (42) más el borde de la ventana. */
-const TOP_BAR_HEIGHT = 43;
+/** Alto de la barra en px más el borde de la ventana. */
+const TOP_BAR_HEIGHT = 57;
 
 type Props = {
   tabs: TabState[];
+  projects: Project[];
+  activeProjectId: string | null;
+  onNavigate: (projectId: string, tabId?: string) => void;
+  onAddProject: () => void;
   activeTabId: string | null;
   projectName: string;
   hasProject: boolean;
@@ -65,7 +69,7 @@ type Props = {
 };
 
 export default function TerminalTabs({
-  tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
+  projects, activeProjectId, onNavigate, onAddProject, tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
   autoHideTopBar, onToggleTopBar, closeToTray, onRevealProject, onNew, onNewShell, onWorkflow, onOpenSettings, onOpenProfiles,
   onCommandPalette,onAttention,waitingCount,onRecover,onChangeSplit,splitDirection,shortcuts,
   notices, soundEnabled, liveTabIds, onOpenNotice, onMarkNoticesRead, onClearNotices, onToggleSound, onPreviewSound,
@@ -74,46 +78,107 @@ export default function TerminalTabs({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [layoutMenu, setLayoutMenu] = useState<FloatingAnchor | null>(null);
   const layoutButtonRef = useRef<HTMLButtonElement>(null);
+  const optionsRef = useRef<HTMLButtonElement>(null);
+  const [noticesMenu, setNoticesMenu] = useState<FloatingAnchor | null>(null);
+  const [picker, setPicker] = useState<{ kind: "projects" | "sessions"; element: HTMLButtonElement } | null>(null);
+  const projectRef = useRef<HTMLButtonElement>(null);
+  const sessionRef = useRef<HTMLButtonElement>(null);
   const current = tabs.find((tab) => tab.id === activeTabId);
   const title = current ? sessionTitle(current) : null;
+  const profile = current?.agentTeam ? `${current.agentTeam.master.name} · ${current.agentTeam.workers.length} subagentes`
+    : current?.agentRoom ? `${current.agentRoom.planner.agent.profileName} + ${current.agentRoom.executor.agent.profileName}`
+    : current?.profileName ?? current?.command;
+  const pickerRef = picker?.kind === "projects" ? projectRef : sessionRef;
+  const pickerProps = (kind: "projects" | "sessions") => ({
+    "aria-expanded": picker?.kind === kind,
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setPicker({ kind, element: event.currentTarget });
+      }
+    },
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      setPicker(picker?.kind === kind ? null : { kind, element: event.currentTarget });
+    },
+  });
+  const fromOptions = (show: (anchor: FloatingAnchor) => void) => {
+    if (optionsRef.current) show({ element: optionsRef.current });
+  };
   // Al activar el modo se enseña la barra un instante para que se vea adónde va.
   // `openFrom`: la esquina superior izquierda queda para la barra lateral oculta.
   const reveal = useHoverReveal<HTMLDivElement>({
     enabled: autoHideTopBar, edge: "top", extent: TOP_BAR_HEIGHT, openFrom: 28,
     openDelay: 90, closeDelay: 380, introMs: 1400,
-    holdOpen: (slot) => slot.querySelector(":focus-visible") !== null,
+    holdOpen: (slot) => !!(picker || menu || layoutMenu || noticesMenu || slot.querySelector(':focus-visible, [aria-expanded="true"]')),
   });
   const shown = !autoHideTopBar || reveal.revealed;
   const barRef = useRef<HTMLElement>(null);
   const bar = usePresence(shown ? true : null, 380, barRef);
   const slideShown = !autoHideTopBar || shown && !bar.entering;
 
-  useEffect(() => { setMenu(null); setLayoutMenu(null); }, [projectName, activeTabId]);
+  useEffect(() => {
+    setMenu(null); setLayoutMenu(null); setPicker(null); setNoticesMenu(null);
+  }, [activeProjectId, activeTabId]);
 
   return (
     <div ref={reveal.ref} className={`bar-slot${autoHideTopBar ? " auto-hide" : ""}${slideShown ? " shown" : ""}`} {...reveal.handlers}>
     <header ref={barRef} className="tabs-bar" data-tauri-drag-region="deep" inert={bar.value === null} aria-hidden={!shown || undefined}>
       <div className="workspace-title" data-tauri-drag-region>
-        <span className={current?.kind === "claude" ? "workspace-mark claude" : "workspace-mark"} aria-hidden="true">
-          {current?.agentTeam ? <span className="workspace-team-mark"><AgentIcon kind={current.agentTeam.master.agent.provider} size={12} /><span className="workspace-team-count">+{current.agentTeam.workers.length}</span></span>
-            : current?.agentRoom ? <span className="workspace-team-mark"><AgentIcon kind={current.agentRoom.planner.agent.provider} size={12} /><AgentIcon kind={current.agentRoom.executor.agent.provider} size={12} /></span>
-            : current ? <AgentIcon kind={current.kind} activity={current.exited ? "idle" : current.activity} nativeIndicator={title?.nativeIndicator} /> : <FolderIcon size={15} />}
-        </span>
-        <span className="workspace-title-text" title={title?.label ?? projectName} data-tauri-drag-region>
-          {title?.label ?? (hasProject ? projectName : "Tu espacio")}
-        </span>
-        {current && <span className="workspace-project" data-tauri-drag-region>{projectName}</span>}
-        {current?.agentTeam ? <span className="workspace-profile" data-tauri-drag-region>{current.agentTeam.master.name} · {current.agentTeam.workers.length} subagentes</span>
-          : current?.agentRoom ? <span className="workspace-profile" data-tauri-drag-region>{current.agentRoom.planner.agent.profileName} + {current.agentRoom.executor.agent.profileName}</span>
-          : current?.profileName && <span className="workspace-profile" title={`Perfil: ${current.profileName} · ${current.command}`} data-tauri-drag-region>{current.profileName}</span>}
-      </div>
-
-      <div className="session-create">
-        <button type="button" className="icon-btn tip tip-below" aria-label="Paleta de comandos" data-tip={`Paleta de comandos (${shortcutLabel(shortcuts.commandPalette)})`} onClick={onCommandPalette}><SearchIcon size={18} /></button>
-        <button ref={layoutButtonRef} type="button" className={`icon-btn tip tip-below${splitDirection ? " active" : ""}`} aria-label="Distribución de terminales" data-tip={`Distribución de terminales (${shortcutLabel(shortcuts.toggleSplit)})`} aria-expanded={layoutMenu !== null} aria-haspopup="menu" disabled={!hasProject || tabs.length === 0} onClick={event => { setMenu(null); setLayoutMenu(layoutMenu ? null : { element:event.currentTarget }); }} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setMenu(null); setLayoutMenu({ element:event.currentTarget }); } }}>
-          {splitDirection === "grid" ? <GridIcon /> : <LayoutIcon />}
+        <button ref={projectRef} type="button" className="workspace-project" aria-haspopup="menu"
+          data-tip="Cambiar de proyecto" aria-label={`Cambiar de proyecto · ${projectName}`} {...pickerProps("projects")}>
+          <span>{hasProject ? projectName : "Tu espacio"}</span>
         </button>
-        <DropdownMenu anchor={layoutMenu} triggerRef={layoutButtonRef} label="Distribución de terminales" onClose={() => setLayoutMenu(null)}>
+        {current && <>
+          <span className="workspace-divider" aria-hidden="true">/</span>
+          <button ref={sessionRef} type="button" className="workspace-session" aria-haspopup="menu"
+            data-tip="Perfil y sesiones" aria-label={`Perfil y sesiones · ${title?.label}`} {...pickerProps("sessions")}>
+            <span className={current.kind === "claude" ? "workspace-mark claude" : "workspace-mark"} aria-hidden="true">
+              {current.agentTeam ? <span className="workspace-team-mark"><AgentIcon kind={current.agentTeam.master.agent.provider} size={12} /><span className="workspace-team-count">+{current.agentTeam.workers.length}</span></span>
+                : current.agentRoom ? <span className="workspace-team-mark"><AgentIcon kind={current.agentRoom.planner.agent.provider} size={12} /><AgentIcon kind={current.agentRoom.executor.agent.provider} size={12} /></span>
+                : <AgentIcon kind={current.kind} activity={current.exited ? "idle" : current.activity} nativeIndicator={title?.nativeIndicator} />}
+            </span>
+            <span className="workspace-title-text">{title?.label}</span>
+            <ChevronIcon size={13} direction="down" />
+          </button>
+        </>}
+        <DropdownMenu anchor={picker}
+          triggerRef={pickerRef} align="start" focusSelected className="workspace-picker" onClose={() => setPicker(null)}
+          label={picker?.kind === "projects" ? "Cambiar de proyecto" : "Perfil y sesiones"}>
+          {picker?.kind === "projects" ? <>
+            {projects.map(project => <button type="button" key={project.id} role="menuitemradio" tabIndex={-1}
+              className="context-item" title={project.path} aria-checked={project.id === activeProjectId}
+              onClick={() => { setPicker(null); if (project.id !== activeProjectId) onNavigate(project.id); }}>
+              <FolderIcon size={16} /><span className="picker-label">{project.name}</span>
+              {project.id === activeProjectId && <CheckIcon size={14} />}
+            </button>)}
+            {projects.length > 0 && <div className="context-sep" role="separator" />}
+            <button type="button" role="menuitem" tabIndex={-1} className="context-item" onClick={() => { setPicker(null); onAddProject(); }}>
+              <FolderPlusIcon size={16} />Nuevo proyecto
+            </button>
+          </> : <>
+            <div className="workspace-picker-heading"><strong>{projectName}</strong>
+              {profile && <span title={current?.command ?? undefined}>Perfil activo · {profile}</span>}</div>
+            {tabs.map(tab => {
+              const item = sessionTitle(tab);
+              return <button key={tab.id} type="button" role="menuitemradio" tabIndex={-1} className="context-item"
+                title={item.label} aria-checked={tab.id === activeTabId}
+                onClick={() => { setPicker(null); onNavigate(tab.projectId, tab.id); }}>
+                <AgentIcon kind={tab.kind} size={16} activity={tab.exited ? "idle" : tab.activity} nativeIndicator={item.nativeIndicator} />
+                <span className="picker-label">{item.label}</span>{tab.id === activeTabId && <CheckIcon size={14} />}
+              </button>;
+            })}
+            <div className="context-sep" role="separator" />
+            <button type="button" role="menuitem" tabIndex={-1} className="context-item" onClick={() => { setPicker(null); onRecover(); }}>
+              <HistoryIcon size={16} />Recuperar conversación…
+            </button>
+          </>}
+        </DropdownMenu>
+      </div>
+      <div className="session-create">
+        {splitDirection && <button ref={layoutButtonRef} type="button" className={`icon-btn tip tip-below${splitDirection ? " active" : ""}`} aria-label="Distribución de terminales" data-tip={`Distribución de terminales (${shortcutLabel(shortcuts.toggleSplit)})`} aria-expanded={layoutMenu !== null} aria-haspopup="menu" disabled={!hasProject || tabs.length === 0} onClick={event => { setMenu(null); setLayoutMenu(layoutMenu ? null : { element:event.currentTarget }); }} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setMenu(null); setLayoutMenu({ element:event.currentTarget }); } }}>
+          {splitDirection === "grid" ? <GridIcon /> : <LayoutIcon />}
+        </button>}
+        <DropdownMenu anchor={layoutMenu} triggerRef={layoutMenu && "element" in layoutMenu && layoutMenu.element === optionsRef.current ? optionsRef : layoutButtonRef} label="Distribución de terminales" onClose={() => setLayoutMenu(null)}>
           {([
             { direction:null, label:"Una terminal", icon:<MaximizeIcon size={18} /> },
             { direction:"columns", label:"Dos columnas", icon:<SplitIcon /> },
@@ -137,7 +202,7 @@ export default function TerminalTabs({
           disabled={!hasProject}
           onClick={event => { setLayoutMenu(null); setMenu(menu ? null : { element: event.currentTarget }); }}
         >
-          <PlusIcon size={16} />
+          <PlusIcon size={19} />
         </button>
         {
           <DropdownMenu anchor={menu} triggerRef={menuButtonRef} label="Crear sesión"
@@ -162,10 +227,15 @@ export default function TerminalTabs({
       {waitingCount > 0 && <button type="button" className="icon-btn tip tip-below" aria-label="Bandeja de atención"
         data-tip={`${waitingCount} ${waitingCount === 1 ? "chat espera" : "chats esperan"}`} onClick={onAttention}><AlertIcon size={17} /></button>}
       <VoiceIndicator />
-      <NotificationCenter notices={notices} soundEnabled={soundEnabled} liveTabIds={liveTabIds}
+      <NotificationCenter anchor={noticesMenu} onAnchor={setNoticesMenu} optionsRef={optionsRef} notices={notices} soundEnabled={soundEnabled} liveTabIds={liveTabIds}
         onOpenSession={onOpenNotice} onMarkRead={onMarkNoticesRead} onClear={onClearNotices}
         onToggleSound={onToggleSound} onPreviewSound={onPreviewSound} />
-      <WindowControls onOpenSettings={onOpenSettings} onRevealProject={onRevealProject}
+      <WindowControls menuButtonRef={optionsRef} navigation={[
+        { label: "Paleta de comandos", icon: <SearchIcon size={16} />, shortcut: shortcutLabel(shortcuts.commandPalette), action: onCommandPalette },
+        { label: "Distribución", icon: <LayoutIcon size={16} />, shortcut: shortcutLabel(shortcuts.toggleSplit),
+          disabled: !hasProject || !tabs.length, action: () => fromOptions(setLayoutMenu) },
+        { label: "Notificaciones", icon: <BellIcon size={16} />, action: () => fromOptions(setNoticesMenu) },
+      ]} onOpenSettings={onOpenSettings} onRevealProject={onRevealProject}
         autoHideTopBar={autoHideTopBar} onToggleTopBar={onToggleTopBar} closeToTray={closeToTray} />
     </header>
     </div>

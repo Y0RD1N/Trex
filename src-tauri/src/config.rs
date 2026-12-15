@@ -299,7 +299,6 @@ fn default_ui() -> serde_json::Value {
     serde_json::json!({
         "lastProjectId": null,
         "activeProjectId": null,
-        "sidebarWidth": 268,
         "lastTabs": []
     })
 }

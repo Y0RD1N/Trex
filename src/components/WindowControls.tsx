@@ -2,7 +2,7 @@
  * Menú de la aplicación y controles de ventana dentro de la barra superior.
  * Minimizar, maximizar/restaurar y cerrar se ocultan junto con ella.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import DropdownMenu from "./DropdownMenu";
 import {
@@ -27,6 +27,9 @@ import {
 } from "./Icons";
 
 type Props = {
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
+  navigation: { label: string; icon: ReactNode; shortcut?: string; disabled?: boolean; action: () => void }[];
+
   /** Abre el panel de ajustes. */
   onOpenSettings: () => void;
   /** Abre la carpeta del proyecto activo; null si no hay proyecto. */
@@ -38,10 +41,9 @@ type Props = {
   closeToTray: boolean;
 };
 
-export default function WindowControls({ onOpenSettings, onRevealProject, autoHideTopBar, onToggleTopBar, closeToTray }: Props) {
+export default function WindowControls({ menuButtonRef, navigation, onOpenSettings, onRevealProject, autoHideTopBar, onToggleTopBar, closeToTray }: Props) {
   const [maximized, setMaximized] = useState(false);
   const [menu, setMenu] = useState<FloatingAnchor | null>(null);
-  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
   // Icono maximizar/restaurar: se consulta al montar y en cada cambio de tamaño.
   useEffect(() => {
@@ -118,6 +120,14 @@ export default function WindowControls({ onOpenSettings, onRevealProject, autoHi
       {
         <DropdownMenu anchor={menu} triggerRef={menuButtonRef} label="Opciones de la aplicación"
           className="window-menu" onClose={() => setMenu(null)}>
+          {navigation.map(({ label, icon, shortcut, disabled, action }) =>
+            <button key={label} type="button" role="menuitem" tabIndex={-1} className="context-item"
+              disabled={disabled} onClick={() => run(action)}>
+              <span className="context-icon" aria-hidden="true">{icon}</span>
+              {label}
+              {shortcut && <span className="kbd">{shortcut}</span>}
+            </button>)}
+          <div className="context-sep" role="separator" />
           <button
             type="button"
             role="menuitem"
