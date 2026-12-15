@@ -12,7 +12,7 @@ import { formatClock, formatDateTime } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
 import ComposerPanel from "./ComposerPanel";
 import Markdown from "./Markdown";
-import { CheckIcon, FolderIcon } from "../Icons";
+import { CheckIcon, FolderIcon, FolderPlusIcon } from "../Icons";
 import "./ProjectQuestions.css";
 
 const RUNNING_LABEL: Partial<Record<ProjectRequest["status"], string>> = {
@@ -64,7 +64,7 @@ export const ProjectMessageCard = memo(function ProjectMessageCard({ messages, a
 export const IncomingChanges = memo(function IncomingChanges({ requests }: { requests: readonly ProjectRequest[] }) {
   const waiting = requests.filter(request => request.status === "approved");
   if (!waiting.length) return null;
-  return <ComposerPanel label="Encargos" title="Encargos de otros proyectos" icon={<FolderIcon size={13} />} count={waiting.length}>
+  return <ComposerPanel label="Encargos" title="Encargos de otros proyectos" icon={<FolderPlusIcon size={13} />} count={waiting.length}>
     <ul className="project-questions">
       {waiting.map(request => <li key={request.id}>
         <div className="project-question-head"><strong>{request.fromName}</strong><span>en cola</span></div>

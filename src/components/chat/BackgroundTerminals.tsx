@@ -54,7 +54,7 @@ function BackgroundTerminals({ owners }: { owners: TerminalOwner[] }) {
   };
   const refreshing = owners.some(owner => owner.session.snapshot.status === "loading");
   const count = unknown ? active.length ? `${active.length}+` : "?" : String(active.length);
-  return <ComposerPanel label="Terminales" title="Terminales en segundo plano" icon={<TerminalIcon size={13} />} count={count}
+  return <ComposerPanel label="Terminales" title="Terminales" icon={<TerminalIcon size={13} />} count={count}
     visible={available} open={open} onOpenChange={setOpen} live={active.length > 0}
     detail={`${active.length} ${active.length === 1 ? "activa" : "activas"} · ${owners.length > 1 ? "este equipo" : "este chat"}${unknown ? " · estado parcial" : ""}`}
     actions={<button type="button" className="icon-btn" aria-label="Actualizar terminales" disabled={refreshing} onClick={() => { setMessage(""); void Promise.all(owners.map(owner => owner.session.refresh())).catch(() => setMessage("No se pudo actualizar el estado.")); }}><RefreshIcon size={13} /></button>}>
@@ -65,11 +65,14 @@ function BackgroundTerminals({ owners }: { owners: TerminalOwner[] }) {
           <span className="chat-background-copy"><strong title={row.entry.command}>{row.entry.command}</strong>{owners.length > 1 && <small>{row.owner.label}</small>}</span>
           <span className="chat-background-status">{STATES[row.entry.state]}</span>
         </button>
-        {row.entry.canStop && <button type="button" className="chat-background-stop" disabled={row.entry.state !== "running" || stopping.has(row.key)} aria-label={`Detener ${row.entry.command}`} onClick={() => void stop(row)}>{row.entry.state === "running" && !stopping.has(row.key) && <StopIcon size={11} />}{row.entry.state === "stopping" || stopping.has(row.key) ? "Deteniendo…" : "Detener"}</button>}
+        {row.entry.canStop && <button type="button" className="chat-background-stop" title="Detiene solo esta terminal" disabled={row.entry.state !== "running" || stopping.has(row.key)} aria-label={`Detener ${row.entry.command}`} onClick={() => void stop(row)}>{row.entry.state === "running" && !stopping.has(row.key) && <StopIcon size={11} />}{row.entry.state === "stopping" || stopping.has(row.key) ? "Deteniendo…" : "Detener"}</button>}
       </div>)}</div> : <p className="chat-background-empty">{unknown ? "No se pudo confirmar la lista. Actualiza el proveedor para disponer del control de terminales." : "Los servidores, pruebas y monitores aparecerán aquí cuando el agente los deje en segundo plano."}</p>}
       {current && <div className="chat-background-output">
-        <div className="chat-background-bar"><code className="chat-background-cwd" title={current.entry.cwd}>{current.entry.cwd}</code><span>{STATES[current.entry.state]}{current.entry.exitCode != null ? ` · código ${current.entry.exitCode}` : ""}</span></div>
-        <pre tabIndex={0} aria-label={`Salida de ${current.entry.command}`}>{plain(current.entry.output) || "El proveedor todavía no ha publicado salida de esta terminal."}</pre>
+        {(current.entry.cwd || current.entry.exitCode != null) && <div className="chat-background-bar">
+          <code className="chat-background-cwd" title={current.entry.cwd}>{current.entry.cwd}</code>
+          {current.entry.exitCode != null && <span>Código {current.entry.exitCode}</span>}
+        </div>}
+        <pre tabIndex={0} aria-label={`Salida de ${current.entry.command}`}>{plain(current.entry.output) || "Sin salida todavía."}</pre>
         {current.entry.truncated && <small>Se muestran los últimos 64 KiB de salida.</small>}
         {current.entry.canWrite && current.owner.session.write && <form className="chat-background-input" onSubmit={event => { event.preventDefault(); void sendInput(); }}>
           <span aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>
@@ -78,7 +81,6 @@ function BackgroundTerminals({ owners }: { owners: TerminalOwner[] }) {
         </form>}
       </div>}
       {(message || owners.some(owner => owner.session.snapshot.error)) && <p className="chat-background-error" role="status">{message || owners.find(owner => owner.session.snapshot.error)?.session.snapshot.error}</p>}
-      <p className="chat-background-hint">Detener finaliza esa terminal y conserva el chat y las demás tareas.</p>
     </section>
   </ComposerPanel>;
 }

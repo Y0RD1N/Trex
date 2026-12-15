@@ -9,7 +9,8 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import DropdownMenu from "../DropdownMenu";
 import AgentIcon from "../AgentIcon";
-import { BoltIcon, CheckIcon, ChevronIcon } from "../Icons";
+import { BoltIcon, CheckIcon, ChevronIcon, GaugeIcon, RotateIcon } from "../Icons";
+import { composerAnchor, ComposerMenuHeader } from "./ComposerMenu";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
 import {
   EFFORT_LEVELS, currentModel, effortLabel, modelDescription, modelLabel, modelName, splitModels, type ModelInfo,
@@ -36,12 +37,12 @@ function TrayMenu({ label, icon, text, badge, menuLabel, className = "", trigger
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<FloatingAnchor | null>(null);
   const close = (): void => setAnchor(null);
-  useEffect(() => { if (openSignal && triggerRef.current) setAnchor({ element: triggerRef.current }); }, [openSignal]);
+  useEffect(() => { if (openSignal && triggerRef.current) setAnchor(composerAnchor(triggerRef.current)); }, [openSignal]);
   return <>
     <button ref={triggerRef} type="button" className={`chat-tray-chip ${triggerClassName}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={label} data-tip={anchor ? undefined : label}
-      onClick={() => setAnchor(anchor ? null : { element: triggerRef.current! })}
+      onClick={() => setAnchor(anchor ? null : composerAnchor(triggerRef.current!))}
       onKeyDown={event => {
-        if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); setAnchor({ element: event.currentTarget }); }
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); setAnchor(composerAnchor(event.currentTarget)); }
       }}>
       <span className="chat-tray-icon" aria-hidden="true">{icon}</span>
       <span className="chat-tray-text">{text}</span>
@@ -50,7 +51,7 @@ function TrayMenu({ label, icon, text, badge, menuLabel, className = "", trigger
     </button>
     <DropdownMenu anchor={anchor} triggerRef={triggerRef} label={menuLabel} className={`chat-tray-menu chat-glass-menu ${className}`} focusSelected
       align="start" onClose={close}>
-      {children(close)}
+      {children(() => { triggerRef.current?.focus({ preventScroll: true }); close(); })}
     </DropdownMenu>
   </>;
 }
@@ -68,30 +69,36 @@ function ModelMenuView({ provider, models, model, choice, onModel, openSignal, t
   const option = (item: ModelInfo, close: () => void) => {
     const selected = current?.value === item.value;
     return <button key={item.value} type="button" role="menuitemradio" aria-checked={selected} tabIndex={-1}
-      className="context-item chat-menu-option" onClick={() => { close(); if (!selected) onModel(item.value); }}>
+      className="context-item chat-menu-option" title={modelDescription(item, models)}
+      onClick={() => { close(); if (!selected) onModel(item.value); }}>
+      {item.value === "default" ? <RotateIcon size={16} /> : <AgentIcon kind={provider} size={16} />}
       <span className="chat-menu-option-text">
         <span>{modelName(item)}</span>
-        <small>{modelDescription(item, models)}</small>
+        <small className="sr-only">{modelDescription(item, models)}</small>
       </span>
-      <span className="select-check" aria-hidden="true">{selected && <CheckIcon size={15} />}</span>
+      {selected && <CheckIcon size={15} />}
     </button>;
   };
-  return <TrayMenu label={`Modelo: ${name}`} icon={<AgentIcon kind={provider} size={13} />} text={name} menuLabel="Modelo" className="chat-model-menu" openSignal={openSignal} triggerClassName={triggerClassName}>
+  return <TrayMenu label={`Modelo: ${name}`} icon={<AgentIcon kind={provider} size={13} />} text={name} menuLabel="Modelo" className="composer-menu chat-model-menu" openSignal={openSignal} triggerClassName={triggerClassName}>
     {close => <>
-      <div className="chat-menu-label">Modelo</div>
-      {main.length ? main.map(item => option(item, close))
-        : <div className="chat-menu-empty">Los modelos aparecen cuando {provider === "trex" ? "Trex CLI" : provider === "codex" ? "Codex" : provider === "antigravity" ? "Antigravity" : "Claude Code"} termina de arrancar.</div>}
-      {others.length > 0 && <>
+      <ComposerMenuHeader options title="Modelo" onClose={close} />
+      {main.map(item => option(item, close))}
+      {current && others.includes(current) && option(current, close)}
+      {!models.length && <div className="chat-menu-empty">Esperando modelos…</div>}
+      {others.some(item => item !== current) && <>
         <button type="button" role="menuitem" tabIndex={-1} aria-expanded={showOthers} className="context-item chat-model-more"
           onClick={() => setShowOthers(!showOthers)}>
-          <span>Otras versiones</span><small>{others.length}</small><ChevronIcon size={13} />
+          <ChevronIcon direction={showOthers ? "up" : "down"} size={14} /> Otros modelos
         </button>
-        {showOthers && <div className="chat-model-others">{others.map(item => option(item, close))}</div>}
+        {showOthers && <div className="chat-model-others">{others.filter(item => item !== current).map(item => option(item, close))}</div>}
       </>}
-      {onOpenEffort && <button type="button" role="menuitem" tabIndex={-1} className="context-item chat-model-more"
-        aria-haspopup="dialog" onClick={() => { close(); onOpenEffort(); }}>
-        <span>Razonamiento</span><small>{effortLabel(effort ?? null) || "Predeterminado"}</small><ChevronIcon size={13} />
-      </button>}
+      {onOpenEffort && <>
+        <hr className="composer-menu-divider" />
+        <button type="button" role="menuitem" tabIndex={-1} className="context-item composer-link"
+          aria-haspopup="dialog" onClick={() => { close(); onOpenEffort(); }}>
+          <GaugeIcon /><span>Esfuerzo</span><small>{effortLabel(effort ?? null) || "Predeterminado"}</small><ChevronIcon size={13} />
+        </button>
+      </>}
     </>}
   </TrayMenu>;
 }

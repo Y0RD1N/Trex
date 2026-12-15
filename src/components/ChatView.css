@@ -2060,9 +2060,7 @@ pre.chat-ask-preview-body {
 }
 .chat-effort-menu .chat-menu-option-text small { white-space: normal; }
 .chat-model-more { color: var(--text-muted); }
-.chat-model-more small { margin-left: auto; color: var(--text-dim); }
-.chat-model-more svg { transition: transform var(--t); }
-.chat-model-more[aria-expanded="true"] svg { transform: rotate(90deg); }
+.chat-model-menu .context-item[aria-checked="true"] .agent-icon { color: var(--accent-strong); }
 .chat-model-others {
   margin: 0 0 var(--sp-1) var(--sp-2-5);
   padding-left: var(--sp-1);

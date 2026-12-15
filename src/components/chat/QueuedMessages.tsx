@@ -106,7 +106,7 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
   const available = !!rows.length || !!queue.error || !!Object.keys(errors).length;
 
   const content = <section ref={sectionRef} tabIndex={-1} className="chat-queue" aria-label="Cola de mensajes pendientes">
-    <div className="chat-queue-head">
+    <div className={compact && running && messages.length > 0 && !claimed.length ? "chat-queue-sr" : "chat-queue-head"}>
       <ListIcon size={15} /><strong>Pendientes de lectura · {messages.length}</strong>
       <span>{messages.length > 0
         ? `${claimed.length ? `${claimed.length} en lectura · ` : ""}${running ? "El agente los leerá cuando esté listo" : "Listos para continuar"}`
@@ -182,7 +182,7 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
                   if (busy || !queue.ready || operationLocks.current.has(key)) return;
                   setEdits(current => ({ ...current, [message.id]: { message, text: message.text, expectedText: message.text } }));
                   requestAnimationFrame(() => editFields.current.get(message.id)?.focus());
-                }}><PencilIcon size={12} />Editar</button>
+                }}><PencilIcon size={compact ? 14 : 12} />{!compact && "Editar"}</button>
               <button type="button" className="chat-queue-action is-primary" disabled={disabled || !!directReason}
                 title={directReason || "Enviar este mensaje ahora sin esperar a que el agente lea la cola"} aria-label={`Enviar ahora mensaje en cola ${index + 1}`}
                 aria-describedby={directReason ? `${rowId}-direct-help` : undefined}

@@ -1,7 +1,8 @@
 import { memo, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { createGitBranch, formatError, listGitBranches, switchGitBranch, type GitBranchInfo, type GitBranches } from "../../api";
 import DropdownMenu from "../DropdownMenu";
-import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, PlusIcon, RefreshIcon, SearchIcon } from "../Icons";
+import { composerAnchor, ComposerMenuHeader } from "./ComposerMenu";
+import { BranchIcon, CheckIcon, ChevronIcon, PlusIcon, RefreshIcon, SearchIcon } from "../Icons";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
 import "./BranchMenu.css";
 
@@ -9,7 +10,7 @@ export const GIT_BRANCH_CHANGED = "trex:git-branch-changed";
 
 function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external }: {
   /** El compositor comparte el botón de uso. El panel de Git conserva su propio botón. */
-  external?: { triggerRef: RefObject<HTMLButtonElement | null>; open: Ref<() => void> };
+  external?: { triggerRef: RefObject<HTMLButtonElement | null>; open: Ref<() => void>; onBack: () => void };
   cwd: string;
   branch: string;
   busy: boolean;
@@ -75,7 +76,7 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
     setQuery("");
     setCreating(false);
     setName("");
-    setAnchor({ element: triggerRef.current! });
+    setAnchor(composerAnchor(triggerRef.current!));
     void refresh();
   };
   useImperativeHandle(external?.open, () => open);
@@ -83,6 +84,11 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
     setAnchor(null);
     triggerRef.current?.focus({ preventScroll: true });
   };
+  const back = creating ? () => {
+    setCreating(false);
+    setError(null);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  } : external && (() => { close(); external.onBack(); });
   const mutate = async (target: GitBranchInfo | null): Promise<void> => {
     if (busy || mutating.current || loading || !snapshot) return;
     if (target?.current) { close(); return; }
@@ -138,15 +144,11 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
       <BranchIcon /><span>{branch}</span><ChevronIcon size={11} />
     </button>}
     <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} role="dialog" label={creating ? "Crear rama" : "Ramas de Git"}
-      className="chat-glass-menu chat-branch-menu" onClose={() => setAnchor(null)}>
-      <div className="chat-branch-header">
-        <span className="chat-branch-heading"><BranchIcon size={16} /><strong>{creating ? "Crear rama" : "Ramas"}</strong></span>
-        <div className="chat-branch-header-actions">
-          {!creating && <button type="button" className="chat-branch-icon" aria-label="Actualizar ramas" title="Actualizar ramas"
-            disabled={loading || !!pending} onClick={() => void refresh()}>{loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>}
-          <button type="button" className="chat-branch-icon" aria-label="Cerrar ramas" title="Cerrar" onClick={close}><CloseIcon size={14} /></button>
-        </div>
-      </div>
+      className="chat-glass-menu composer-menu chat-branch-menu" onBack={pending ? undefined : back} onClose={() => setAnchor(null)}>
+      <ComposerMenuHeader title={creating ? "Crear rama" : "Ramas"} onClose={close} onBack={pending ? undefined : back}>
+        {!creating && <button type="button" className="icon-btn" aria-label="Actualizar ramas" title="Actualizar ramas"
+          disabled={loading || !!pending} onClick={() => void refresh()}>{loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>}
+      </ComposerMenuHeader>
       {creating ? <form className="chat-branch-create" onSubmit={event => { event.preventDefault(); void mutate(null); }}>
         <label htmlFor={`${id}-name`}>Nombre de la nueva rama</label>
         <input ref={nameRef} id={`${id}-name`} data-menu-autofocus className="input" value={name} autoComplete="off"
@@ -155,7 +157,6 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
         {error && <div className="chat-branch-error" role="alert">{error}</div>}
         {busy && <div className="chat-branch-note" role="status">Puedes crear una rama cuando termine la tarea del agente.</div>}
         <div className="chat-branch-create-actions">
-          <button type="button" className="btn btn-small" disabled={!!pending} onClick={() => { setCreating(false); setError(null); requestAnimationFrame(() => searchRef.current?.focus()); }}>Volver</button>
           <button type="submit" className="btn btn-primary btn-small" disabled={disabled || !name.trim()}>
             {pending ? <span className="chat-spinner" /> : <PlusIcon size={14} />} {pending ? "Creando…" : "Crear y cambiar"}
           </button>
@@ -167,7 +168,7 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
             onKeyDown={event => { if (event.key === "ArrowDown") listKeys(event); else if (event.key === "Enter" && shown[0]) { event.preventDefault(); void mutate(shown[0]); } }} />
         </div>
         {busy && <div className="chat-branch-note" role="status">Puedes cambiar de rama cuando termine la tarea del agente.</div>}
-        <div className="chat-branch-list" ref={listRef} onKeyDown={listKeys} aria-busy={loading}>
+        <div className="chat-branch-list" ref={listRef} style={{ height: 37 * Math.min(7, snapshot?.branches.length || 2) }} onKeyDown={listKeys} aria-busy={loading}>
           {error && <div className="chat-branch-error" role="alert">{error}</div>}
           {loading && !snapshot && <div className="chat-branch-empty" role="status"><span className="chat-spinner" /> Cargando ramas…</div>}
           {!loading && !shown.length && !error && <div className="chat-branch-empty" role="status">{query ? "No hay ramas con ese nombre" : "No hay ramas disponibles"}</div>}
@@ -175,18 +176,22 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external 
             const group = shown.filter(item => item.remote === remote);
             if (!group.length) return null;
             return <div key={String(remote)} role="group" aria-label={remote ? "Ramas remotas" : "Ramas locales"}>
-              <div className="chat-branch-section">{remote ? "Remotas" : "Locales"}</div>
               {group.map(item => {
                 const tracking = item.remote ? snapshot?.branches.find(local => !local.remote && local.upstream === item.reference) : null;
                 const detail = item.upstream?.replace(/^refs\/remotes\//, "")
                   ?? (item.remote ? tracking ? `Usar ${tracking.name}` : "Crear rama local al elegirla" : null);
-                return <button key={item.reference} type="button" className={`context-item chat-branch-option${item.current ? " current" : ""}`}
-                data-branch-option tabIndex={-1} aria-pressed={item.current} title={item.name} disabled={disabled && !item.current || !!pending}
-                onClick={() => item.current ? close() : void mutate(item)}>
-                <BranchIcon size={14} />
-                <span className="chat-branch-option-text"><span>{item.name}</span>{detail && <small>{detail}</small>}</span>
-                {pending === item.reference ? <span className="chat-spinner" /> : item.current && <span className="chat-branch-current"><CheckIcon size={12} /> Actual</span>}
-              </button>; })}
+                const origin = remote ? item.reference.match(/^refs\/remotes\/([^/]+)\//)?.[1] : null;
+                const label = origin && item.name.startsWith(`${origin}/`) ? item.name.slice(origin.length + 1) : item.name;
+                return <button key={item.reference} type="button" className="context-item chat-branch-option"
+                  data-branch-option tabIndex={-1} aria-pressed={item.current} title={[item.name, detail].filter(Boolean).join(" · ")}
+                  aria-label={[item.name, detail].filter(Boolean).join(" · ")} disabled={disabled && !item.current || !!pending}
+                  onClick={() => item.current ? close() : void mutate(item)}>
+                  <BranchIcon size={14} />
+                  <span className="chat-branch-option-text">{label}</span>
+                  {remote && <small>{origin ?? "Remota"}</small>}
+                  {pending === item.reference ? <span className="chat-spinner" /> : item.current && <CheckIcon size={15} />}
+                </button>;
+              })}
             </div>;
           })}
           {items.length > shown.length && <div className="chat-branch-note">{shown.length} de {items.length} ramas. Usa la búsqueda para encontrar otra.</div>}

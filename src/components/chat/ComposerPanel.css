@@ -1,37 +1,56 @@
-/* --- Pestañas sobre la caja de mensaje (planificación, terminales, cola) ---------- */
-.chat-composer-accessories { display: flex; align-items: end; gap: var(--sp-1-5); max-width: var(--chat-width); margin: 0 auto; padding: 0 var(--sp-3); pointer-events: none; }
-.chat-composer-accessories > * { pointer-events: auto; }
-.chat-composer-accessories:empty { display: none; }
+/* La fila sólo ocupa lo que necesitan los paneles disponibles. */
+.chat-composer-accessories {
+  container: accessories / inline-size;
+  max-width: var(--chat-width);
+  margin: 0 auto;
+  pointer-events: none;
+}
+.composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  margin-bottom: 7px;
+  padding: 3px;
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
+  pointer-events: auto;
+}
+.composer-tools:empty { display: none; }
 .composer-tab {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1-5);
-  min-width: 0;
+  justify-content: center;
+  gap: 7px;
   max-width: 100%;
-  min-height: 30px;
-  margin-bottom: -1px;
-  padding: var(--sp-1) var(--sp-3) 6px var(--sp-2-5);
-  border: 1px solid var(--border-strong);
-  border-bottom: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: var(--bg-surface);
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--text-muted);
-  font: var(--fw-medium) var(--fs-xs)/1.5 var(--font-ui);
+  font: var(--fw-medium) var(--fs-sm)/1.4 var(--font-ui);
   cursor: pointer;
   transition: background-color var(--t), color var(--t);
 }
-.composer-tab > svg { flex-shrink: 0; }
-.composer-tab > span:not([class]) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-tab:hover, .composer-tab[aria-expanded="true"] { background: var(--bg-elevated); color: var(--text); }
-/* Icono suelto, sin recuadro, como en el resto del chat. El contador es solo un número. */
-.composer-tab-glyph { display: grid; flex-shrink: 0; place-items: center; color: var(--text-dim); }
-.composer-tab:hover .composer-tab-glyph, .composer-tab[aria-expanded="true"] .composer-tab-glyph { color: var(--text-muted); }
-.composer-tab-count { color: var(--text); font: var(--fw-medium) var(--fs-xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
-.composer-tab.needs-attention .composer-tab-count { color: var(--danger-text); }
-.composer-tab.needs-attention .composer-tab-glyph { color: var(--danger-text); }
-.composer-tab-alert { display: grid; flex-shrink: 0; place-items: center; color: var(--danger-text); }
-/* El panel se abre hacia arriba: el galón apunta arriba para desplegar y abajo para recoger. */
-.composer-tab-caret { display: grid; flex-shrink: 0; place-items: center; color: var(--text-dim); }
+.composer-tab-glyph { display: grid; place-items: center; }
+.composer-tab-glyph svg { width: 15px; height: 15px; }
+.composer-tab-count { color: var(--text); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.composer-tab:hover { background: var(--hover); color: var(--text); }
+.composer-tab[aria-expanded="true"] { color: var(--accent-strong); background: var(--selected); }
+.composer-tab[aria-expanded="true"] .composer-tab-count { color: inherit; }
+.composer-tab.needs-attention :is(.composer-tab-count, svg) { color: var(--danger-text); }
+/* Mantén los nombres mientras quepan. Si hay muchos contadores, la fila puede envolver. */
+@container accessories (max-width: 600px) { .composer-tools:has(> :nth-child(5)) .composer-tab-label { display: none; } }
+@container accessories (max-width: 480px) { .composer-tools:has(> :nth-child(4)) .composer-tab-label { display: none; } }
+@container accessories (max-width: 380px) { .composer-tools:has(> :nth-child(3)) .composer-tab-label { display: none; } }
+@container accessories (max-width: 320px) { .composer-tools:has(> :nth-child(2)) .composer-tab-label { display: none; } }
+@container accessories (max-width: 380px) { .composer-tab { gap: 5px; padding-inline: 7px; } }
+
 .composer-panel {
   position: fixed;
   z-index: var(--z-popover);
@@ -42,20 +61,18 @@
   max-height: min(460px, var(--floating-max-height, 60dvh));
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-3);
   color: var(--text);
   pointer-events: auto;
 }
 .composer-panel[hidden] { display: none; }
-/* Título, una regla fina que llena el hueco (como la de los títulos del markdown), el dato corto y las acciones. */
 .composer-panel-heading { display: flex; flex-shrink: 0; align-items: center; gap: var(--sp-2-5); padding: var(--sp-3) var(--sp-2-5) var(--sp-2) var(--sp-4); }
-.composer-panel-heading h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-normal); text-overflow: ellipsis; white-space: nowrap; }
-.composer-panel-rule { flex: 1 1 var(--sp-4); min-width: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.composer-panel-heading h2 { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 0; overflow: hidden; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-normal); text-overflow: ellipsis; white-space: nowrap; }
 .composer-panel-heading p { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal); text-overflow: ellipsis; white-space: nowrap; }
 .composer-panel-heading .icon-btn { flex-shrink: 0; }
-.composer-panel-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.composer-panel-body { container: panel / inline-size; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .composer-panel .agent-room-composer-lead { gap: var(--sp-3); padding: 3px var(--sp-4) var(--sp-4); }
 .composer-panel .agent-room-composer-lead .select-trigger { max-width: 100%; height: auto; min-height: 34px; }
 .composer-panel .agent-room-plan-action { min-height: 34px; }
@@ -63,5 +80,17 @@
 .composer-panel .chat-queue-head > :is(svg, strong) { display: none; }
 .composer-panel .chat-queue-head { flex-wrap: wrap; }
 .composer-panel .chat-queue-head > span { flex: 1 1 200px; }
-.composer-panel .chat-queue-list { max-height: none; overflow: visible; }
-@container chat (max-width: 500px) { .chat-composer-accessories { gap: var(--sp-1); padding-inline: var(--sp-2); } .composer-tab { gap: 5px; padding-inline: var(--sp-2); } }
+.composer-panel .chat-queue-list { max-height: none; overflow: visible; margin-top: 4px; }
+.composer-panel .chat-queue-list > li:last-child { padding-bottom: 0; }
+.composer-panel .chat-queue-actions { margin: 4px 0 0; }
+@container panel (min-width: 430px) {
+  .chat-queue-item.is-pending:not(.is-editing) .chat-queue-message {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .chat-queue-item.is-pending:not(.is-editing) .chat-queue-actions { grid-area: 1 / 2; margin: 0; }
+  .chat-queue-message > :is(.chat-queue-images, .chat-queue-edit-help, .chat-queue-error) { grid-column: 1 / -1; }
+  .chat-queue-item.is-pending:not(.is-editing) .chat-queue-number { padding-top: 5px; }
+}

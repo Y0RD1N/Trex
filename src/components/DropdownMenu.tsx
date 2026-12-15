@@ -16,6 +16,8 @@ type Props = {
   minHeight?: number;
   /** Un popover con búsqueda o formulario conserva Tab y los atajos del campo. */
   role?: "menu" | "dialog";
+  /** En vistas de detalle, Escape vuelve al nivel anterior. */
+  onBack?: () => void;
   onClose: () => void;
   children: ReactNode;
 };
@@ -23,10 +25,12 @@ type Props = {
 const MENU_OPEN_EVENT = "trex:menu-open";
 
 /** Una sola política de posición, cierre y teclado para todos los menús. */
-export default function DropdownMenu({ anchor, triggerRef, label, className = "", id, style, focusSelected = false, align = "end", role = "menu", onClose, children, minHeight = 0 }: Props) {
+export default function DropdownMenu({ anchor, triggerRef, label, className = "", id, style, focusSelected = false, align = "end", role = "menu", onBack, onClose, children, minHeight = 0 }: Props) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
   const searchRef = useRef({ text: "", time: 0 });
   const focusedRef = useRef(false);
   const presence = usePresence(anchor, 160, surfaceRef);
@@ -84,7 +88,8 @@ export default function DropdownMenu({ anchor, triggerRef, label, className = ""
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        close(true);
+        if (backRef.current) backRef.current();
+        else close(true);
       } else if (event.key === "Tab") {
         if (role === "dialog") {
           const fields = Array.from(surfaceRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]') ?? [])

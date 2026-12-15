@@ -80,6 +80,6 @@
 .chat-background-input button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .chat-background-input button:disabled { opacity: .45; cursor: default; }
 
-.chat-background-hint, .chat-background-empty, .chat-background-error { margin: 0; padding: var(--sp-2-5) var(--sp-4) var(--sp-3); color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
+.chat-background-empty, .chat-background-error { margin: 0; padding: var(--sp-2-5) var(--sp-4) var(--sp-3); color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
 .chat-background-error { color: var(--danger-text); }
-@container chat (max-width: 500px) { .chat-background-row { gap: 0; } .chat-background-status { display: none; } }
+@container panel (max-width: 420px) { .chat-background-row { gap: 0; } .chat-background-status { display: none; } }

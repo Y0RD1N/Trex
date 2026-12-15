@@ -4,46 +4,68 @@
 .chat-input-actions .chat-usage-trigger.critical { color: var(--danger-text); }
 .chat-input-actions .chat-usage-trigger:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
 .chat-usage-trigger .empty { stroke: color-mix(in srgb, var(--text) 27%, transparent); }
-.chat-usage-branch { gap: var(--sp-2); }
-.chat-usage-branch strong {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--fs-sm) var(--font-mono);
+.context-menu.composer-menu.chat-usage-menu {
+  width: min(342px, var(--floating-max-width, calc(100vw - 16px)));
 }
-.chat-usage-branch svg { flex: none; color: var(--text-muted); }
-
-.context-menu.chat-tray-menu.chat-usage-menu {
-  width: min(360px, calc(100vw - 24px));
+.chat-usage-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  max-width: var(--floating-max-width, calc(100vw - 24px));
-  max-height: min(560px, 70vh, var(--floating-max-height, 70vh));
-}
-.chat-usage-menu > * { flex-shrink: 0; }
-.chat-usage-header { display: flex; align-items: center; gap: var(--sp-3); padding: 2px var(--sp-1) var(--sp-1-5) var(--sp-2-5); }
-.chat-usage-header strong { margin-right: auto; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-.chat-usage-close {
-  flex: 0 0 var(--hit-min);
-  display: grid;
-  place-items: center;
-  width: var(--hit-min);
-  height: var(--hit-min);
-  padding: 0;
+  max-width: 42%;
+  margin-right: 4px;
+  padding: 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
+  font: var(--fs-sm) var(--font-mono);
   cursor: pointer;
 }
-.chat-usage-close:hover { background: var(--hover); color: var(--text); }
-.chat-usage-close:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
-.chat-usage-close:disabled { cursor: default; opacity: .5; }
+.chat-usage-branch svg { flex: none; }
+.chat-usage-branch span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-usage-branch:hover { background: var(--hover); color: var(--text); }
+.usage-dials { display: flex; gap: 4px; padding: 4px 0 3px; }
+.usage-dial {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+  padding: 7px 1px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: var(--fs-md)/1.3 var(--font-ui);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.usage-dial + .usage-dial::before {
+  content: "";
+  position: absolute;
+  inset: 16% auto 12% -2px;
+  border-left: 1px solid var(--border-subtle);
+}
+.usage-dial:hover { background: var(--hover); }
+.usage-dial-face { position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 6px; }
+.usage-dial-face svg { position: absolute; inset: 0; color: var(--text-muted); }
+.usage-dial-face .empty { stroke: color-mix(in srgb, var(--text) 16%, transparent); }
+.usage-dial[data-severity="context"] svg { color: var(--accent); }
+.usage-dial[data-severity="warning"] .usage-dial-face :is(svg, strong) { color: var(--warn-text); }
+.usage-dial[data-severity="critical"] .usage-dial-face :is(svg, strong) { color: var(--danger-text); }
+.usage-dial strong { font-size: 23px; font-weight: var(--fw-semibold); letter-spacing: -.7px; }
+.usage-dial strong span { font-size: .74em; }
+.usage-dial b { font-size: 14px; font-weight: 540; }
+.usage-dial small { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.usage-dial small svg { flex: none; }
+.usage-command { font-family: var(--font-mono); }
+.usage-explanation { padding: 8px 10px; color: var(--text-muted); font-size: var(--fs-sm); }
+.usage-explanation summary { cursor: pointer; }
+.usage-explanation p { margin: 6px 0 0; line-height: 1.5; }
 .chat-usage-section { min-width: 0; padding-bottom: var(--sp-1-5); }
-.chat-usage-section + .chat-usage-section,
-.chat-usage-footer { padding-top: var(--sp-1-5); border-top: 1px solid var(--border); }
-.chat-usage-section .chat-menu-label { margin: 0; padding-bottom: var(--sp-2); }
 .chat-usage-section .chat-context-head { flex-wrap: wrap; row-gap: 2px; }
 .chat-usage-section .chat-context-parts span { white-space: normal; overflow-wrap: anywhere; }
 .chat-usage-section .plan-window-head > span { min-width: 0; overflow-wrap: anywhere; }

@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import DropdownMenu from "../DropdownMenu";
-import { AlertIcon, BoltIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, ShieldAlertIcon, ShieldIcon } from "../Icons";
+import { BoltIcon, CheckIcon, GaugeIcon, MapIcon, PencilIcon, PlusIcon, ShieldAlertIcon, ShieldIcon } from "../Icons";
+import { composerAnchor, ComposerLink, ComposerMenuHeader } from "./ComposerMenu";
 import type { SelectOption } from "../Select";
 import { EFFORT_LEVELS, type ModelInfo } from "../../chatState";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
@@ -31,13 +32,10 @@ export function permissionRisk(mode: string): PermissionRisk {
   return "ask";
 }
 const RISK_LABELS: Record<PermissionRisk, string> = { read: "Lectura", ask: "Con aprobación", edit: "Edición", full: "Acceso total" };
-const RISK_ICONS: Record<PermissionRisk, ReactNode> = {
-  read: <ShieldIcon size={12} />, ask: <ShieldIcon size={12} />, edit: <PencilIcon size={12} />, full: <AlertIcon size={12} />,
-};
-/** Insignia de riesgo con icono y color de estado; reutilizable en otras vistas. */
-export function PermissionBadge({ mode }: { mode: string }) {
+function PermissionBadge({ mode }: { mode: string }) {
   const risk = permissionRisk(mode);
-  return <span className="permission-badge" data-risk={risk}>{RISK_ICONS[risk]}<span>{RISK_LABELS[risk]}</span></span>;
+  const Icon = risk === "full" ? ShieldAlertIcon : mode === "plan" ? MapIcon : risk === "edit" ? PencilIcon : ShieldIcon;
+  return <span className="permission-badge" data-risk={risk} aria-hidden="true"><Icon size={16} /></span>;
 }
 
 /** Acción secundaria del chat que vive en el menú «Más acciones». */
@@ -52,11 +50,11 @@ export function ComposerMoreMenu({ actions }: { actions: ComposerAction[] }) {
   return <>
     <button ref={triggerRef} type="button" className="chat-tray-chip chat-more-trigger tip" aria-label="Adjuntar y más acciones"
       data-tip={anchor ? undefined : "Adjuntar y más acciones"} aria-haspopup="menu" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined}
-      onClick={() => setAnchor(anchor ? null : { element: triggerRef.current! })}>
+      onClick={() => setAnchor(anchor ? null : composerAnchor(triggerRef.current!))}>
       <PlusIcon size={20} />
     </button>
     <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} label="Más acciones" align="start"
-      className="chat-glass-menu chat-more-menu" onClose={() => setAnchor(null)}>
+      className="chat-glass-menu composer-menu chat-more-menu" onClose={() => setAnchor(null)}>
       {actions.map(action => <button key={action.id} type="button" role="menuitem" className="context-item chat-more-item"
         disabled={action.disabled} aria-describedby={action.hint ? `${id}-${action.id}` : undefined}
         onClick={() => { triggerRef.current?.focus({ preventScroll: true }); setAnchor(null); action.run(); }}>
@@ -101,7 +99,7 @@ function ComposerSettings({ mode, modes, onMode, levels, effort, onEffort, speed
     if (!triggerRef.current) return;
     setSection(target);
     if (anchor) setFocusRequest(request => request + 1);
-    else setAnchor({ element: triggerRef.current });
+    else setAnchor(composerAnchor(triggerRef.current));
   };
 
   useEffect(() => {
@@ -138,50 +136,51 @@ function ComposerSettings({ mode, modes, onMode, levels, effort, onEffort, speed
       <span className="chat-tray-text">{triggerText}</span>
     </button>
     <DropdownMenu id={menuId} anchor={anchor} triggerRef={triggerRef} label="Ajustes del agente" role="dialog" align="start"
-      className="chat-glass-menu chat-composer-settings" onClose={close}>
-      <div className="chat-composer-settings-header">
-        <h2>Ajustes del agente</h2>
-        <button type="button" className="chat-composer-settings-close" aria-label="Cerrar ajustes del agente"
-          data-menu-autofocus={focusMode && !modeTarget ? "" : undefined} onClick={restoreAndClose}><CloseIcon size={16} /></button>
-      </div>
-      <section className="chat-composer-settings-section" aria-labelledby={`${menuId}-permissions`}>
-        <h3 id={`${menuId}-permissions`}>Permisos</h3>
-        <div className="chat-composer-settings-modes">
+      className="chat-glass-menu composer-menu chat-composer-settings" onClose={close} onBack={focusEffort ? () => open("mode") : undefined}>
+      <ComposerMenuHeader title={focusEffort ? "Esfuerzo" : "Ajustes del agente"} onClose={restoreAndClose}
+        onBack={focusEffort ? () => open("mode") : undefined} focusClose={focusMode && !modeTarget} />
+      {focusEffort ? knownLevels.map(level => {
+        const selected = effort === level;
+        return <button key={level} type="button" className="context-item" aria-pressed={selected} title={EFFORT_LEVELS[level].hint}
+          data-menu-autofocus={level === effortTarget ? "" : undefined}
+          onClick={() => { if (!selected) onEffort(level); }}>
+          <span className="composer-setting-copy">{EFFORT_LEVELS[level].label}
+            {selected && <small>{EFFORT_LEVELS[level].hint}</small>}
+          </span>
+          {selected && <CheckIcon size={15} />}
+        </button>;
+      }) : <>
+        <section aria-labelledby={`${menuId}-permissions`}>
+          <h3 id={`${menuId}-permissions`} className="composer-setting-label">Permisos</h3>
           {modes.map(option => {
             const selected = option.value === mode;
+            const full = fullAccess(option.value);
+            const hint = full ? "Edita y ejecuta sin pedir permiso." : option.description;
             return <button key={option.value} type="button" disabled={option.disabled} aria-pressed={selected}
-              className={`chat-composer-settings-mode${fullAccess(option.value) ? " is-full" : ""}`} data-risk={permissionRisk(option.value)}
+              className="context-item" data-risk={permissionRisk(option.value)} title={option.description}
               data-menu-autofocus={focusMode && option === modeTarget ? "" : undefined}
               onClick={() => { if (!selected) onMode(option.value); }}>
-              <span className="chat-composer-settings-mode-heading">
-                <span>{option.label}</span>
-                <span className="chat-composer-settings-check" aria-hidden="true">{selected && <CheckIcon size={14} />}</span>
-              </span>
-              {option.description && <small>{option.description}</small>}
               <PermissionBadge mode={option.value} />
+              <span className="composer-setting-copy">{full ? "Acceso total" : option.label}
+                {hint && <small className={selected || full || option.disabled ? undefined : "sr-only"}>{hint}</small>}
+              </span>
+              {selected && <CheckIcon size={15} />}
             </button>;
           })}
-        </div>
-      </section>
-      {knownLevels.length > 0 && <section className="chat-composer-settings-section" aria-labelledby={`${menuId}-effort`}>
-        <h3 id={`${menuId}-effort`}>Esfuerzo</h3>
-        <div className="chat-composer-settings-efforts">
-          {knownLevels.map(level => <button key={level} type="button" aria-pressed={effort === level}
-            className="chat-composer-settings-effort" title={EFFORT_LEVELS[level].hint}
-            data-menu-autofocus={focusEffort && level === effortTarget ? "" : undefined}
-            onClick={() => { if (effort !== level) onEffort(level); }}>{EFFORT_LEVELS[level].label}</button>)}
-        </div>
-      </section>}
-      {speed && <div className="chat-composer-settings-section">
-        <button type="button" role="switch" aria-checked={fast} aria-labelledby={`${menuId}-speed`}
-          aria-describedby={`${menuId}-speed-hint`} className="chat-composer-settings-speed"
-          data-menu-autofocus={focusSpeed ? "" : undefined} onClick={() => onFast(!fast)}>
+        </section>
+        {(knownLevels.length > 0 || speed) && <hr className="composer-menu-divider" />}
+        {knownLevels.length > 0 && <ComposerLink icon={<GaugeIcon />} label="Esfuerzo"
+          value={effort && EFFORT_LEVELS[effort]?.label || "Predeterminado"} onClick={() => open("effort")} />}
+        {speed && <button type="button" role="switch" aria-checked={fast} className="context-item chat-composer-settings-speed"
+          data-menu-autofocus={focusSpeed ? "" : undefined} onClick={() => onFast(!fast)}
+          aria-labelledby={`${menuId}-speed`} aria-describedby={`${menuId}-speed-hint`}>
           <BoltIcon size={16} />
-          <span id={`${menuId}-speed`}>Velocidad rápida</span>
+          <span className="composer-setting-copy"><span id={`${menuId}-speed`}>Modo rápido</span>
+            <small id={`${menuId}-speed-hint`}>{speed.hint}</small>
+          </span>
           <span className="chat-composer-settings-switch" aria-hidden="true"><span /></span>
-        </button>
-        <p id={`${menuId}-speed-hint`} className="chat-composer-settings-hint">{speed.hint}</p>
-      </div>}
+        </button>}
+      </>}
     </DropdownMenu>
   </>;
 }

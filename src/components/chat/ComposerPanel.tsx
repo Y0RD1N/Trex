@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { createPortal } from "react-dom";
 import { useFloatingPosition } from "../../hooks/useFloatingPosition";
 import { usePresence } from "../../hooks/usePresence";
-import { AlertIcon, ChevronIcon, CloseIcon } from "../Icons";
+import { AlertIcon, CloseIcon } from "../Icons";
 import "./ComposerPanel.css";
 
 type Props = {
@@ -43,7 +43,11 @@ export default function ComposerPanel({ label, title, icon, count, detail, atten
     });
   };
   const presence = usePresence(open ? true : null, 160, surface);
-  const anchor = useMemo(() => presence.value && trigger.current ? { element: trigger.current } : null, [presence.value]);
+  // Al cambiar de pestaña la superficie se mantiene alineada con el grupo.
+  const anchor = useMemo(() => {
+    const button = trigger.current;
+    return presence.value && button ? { element: button.closest<HTMLElement>(".composer-tools") ?? button } : null;
+  }, [presence.value]);
   const position = useFloatingPosition(anchor, surface, { side: "top", align: "start", flip: false, gap: 8, frozen: presence.leaving });
   useEffect(() => { if (!visible) change.current(false); }, [visible]);
   const focused = useRef(false);
@@ -92,18 +96,19 @@ export default function ComposerPanel({ label, title, icon, count, detail, atten
   }, [open]);
 
   return <>
-    {visible && <button ref={trigger} type="button" className={`composer-tab${attention ? " needs-attention" : ""}`}
-      aria-expanded={open} aria-controls={id} aria-label={`${label}${count !== undefined ? `: ${count}` : ""}${attention ? ", requiere atención" : ""}`}
+    {visible && <button ref={trigger} type="button" data-tip={open ? undefined : title} className={`composer-tab tip${attention ? " needs-attention" : ""}`}
+      aria-expanded={open} aria-controls={id} aria-label={`${label}${count !== undefined ? `: ${count}` : ""}${live ? ", en curso" : ""}${attention ? ", requiere atención" : ""}`}
       onClick={() => change.current(!open)}>
-      <span className="composer-tab-glyph" aria-hidden="true">{icon}</span>{live && <span className="activity-mark" aria-hidden="true" />}
-      <span>{label}</span>{count !== undefined && <span className="composer-tab-count">{count}</span>}
-      {attention && <span className="composer-tab-alert" aria-hidden="true"><AlertIcon size={12} /></span>}
-      <span className="composer-tab-caret" aria-hidden="true"><ChevronIcon size={10} strokeWidth={2} direction={open ? "down" : "up"} /></span>
+      <span className="composer-tab-glyph" aria-hidden="true">{icon}</span>
+      <span className="composer-tab-label">{label}</span>
+      {count !== undefined && <span className="composer-tab-count">{count}</span>}
+      {live && <span className="activity-mark" aria-hidden="true" />}
+      {attention && <AlertIcon size={13} />}
     </button>}
     {createPortal(<div ref={surface} id={id} role="region" tabIndex={-1} aria-label={title} hidden={presence.value === null} inert={!open} aria-hidden={!open || undefined}
       className={`composer-panel motion-popover${presence.entering ? " entering" : ""}${presence.leaving ? " leaving" : ""}`}
       style={{ left: position?.left ?? 8, top: position?.top ?? 8, visibility: presence.value && position ? "visible" : "hidden" }}>
-      <header className="composer-panel-heading"><h2>{title}</h2><span className="composer-panel-rule" aria-hidden="true" />
+      <header className="composer-panel-heading"><h2>{title}</h2>
         {detail && <p>{detail}</p>}{actions}
         <button type="button" className="icon-btn" aria-label={`Contraer ${label.toLocaleLowerCase()}`}
           onClick={() => dismiss.current(true)}><CloseIcon size={14} /></button>

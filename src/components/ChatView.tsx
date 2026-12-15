@@ -1800,13 +1800,15 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
        <ArrowDownIcon size={17} />
      </button>}
      <div className="chat-composer-accessories">
-      {props.composerLead && <ComposerPanel label="Planificación" title="Planificación y ejecución" icon={<MapIcon size={13} />}>{props.composerLead}</ComposerPanel>}
-      <BackgroundTerminals owners={terminalOwners} />
-      <ProjectQuestions requests={sessionRequests} orphans={projectOrphans} onAdopt={adoptAnswer} onDismiss={dismissAnswer} onOpenSession={props.onOpenSession} />
-      <IncomingChanges requests={incoming.requests} />
-      <QueuedMessages compact onFocusComposer={focusComposer} queue={session.queue} running={running} busy={queueSaving || submittingEdit || handoffPending || workflowLocked}
-        onContinue={wakeQueue} onRemove={removeQueued} onEdit={editQueued} onSendNow={sendQueued} onRestoreDirect={restoreQueued}
-        directDisabledReason={queuedBlockedReason} />
+      <div className="composer-tools" role="group" aria-label="Actividad del chat">
+       {props.composerLead && <ComposerPanel label="Planificación" title="Planificación y ejecución" icon={<MapIcon size={13} />}>{props.composerLead}</ComposerPanel>}
+       <BackgroundTerminals owners={terminalOwners} />
+       <ProjectQuestions requests={sessionRequests} orphans={projectOrphans} onAdopt={adoptAnswer} onDismiss={dismissAnswer} onOpenSession={props.onOpenSession} />
+       <IncomingChanges requests={incoming.requests} />
+       <QueuedMessages compact onFocusComposer={focusComposer} queue={session.queue} running={running} busy={queueSaving || submittingEdit || handoffPending || workflowLocked}
+         onContinue={wakeQueue} onRemove={removeQueued} onEdit={editQueued} onSendNow={sendQueued} onRestoreDirect={restoreQueued}
+         directDisabledReason={queuedBlockedReason} />
+      </div>
      </div>
      <div className="chat-dock">
       {showSuggestions && !question && <Suggestions id={`${sessionId}-suggestions`} items={suggestions} active={selectedSuggestion} loading={loadingSuggestions}

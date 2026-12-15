@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export type AnchorRect = Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">;
-export type FloatingAnchor = { element: HTMLElement; bottomInset?: number } | { rect: AnchorRect } | { x: number; y: number };
+export type FloatingAnchor = { element: HTMLElement; bottomInset?: number; above?: HTMLElement | null } | { rect: AnchorRect } | { x: number; y: number };
 export type FloatingSide = "top" | "bottom";
 /** `frozen` conserva la última posición: una capa que se desvanece no debe moverse. */
 type Options = { side?: FloatingSide; align?: "start" | "center" | "end"; gap?: number; track?: boolean; frozen?: boolean; minHeight?: number; flip?: boolean };
@@ -66,7 +66,10 @@ export function useFloatingPosition(
       const height = Math.min(natural, maxHeight);
       const preferredLeft = align === "start" ? rect.left
         : align === "end" ? rect.right - width : (rect.left + rect.right - width) / 2;
-      const preferredTop = resolvedSide === "top" ? rect.top - height - gap : rect.bottom + gap;
+      // Alinea la capa con el botón, pero deja visible todo su grupo si hay sitio arriba.
+      const above = "element" in anchor ? anchor.above : null;
+      const topAnchor = above && resolvedSide === "top" ? Math.min(above.getBoundingClientRect().top, rect.top) : rect.top;
+      const preferredTop = resolvedSide === "top" ? topAnchor - height - gap : rect.bottom + gap;
       // Píxeles enteros: con medio píxel, WebKit recoloca la capa al empezar o acabar
       // una transición y el menú da un salto de 1 px.
       const left = Math.round(Math.max(leftEdge, Math.min(preferredLeft, rightEdge - width)));
@@ -108,7 +111,10 @@ export function useFloatingPosition(
     };
     const observer = new ResizeObserver(update);
     observer.observe(surface);
-    if ("element" in anchor) observer.observe(anchor.element);
+    if ("element" in anchor) {
+      observer.observe(anchor.element);
+      if (anchor.above) observer.observe(anchor.above);
+    }
     window.addEventListener("resize", update);
     window.addEventListener("scroll", onScroll, true);
     window.visualViewport?.addEventListener("resize", update);

@@ -6,7 +6,7 @@ import ts from 'typescript';
 const source = await readFile(new URL('../src/hooks/useFloatingPosition.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
-function harness({ track = false, cssMax = 784, nested = false, bottomInset = 0 } = {}) {
+function harness({ track = false, cssMax = 784, nested = false, bottomInset = 0, above = null } = {}) {
   const previous = Object.fromEntries(['window', 'Node', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle'].map(key => [key, globalThis[key]]));
   const listeners = new Map(), frames = new Map(), observers = new Set(), slots = [], effects = [];
   let cursor = 0, dirty = false, nextFrame = 0, writes = 0;
@@ -47,7 +47,7 @@ function harness({ track = false, cssMax = 784, nested = false, bottomInset = 0 
   const element = new Node();
   element.rect = { left: 24, right: 134, top: 230, bottom: 264 };
   element.getBoundingClientRect = () => ({ ...element.rect });
-  const anchor = { element, bottomInset }, ref = { current: surface };
+  const anchor = { element, bottomInset, above }, ref = { current: surface };
   globalThis.window = window;
   globalThis.Node = Node;
   globalThis.ResizeObserver = class {
@@ -99,6 +99,22 @@ function harness({ track = false, cssMax = 784, nested = false, bottomInset = 0 
     },
   };
 }
+
+test('an upward menu clears the composer and clamps to the viewport as the composer grows', () => {
+  let top = 520;
+  const h = harness({ cssMax: 340, above: { getBoundingClientRect: () => ({ top }) } });
+  try {
+    h.element.rect.top = 682;
+    h.element.rect.bottom = 712;
+    h.resize();
+    assert.equal(h.position.side, 'top');
+    assert.equal(h.position.top + h.surface.offsetHeight, top - 6);
+    top = 270;
+    h.resize();
+    assert.equal(h.position.top, 8);
+    assert.equal(h.surface.offsetHeight, 340);
+  } finally { h.restore(); }
+});
 
 test('scrolling a constrained menu reaches later items without remeasuring or snapping back', () => {
   const h = harness();

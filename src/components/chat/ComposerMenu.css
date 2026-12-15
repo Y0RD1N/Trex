@@ -1,0 +1,41 @@
+.context-menu.floating-surface.composer-menu {
+  width: min(316px, var(--floating-max-width, calc(100vw - 16px)));
+  max-height: var(--floating-max-height, calc(100dvh - 16px));
+  border-radius: var(--radius-xl);
+  padding: 8px;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.composer-menu-heading {
+  display: flex;
+  align-items: center;
+  min-height: 41px;
+  gap: 2px;
+  padding: 0 1px 0 9px;
+}
+.composer-menu-heading:has(> button:first-child) { padding-left: 0; }
+.composer-menu-heading h2 {
+  flex: 1 0 auto;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -.2px;
+}
+.composer-menu-heading .icon-btn { flex: none; width: 28px; height: 28px; }
+.composer-menu .context-item { min-height: 37px; padding: 8px 10px; font-size: var(--fs-md); font-weight: 500; }
+.composer-menu .context-item > svg { flex: none; color: var(--text-muted); }
+.composer-menu .context-item > small {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  text-align: right;
+}
+.composer-menu .context-item:is([aria-pressed="true"], [aria-checked="true"]):not([role="switch"]) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.composer-menu .context-item:is([aria-pressed="true"], [aria-checked="true"]) > svg { color: var(--accent-strong); }
+.composer-menu .context-item:hover { background: var(--hover); }
+.composer-menu-divider { margin: 6px; border: 0; border-top: 1px solid var(--border-subtle); }

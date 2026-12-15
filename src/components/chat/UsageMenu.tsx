@@ -1,11 +1,14 @@
-import { memo, useId, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from "react";
+import { memo, useId, useImperativeHandle, useRef, useState, type ComponentProps, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { contextPercent, contextTokensLabel, type ContextUsage } from "../../chatState";
+import { contextPercent, contextTokensLabel, formatTokens, type ContextUsage } from "../../chatState";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
 import { headlineWindow, type PlanUsage, type UsageSeverity } from "../../planUsage";
 import DropdownMenu from "../DropdownMenu";
 import BranchMenu from "./BranchMenu";
-import { BranchIcon, ChevronIcon, CloseIcon, RefreshIcon } from "../Icons";
+import { BranchIcon, ChevronIcon, HistoryIcon, ProfilesIcon, RefreshIcon } from "../Icons";
+import { useTimeFormat } from "../../hooks/useTimeFormat";
+import { resetShort } from "../AccountUsage";
+import { composerAnchor, ComposerLink, ComposerMenuHeader } from "./ComposerMenu";
 import { cacheHitRate, cacheHitRateLabel, cacheReadTokens, costKind, newTokenParts, newTokens, type ApiUsage } from "../../tokenUsage";
 import { ContextDetails } from "./ContextMeter";
 import { PlanWindows } from "./PlanMeter";
@@ -35,15 +38,46 @@ const TICK_COUNT = 30;
 const severityRank: Record<UsageSeverity, number> = { normal: 0, warning: 1, critical: 2 };
 const percentLabel = (percent: number): string => percent > 0 && percent < 1 ? "<1 %" : `${Math.round(percent)} %`;
 
+const titles = { context: "Contexto", plan: "Uso del plan", tokens: "Tokens del chat" };
+type Detail = keyof typeof titles;
+
+function UsageDial({ label, percent, severity, caption, onClick }: {
+  label: string; percent: number | null; severity: "context" | UsageSeverity; caption: ReactNode; onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  const steps = 48;
+  const filled = percent && percent > 0 ? Math.max(1, Math.round(steps * percent / 100)) : 0;
+  return <button type="button" className="usage-dial" data-severity={severity} onClick={onClick}>
+    <span className="usage-dial-face">
+      <svg width="84" height="84" viewBox="0 0 84 84" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.35" aria-hidden="true">
+        {Array.from({ length: steps }, (_, i) => <path key={i} d="M42 2.8v6.4"
+          transform={`rotate(${360 * i / steps} 42 42)`} className={i < filled ? undefined : "empty"} />)}
+      </svg>
+      <strong>{percent === null ? "—" : <>{percent > 0 && percent < 1 ? "<1" : Math.round(percent)}<span> %</span></>}</strong>
+    </span>
+    <b>{label}</b><small>{caption}</small>
+  </button>;
+}
+
 /** Un único acceso al contexto de la conversación y a los límites de la cuenta. */
 function UsageMenu({ openRef, git, usage, plan, apiUsage, costUsd, product, busy, controls, showUnavailable, onCompact, canCompact, autoCompactAt, onOpenAll }: Props) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<FloatingAnchor | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const timeFormat = useTimeFormat();
+  const previous = useRef<HTMLButtonElement | null>(null);
+  const show = (next: Detail): MouseEventHandler<HTMLButtonElement> => event => {
+    previous.current = event.currentTarget;
+    flushSync(() => setDetail(next));
+    document.getElementById(id)?.querySelector<HTMLButtonElement>(".composer-menu-heading button")?.focus();
+  };
+  const back = (): void => {
+    flushSync(() => setDetail(null));
+    previous.current?.focus({ preventScroll: true });
+  };
   const branchRef = useRef<() => void>(null);
-  useImperativeHandle(openRef, () => () => {
-    if (triggerRef.current) setAnchor({ element: triggerRef.current });
-  }, []);
+  const open = (): void => { if (triggerRef.current) setAnchor(composerAnchor(triggerRef.current)); };
+  useImperativeHandle(openRef, () => open);
   const percent = contextPercent(usage);
   const contextSeverity = percent === null ? 0 : percent >= 90 ? 2 : percent >= 70 ? 1 : 0;
   // Una ventana secundaria puede alcanzar el límite después de elegirse la principal.
@@ -80,7 +114,7 @@ function UsageMenu({ openRef, git, usage, plan, apiUsage, costUsd, product, busy
   const details = git ? `${summary}\nRama de Git: ${git.branch}` : summary;
   const ringPercent = percent ?? limiting?.percent ?? 0;
   const ticks = ringPercent > 0 ? Math.max(1, Math.round(ringPercent * TICK_COUNT / 100)) : 0;
-  const close = (): void => setAnchor(null);
+  const close = (): void => { setAnchor(null); setDetail(null); };
   const closeAndFocus = (): void => {
     triggerRef.current?.focus({ preventScroll: true });
     close();
@@ -92,15 +126,24 @@ function UsageMenu({ openRef, git, usage, plan, apiUsage, costUsd, product, busy
     action();
   };
 
+  const supportsCompact = canCompact ?? (product === "Claude Code" || product === "Codex");
+  const reset = limiting ? resetShort(limiting.resetsAt, Date.now(), timeFormat) : null;
+  const account = plan?.plan ? `${product} · ${plan.plan}` : product;
+  const contextCaption = !usage || usage.measured === false ? "Sin medición"
+    : usage.window ? `${formatTokens(usage.used)} / ${formatTokens(usage.window)}` : contextTokensLabel(usage);
+  const tokenLabel = chatTokens !== null ? `${formatTokens(chatTokens)} nuevos` : "Sin datos";
+  const costLabel = cost ? `${cost}${costPartial ? " (parcial)" : ""}` : null;
+
   return <>
     <button ref={triggerRef} type="button" className={`chat-icon-btn chat-usage-trigger${level}`}
       aria-haspopup="dialog" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined}
-      aria-label={`Uso y contexto: ${details}`} data-tip={anchor ? undefined : details}
-      onClick={() => anchor ? closeAndFocus() : setAnchor({ element: triggerRef.current! })}
+      aria-label={`Uso y contexto: ${details}`}
+      data-tip={anchor ? undefined : [contextSummary, plan && planSummary].filter(Boolean).join("\n")}
+      onClick={() => anchor ? closeAndFocus() : open()}
       onKeyDown={event => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
-          setAnchor({ element: triggerRef.current! });
+          open();
         }
       }}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.26" aria-hidden="true">
@@ -109,59 +152,68 @@ function UsageMenu({ openRef, git, usage, plan, apiUsage, costUsd, product, busy
       </svg>
     </button>
     <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} role="dialog" label="Uso y contexto"
-      className="chat-tray-menu chat-glass-menu chat-usage-menu" onClose={close}>
-      <div className="chat-usage-header">
-        <strong>Uso y contexto</strong>
-        {controls && <button type="button" className="chat-usage-close chat-usage-refresh" aria-label="Actualizar uso" title="Actualizar uso"
-          disabled={busy || controls.loading} aria-busy={controls.loading} onClick={() => void controls.refresh().catch(() => undefined)}>
-          {controls.loading ? <span className="chat-spinner" aria-hidden="true" /> : <RefreshIcon size={14} />}
+      className="chat-glass-menu composer-menu chat-usage-menu" onBack={detail ? back : undefined} onClose={close}>
+      <ComposerMenuHeader focusClose title={detail ? titles[detail] : "Uso y contexto"} onClose={closeAndFocus} onBack={detail ? back : undefined}>
+        {!detail && git && <button type="button" className="chat-usage-branch" aria-haspopup="dialog"
+          aria-label={`Rama de Git: ${git.branch}. Ver ramas`} title={git.branch} onClick={() => runAction(() => branchRef.current?.())}>
+          <BranchIcon size={14} /><span>{git.branch}</span><ChevronIcon size={11} direction="down" />
         </button>}
-        <button type="button" className="chat-usage-close" data-menu-autofocus aria-label="Cerrar uso y contexto"
-          title="Cerrar" onClick={closeAndFocus}><CloseIcon size={14} /></button>
-      </div>
-      {git && <button type="button" className="context-item chat-usage-branch" aria-haspopup="dialog"
-        aria-label={`Rama de Git: ${git.branch}. Ver ramas`} onClick={() => runAction(() => branchRef.current?.())}>
-        <BranchIcon size={15} /> Rama actual <strong>{git.branch}</strong><ChevronIcon size={13} />
-      </button>}
+        {controls && <button type="button" className="icon-btn" aria-label="Actualizar uso" title="Actualizar uso"
+          disabled={busy || controls.loading} aria-busy={controls.loading} onClick={() => void controls.refresh().catch(() => undefined)}>
+          {controls.loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}
+        </button>}
+      </ComposerMenuHeader>
       {controls?.error && <p className="chat-context-note error" role="status">No se pudo actualizar el uso: {controls.error} Se conserva la última lectura.</p>}
-      {!usage && (showUnavailable || !plan) && <p className="chat-context-note">El contexto se mostrará cuando el proveedor informe una medición.</p>}
-      {usage && <section className={`chat-usage-section chat-context-menu${contextLevel}`} aria-labelledby={`${id}-context`}>
-        <h3 id={`${id}-context`} className="chat-menu-label">Contexto</h3>
-        <ContextDetails usage={usage} product={product} busy={busy} canCompact={canCompact} autoCompactAt={autoCompactAt} inline onCompact={() => runAction(onCompact)} />
-      </section>}
-      {plan && <section className="chat-usage-section" aria-labelledby={`${id}-plan`}>
-        <h3 id={`${id}-plan`} className="chat-menu-label">Uso del plan</h3>
-        <p className="chat-usage-plan-name">{product}{plan.plan ? ` · ${plan.plan}` : ""}</p>
-        {!plan.windows.length && <p className="chat-menu-empty">No hay ventanas de uso disponibles.</p>}
-        <PlanWindows usage={plan} now={Date.now()} />
-      </section>}
-      {(apiUsage || showUnavailable) && <section className="chat-usage-section" aria-labelledby={`${id}-tokens`}>
-        <h3 id={`${id}-tokens`} className="chat-menu-label">Consumo de la conversación</h3>
+      <div hidden={!!detail}>
+        <div className="usage-dials">
+          {(usage || showUnavailable || !plan) && <UsageDial label="Contexto" percent={percent} caption={contextCaption} onClick={show("context")}
+            severity={contextSeverity === 2 ? "critical" : contextSeverity === 1 ? "warning" : "context"} />}
+          {plan && <UsageDial label={limiting?.label === "Semana" ? "Cuota semanal" : limiting?.label ?? "Plan"}
+            percent={limiting?.percent ?? null} severity={limiting?.severity ?? "normal"} onClick={show("plan")}
+            caption={reset ? <><HistoryIcon size={13} /><span className="sr-only">Reinicio </span>{reset}</> : plan.plan ?? product} />}
+        </div>
+        <hr className="composer-menu-divider" />
+        {usage && supportsCompact && <button type="button" className="context-item" disabled={busy} onClick={() => runAction(onCompact)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 4l6 6m-5 0h5V5m10 15-6-6m5 0h-5v5" />
+          </svg>
+          Resumir chat<small className="usage-command">/compact</small>
+        </button>}
+        {(apiUsage || showUnavailable || cost) && <ComposerLink label="Tokens del chat" value={costLabel ?? tokenLabel} onClick={show("tokens")}
+          icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 19h16M6 15v-4m6 4V5m6 10V8" />
+          </svg>} />}
+        <ComposerLink label="Cuentas" value={account} icon={<ProfilesIcon />} onClick={() => runAction(onOpenAll)} />
+      </div>
+      {detail === "context" && <div className={`chat-usage-section chat-context-menu${contextLevel}`}>
+        {usage ? <ContextDetails usage={usage} product={product} busy={busy} canCompact={canCompact} autoCompactAt={autoCompactAt} inline onCompact={() => runAction(onCompact)} />
+          : <p className="chat-context-note">El proveedor aún no ha informado del contexto.</p>}
+      </div>}
+      {detail === "plan" && <div className="chat-usage-section">
+        <p className="chat-usage-plan-name">{account}</p>
+        {!plan?.windows.length && <p className="chat-menu-empty">Sin datos de cuota.</p>}
+        {plan && <PlanWindows usage={plan} now={Date.now()} />}
+      </div>}
+      {detail === "tokens" && <div className="chat-usage-section">
         {apiUsage ? <>
-          {chatTokens !== null && <p className="chat-usage-plan-name usage-new-tokens">
-            <strong className="usage-number">{formatNumber(chatTokens)}</strong> tokens nuevos
-            {cachedTokens > 0 && <span className="usage-cache-note"> · + {formatNumber(cachedTokens)} leídos de caché</span>}
-            {cost && <span className="usage-cache-note"> · {cost}{costPartial ? " (parcial)" : ""}</span>}
-          </p>}
           <dl className="chat-api-usage">
-            {([["Entrada", apiUsage.inputTokens], ["Salida", apiUsage.outputTokens], ["Razonamiento", apiUsage.reasoningTokens],
+            {([["Tokens nuevos", chatTokens], ["Entrada", apiUsage.inputTokens], ["Salida", apiUsage.outputTokens], ["Razonamiento", apiUsage.reasoningTokens],
               ["Lectura de caché", apiUsage.cachedReadTokens], ["Escritura de caché", apiUsage.cachedWriteTokens],
               ["Total procesado", apiUsage.totalTokens], ["Intentos de API", apiUsage.requests]] as const).filter(([, value]) => value !== null).map(([label, value]) =>
               <div key={label}><dt>{label}</dt><dd>{formatNumber(value!)}</dd></div>)}
             {hitRate && <div><dt>Aciertos de caché</dt><dd>{hitRate}</dd></div>}
           </dl>
-          <p className="chat-context-note">{apiUsage.partial ? "El proveedor no informó todos los contadores; el consumo mostrado es parcial. " : ""}Tokens nuevos = entrada sin caché + salida + escritura de caché. Las lecturas de caché reutilizan contexto ya enviado y se muestran aparte. {hitRate ? "Aciertos de caché = parte de la entrada servida desde la caché del proveedor, contando solo las peticiones que informaron ese contador. " : ""}El consumo corresponde a este chat.</p>
-        </> : <p className="chat-context-note">Aún sin datos de consumo. Se mostrarán los tokens informados por el proveedor después de responder.</p>}
-      </section>}
-      <div className="chat-usage-footer">
-        {cost ? <p className="chat-usage-plan-name">{costKind(apiUsage)}{costPartial ? " (parcial)" : ""}: <strong>{cost}</strong></p>
-          : showUnavailable && <p className="chat-context-note">{product === "Trex CLI" ? "El proveedor no ha informado un coste. Consulta el saldo y la facturación en tu cuenta de API." : "Antigravity no ha informado un coste monetario para esta conversación."}</p>}
-        <button type="button" className="context-item chat-plan-all" onClick={() => runAction(onOpenAll)}>
-          Ver todas las cuentas
-        </button>
-      </div>
+          {apiUsage.partial && <p className="chat-context-note">Consumo parcial. Faltan contadores del proveedor.</p>}
+          <details className="usage-explanation"><summary tabIndex={0}>Cómo se calcula</summary>
+            <p>Los tokens nuevos incluyen la entrada sin caché, la salida y la escritura de caché. Las lecturas reutilizan contenido anterior.
+              {hitRate && " Los aciertos indican qué parte de la entrada vino de caché en las solicitudes con datos."}</p>
+          </details>
+        </> : <p className="chat-context-note">Sin datos de tokens.</p>}
+        {costLabel ? <p className="chat-usage-plan-name">{costKind(apiUsage)} · <strong>{costLabel}</strong></p>
+          : showUnavailable && <p className="chat-context-note">El proveedor no informó del coste.</p>}
+      </div>}
     </DropdownMenu>
-    {git && <BranchMenu {...git} external={{ triggerRef, open: branchRef }} />}
+    {git && <BranchMenu {...git} external={{ triggerRef, open: branchRef, onBack: open }} />}
   </>;
 }
 
