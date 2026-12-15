@@ -1,4 +1,4 @@
-export type GitFile = { path: string; originalPath: string | null; status: string; staged: boolean; untracked: boolean; conflicted: boolean };
+export type GitFile = { path: string; originalPath: string | null; status: string; staged: boolean; untracked: boolean; conflicted: boolean; lines?: { added: number; removed: number } };
 export type GitProjectStatus = { root: string; branch: string | null; head: string | null; detached: boolean; upstream: string | null;
   remote: string | null; remotes: string[]; ahead: number; behind: number; files: GitFile[]; totalFiles: number; token: string; operation: string | null; remoteError: string | null; warning: string | null };
 export type GitProjectDiff = { files: GitFile[]; patch: string; truncated: boolean };

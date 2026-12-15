@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "./ts-loader.mjs";
 
-const { accountUsageWindows, parseClaudeUsage, claudeRateLimitUsage, parseCodexUsage } = await load("planUsage");
+const { usageWindowState, accountUsageWindows, parseClaudeUsage, claudeRateLimitUsage, parseCodexUsage } = await load("planUsage");
+
+test("el resumen de la barra respeta el ritmo y retira los avisos al reiniciarse la cuota", () => {
+  const weekly = { id: "weekly", label: "Semana", percent: 18, durationMs: 1000, resetsAt: 1000, severity: "normal" };
+  assert.deepEqual(usageWindowState(weekly, 120), { percent: 18, severity: "normal", pace: { elapsed: 12, tone: "fast" } });
+  assert.equal(usageWindowState({ ...weekly, percent: 75 }, 120).severity, "warning");
+  assert.equal(usageWindowState({ ...weekly, percent: 94, severity: "warning" }, 120).severity, "critical");
+  assert.equal(usageWindowState({ ...weekly, severity: "critical" }, 120).severity, "critical");
+  assert.deepEqual(usageWindowState({ ...weekly, severity: "critical" }, 1000), { percent: 0, severity: "normal", pace: null });
+  assert.equal(usageWindowState({ ...weekly, resetsAt: null }, 120).pace, null);
+});
 
 test("el visor de Claude conserva el uso general aunque un modelo tenga un límite mayor", () => {
   const usage = parseClaudeUsage({ rate_limits: { limits: [

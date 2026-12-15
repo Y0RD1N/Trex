@@ -2,6 +2,10 @@
    Pestaña del panel lateral (ver ChatView.css). Comparte cabecera y pie con
    Tareas (TaskPanel.css); aquí solo va lo propio del repositorio. */
 .chat-git-panel[hidden] { display: none; }
+.chat-task-panel.chat-git-panel > header { align-items: center; padding: var(--sp-1) var(--sp-3); }
+.chat-git-panel > header .chat-branch-trigger { flex: 1; max-width: none; min-width: 0; color: var(--text); }
+.chat-git-panel > header .chat-branch-trigger > span { min-width: 0; text-align: left; }
+.git-count { align-self: center; margin-right: var(--sp-1); color: var(--text-muted); font-size: var(--fs-xs); }
 .git-heading-actions { display: flex; flex-shrink: 0; gap: var(--sp-1); }
 .git-heading-actions .chat-spinner { width: 13px; height: 13px; }
 .git-panel-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -36,11 +40,9 @@
 .git-history-more { padding: var(--sp-2) var(--sp-3); }
 
 .git-branch-card { display: grid; gap: var(--sp-2); min-width: 0; margin: 0 var(--sp-3) var(--sp-3); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-inset); }
-.git-branch-card > .chat-branch-trigger { width: 100%; min-width: 0; max-width: none; padding: var(--sp-1) var(--sp-1); color: var(--text); }
-.git-branch-card > .chat-branch-trigger > span { flex: 1; min-width: 0; text-align: left; }
 .git-branch-card > small { min-width: 0; padding: 0 var(--sp-1) 2px; overflow: hidden; color: var(--text-dim); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .git-branch-card > .select-trigger { width: 100%; }
-.git-sync-actions { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+.git-sync-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
 .git-sync-actions > button { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-2); width: 100%; min-width: 0; padding-inline: var(--sp-2-5); border-color: transparent; background: transparent; }
 .git-sync-actions > button:hover:not(:disabled) { border-color: transparent; background: var(--hover); }
 .git-sync-actions > button > svg { flex-shrink: 0; }
@@ -55,7 +57,8 @@
 .git-error button { display: block; }
 .git-success { display: flex; align-items: center; gap: var(--sp-1-5); color: var(--ok-text); font-size: var(--fs-xs); }
 
-.git-sections { display: flex; gap: 2px; margin: 0 var(--sp-3); padding: 3px; border-radius: var(--radius-md); background: var(--bg-inset); }
+.git-sections[hidden] { display: none; }
+.git-sections { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 var(--sp-3); padding: 3px; border-radius: var(--radius-md); background: var(--bg-inset); }
 .git-sections button { flex: 1; min-height: var(--hit-min); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: var(--fw-medium) var(--fs-xs) var(--font-ui); cursor: pointer; }
 .git-sections button:hover { color: var(--text); }
 .git-sections button[aria-selected="true"] { background: var(--bg-surface); box-shadow: var(--shadow-1); color: var(--text); }
@@ -66,15 +69,20 @@
 
 .git-file-list { margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-2-5); list-style: none; }
 /* Filas de altura estable: las que no se ven no se maquetan ni se pintan. */
-.git-file-list li { display: flex; align-items: center; gap: var(--sp-1-5); padding-left: var(--sp-1-5); border-radius: var(--radius-md); content-visibility: auto; contain-intrinsic-size: auto 46px; }
+.git-file-list li + li { border-top: 1px solid var(--border); }
+.git-file-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); padding-left: var(--sp-1-5); border-radius: var(--radius-md); content-visibility: auto; contain-intrinsic-size: auto 46px; }
 .git-file-list li:hover, .git-file-list li.selected { background: var(--hover); }
 .git-file-list li.selected { background: var(--selected); }
 .git-file-list input { flex-shrink: 0; width: 14px; height: 14px; }
-.git-file-list button { display: grid; flex: 1; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 2px var(--sp-2); min-width: 0; padding: var(--sp-2) var(--sp-1-5); border: 0; background: transparent; color: var(--text); font: var(--fs-xs) var(--font-ui); text-align: left; cursor: pointer; }
+.git-file-list button { display: grid; flex: 1; grid-template-columns: 15px minmax(0, 1fr) auto 12px; min-height: 46px; align-items: center; gap: 2px var(--sp-2); min-width: 0; padding: var(--sp-2) var(--sp-1-5); border: 0; background: transparent; color: var(--text); font: var(--fs-sm) var(--font-ui); text-align: left; cursor: pointer; }
 .git-file-list button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-file-list button > svg { flex-shrink: 0; color: var(--text-dim); }
 .git-file-list button:focus-visible { outline-offset: -2px; }
-.git-file-list small { grid-column: 2; color: var(--text-dim); font-size: var(--fs-xs); }
+.git-file-list button[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+.git-file-list small { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.git-added { color: var(--ok-text); }
+.git-removed { color: var(--danger-text); }
+.git-file-list .git-preview { flex: 1 0 100%; min-width: 0; margin: 0 0 var(--sp-2); }
 .git-file-list small.conflicted { color: var(--danger-text); font-weight: var(--fw-medium); }
 .git-empty { margin: 0; padding: var(--sp-5) var(--sp-4); color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.8; }
 

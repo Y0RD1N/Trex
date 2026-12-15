@@ -258,6 +258,16 @@ export function windowPace(window: PlanWindow, now: number): UsagePace | null {
   return { elapsed: Math.round(elapsed * 100), tone: projected >= 100 ? "fast" : projected >= 75 ? "even" : "easy" };
 }
 
+/** La pestaña, la fila de cuenta y su detalle deben mostrar el mismo periodo.
+ * Al vencer desaparecen tanto el aviso del proveedor como la marca de tiempo. */
+export function usageWindowState(window: PlanWindow, now: number) {
+  const percent = currentPercent(window, now);
+  const expired = window.resetsAt !== null && window.resetsAt <= now;
+  const severity = !expired && window.severity === "critical" ? "critical"
+    : !expired && window.severity === "warning" && percent < 75 ? "warning" : severityOf(percent);
+  return { percent, severity, pace: expired ? null : windowPace(window, now) };
+}
+
 export const PACE_LABELS: Record<NonNullable<UsagePace["tone"]>, string> = { easy: "Holgado", even: "Ritmo justo", fast: "Vas rápido" };
 
 /** Cuándo se reinicia una ventana, en palabras: «en 3 h 20 min», «el jueves a las 18:59». */

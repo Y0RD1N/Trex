@@ -23,6 +23,10 @@
 .agent-team-control:hover:not(:disabled) { border-color: var(--border-strong); background: var(--hover); color: var(--text); }
 .agent-team-control[aria-label="Detener equipo"]:hover { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }
 .agent-team-control:disabled { opacity: .5; cursor: default; }
+.chat-side-team .agent-team-toolbar { padding: var(--sp-1) var(--sp-4) var(--sp-3); }
+.chat-side-team .agent-team-heading strong { font-size: var(--fs-sm); }
+.chat-side-team .agent-team-member { gap: var(--sp-1-5); padding-inline: 0; }
+.chat-side-team .agent-team-member-actions { flex-wrap: wrap; }
 .agent-team-disclosure {
   display: flex;
   align-items: center;

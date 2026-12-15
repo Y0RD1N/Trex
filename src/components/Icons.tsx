@@ -283,6 +283,14 @@ export function EllipsisIcon({ size = 16 }: IconProps) {
   );
 }
 
+/** Plegar el panel derecho conservando los accesos del chat. */
+export function CollapseRightIcon({ size = 17, strokeWidth = 1.6 }: IconProps) {
+  return <svg {...svgProps(size, strokeWidth)}>
+    <rect x="2.8" y="4" width="18.4" height="16" rx="3" />
+    <path d="M14.5 4v16M7 9l3 3-3 3" />
+  </svg>;
+}
+
 /** Rectángulo con panel lateral: mostrar u ocultar la barra lateral. */
 export function PanelIcon({ size = 16, strokeWidth = 1.5 }: IconProps) {
   return (

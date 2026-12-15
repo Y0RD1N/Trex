@@ -2420,57 +2420,75 @@ pre.chat-ask-preview-body {
   pointer-events: none;
 }
 .chat-side > * { pointer-events: auto; }
-.chat-side-tabs { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+/* La misma fila compacta sirve de cabecera al abrir una pestaña. */
+.chat-side-tabs {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  gap: 1px;
+  padding: 4px;
+}
 .chat-side-tabs > button {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1-5);
-  min-width: 0;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 1 34px;
+  width: 34px;
+  min-width: 26px;
+  height: 32px;
+  padding: 0;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
+  font: inherit;
+  font-weight: 560;
+  font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--t), color var(--t);
 }
-.chat-side-tabs > button > svg { flex: 0 0 auto; }
-.chat-side-tabs > button:hover,
-.chat-side-tabs > button[aria-expanded="true"] { color: var(--text); }
-.chat-side-tabs small { color: var(--text-dim); font-size: var(--fs-xs); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
-
-/* El riel: una sola pieza con divisiones finas; cada panel es su icono y, si tiene algo
-   que decir, un dato corto. Contraído flota con su borde; abierto es la cabecera del panel
-   y el que está a la vista añade su nombre. El resto de nombres va en el tooltip. */
-.chat-side-tabs > button {
-  flex: 0 0 auto;
-  justify-content: center;
-  height: 32px;
-  min-width: 36px;
-  padding: 0 var(--sp-2-5);
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-}
-.chat-side-tabs > button:first-child { border-left: 0; }
-.chat-side-tabs > button:hover { background: var(--hover); }
-.chat-side-tabs > button:not([aria-expanded="true"]) .chat-side-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-.chat-side-tabs small { font-family: var(--font-mono); }
-/* Algo está trabajando ahí: lo dice el color del dato (o del icono, si no hay dato). */
-.chat-side-tabs > button.is-live > small,
-.chat-side-tabs > button.is-live:not(:has(small)) > svg { color: var(--accent-strong); }
+.chat-side-tabs > button > svg { flex: none; }
+.chat-side-tabs > button:hover { background: var(--hover); color: var(--text); }
+.chat-side-tabs > button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.chat-side-tabs small, .chat-side-tabs > button:not([aria-expanded="true"]) .chat-side-label { display: none; }
+.chat-side-tabs .chat-usage-toggle[data-severity="warning"] { --peak: var(--warn-text); }
+.chat-side-tabs .chat-usage-toggle[data-severity="critical"] { --peak: var(--danger-text); }
+.chat-side:not(.is-open) { max-width: calc(100% - 24px); }
 .chat-side:not(.is-open) > .chat-side-tabs {
-  align-self: flex-end;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  border-radius: 16px;
+  background: var(--bg-elevated);
   box-shadow: var(--shadow-1);
 }
-.chat-side:not(.is-open) > .chat-side-tabs > button:first-child { border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
-.chat-side:not(.is-open) > .chat-side-tabs > button:last-child { border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0; }
-
-/* Abierto: columna fija junto al hilo. */
+.chat-side:not(.is-open) .chat-usage-toggle { color: var(--peak, var(--accent-strong)); }
+.chat-side:not(.is-open) .chat-usage-toggle:has(small) {
+  flex: none;
+  width: auto;
+  padding: 0 12px 0 9px;
+  margin-right: 4px;
+}
+.chat-side:not(.is-open) .chat-usage-peak {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--peak, var(--text));
+}
+.chat-side:not(.is-open) .chat-usage-toggle:has(small)::after,
+.chat-side-tabs .chat-side-fold::before {
+  content: "";
+  position: absolute;
+  right: -3px;
+  width: 1px;
+  height: 15px;
+  background: var(--border-subtle);
+}
+.chat-side-tabs .chat-side-fold { margin-left: 6px; }
+.chat-side-tabs .chat-side-fold::before { left: -5px; right: auto; }
 .chat-side.is-open {
   position: relative;
   top: auto;
@@ -2482,21 +2500,40 @@ pre.chat-ask-preview-body {
   margin: calc(var(--chat-header-space, 0px) + 10px) var(--sp-4) var(--sp-3-5) 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-1);
+  border-radius: 21px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-2);
   pointer-events: auto;
   animation: chat-side-in var(--dur) var(--ease-out);
 }
 @keyframes chat-side-in { from { opacity: 0; transform: translateX(8px); } }
-.chat-side.is-open > .chat-side-tabs { flex: 0 0 auto; justify-content: flex-start; border-bottom: 1px solid var(--border); }
-/* Dentro del panel las celdas van un punto más ceñidas: así cabe entero el nombre del panel a la vista. */
-.chat-side.is-open > .chat-side-tabs > button { height: 36px; min-width: 32px; padding: 0 var(--sp-2); gap: var(--sp-1); }
-/* El panel a la vista se queda con el ancho que sobra: el riel llega de lado a lado. */
-.chat-side.is-open > .chat-side-tabs > button[aria-expanded="true"] { flex: 1 1 auto; justify-content: flex-start; padding-inline: var(--sp-3); overflow: hidden; background: var(--selected); color: var(--text); }
-.chat-side.is-open > .chat-side-tabs > button[aria-expanded="true"] small { margin-left: auto; }
-.chat-side.is-open > .chat-side-tabs > button[aria-expanded="true"] small { color: var(--text-muted); }
-.chat-side.is-open .chat-side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-side.is-open > .chat-side-tabs { padding: 10px 10px 8px; gap: 3px; }
+.chat-side.is-open > .chat-side-tabs > button { height: 34px; }
+.chat-side.is-open > .chat-side-tabs > button[aria-expanded="true"] {
+  flex: 0 1 auto;
+  width: auto;
+  padding: 0 13px 0 11px;
+  margin-right: auto;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+.chat-side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* La última pestaña opcional deja sitio para Equipo y Sesiones a la vez. */
+.chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) { padding-inline: 8px; gap: 1px; }
+.chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) > button:not([aria-expanded="true"]) { flex-basis: 29px; }
+.chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) > button[aria-expanded="true"] { padding-inline: 7px; gap: 5px; }
+.chat-side-tabs > button.is-live[aria-expanded="false"]::after,
+.chat-side.is-open .chat-usage-toggle:not([data-severity="normal"])[aria-expanded="false"]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--peak, var(--accent-strong));
+  box-shadow: 0 0 0 2px var(--bg-elevated);
+}
 /* Pestaña del equipo: la barra del equipo ocupa el panel sin su propia tarjeta. */
 .chat-side-team { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .chat-side-team[hidden] { display: none; }
@@ -2515,7 +2552,7 @@ pre.chat-ask-preview-body {
 .chat-side .chat-task-panel > header { padding-top: var(--sp-3); }
 .chat-side .chat-task-panel > header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .chat-side .chat-task-panel > header p { margin-top: 0; }
-.chat-side .chat-task-panel > header > .icon-btn,
+.chat-side .chat-task-panel > header > .icon-btn:last-child,
 .chat-side .chat-git-panel .git-heading-actions > .icon-btn:last-child { display: none; }
 
 /* Medio: el panel flota sobre el hilo, a la derecha, sin tapar la caja. */
@@ -2543,8 +2580,6 @@ pre.chat-ask-preview-body {
     box-shadow: var(--shadow-4);
     animation-name: chat-sheet-in;
   }
-  .chat-side.is-open > .chat-side-tabs > button,
-  .chat-side.is-open > .chat-side-tabs > button:not([aria-expanded="true"]) { flex: 1 1 0; justify-content: center; }
 }
 @keyframes chat-sheet-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .chat-side.is-open { animation: none; } }

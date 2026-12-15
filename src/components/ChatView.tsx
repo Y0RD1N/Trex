@@ -53,7 +53,7 @@ import Select, { type SelectOption } from "./Select";
 import { useDictation } from "../hooks/useDictation";
 import type { VoiceDictated } from "../voice";
 import { applyLiveDraft, editLiveDraft, startLiveDraft, type LiveDraft } from "../dictationDraft";
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, FolderIcon, GaugeIcon, HistoryIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, SparkIcon, StopIcon, TerminalIcon } from "./Icons";
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, CollapseRightIcon, FolderIcon, GaugeIcon, HistoryIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, SparkIcon, StopIcon, TerminalIcon } from "./Icons";
 import { AssistantText, Notice, PermissionCard, Thinking, ToolRow, UserMessage } from "./chat/ChatItems";
 import { ModelMenu } from "./chat/ModelMenu";
 import ComposerSettings, { ComposerMoreMenu, type ComposerAction } from "./chat/ComposerSettings";
@@ -76,7 +76,8 @@ import TaskPanel from "./chat/TaskPanel";
 import WindowScopeDialog from "./chat/WindowScopeDialog";
 import WindowActivityDialog from "./chat/WindowActivityDialog";
 import MemoryPanel from "./chat/MemoryPanel";
-import { AccountUsagePanel, UsageToggle } from "./AccountUsage";
+import { UsageToggle } from "./AccountUsage";
+import AccountSummary from "./AccountSummary";
 import { onUsagePanelRequest, reportLiveUsage } from "../accountUsageStore";
 import SubagentActivity from "./chat/AgentActivity";
 import ChatWelcome, { type ChatWelcomeContent } from "./chat/ChatWelcome";
@@ -1568,8 +1569,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const tasksDone = tasks.filter(task => task.status === "completed").length;
   const sideToggle = (tab: SideTab): { current: HTMLButtonElement | null } =>
     tab === "team" ? teamToggle : tab === "git" ? gitToggle : tab === "usage" ? usageToggle : tab === "peers" ? peersToggle : tab === "memory" ? memoryToggle : taskToggle;
-  // Con el panel abierto, las pestañas que no se ven quedan en icono: su nombre va en el tooltip.
-  const sideTip = (tab: SideTab, text: string): string | undefined => activeSide !== tab ? text : undefined;
+  const sideTip = (tab: SideTab, text: string): string => activeSide !== tab ? text : "Contraer panel · Esc";
   const closeSide = (focus: { current: HTMLButtonElement | null }): void => {
     setSideTab(null);
     focus.current?.focus({ preventScroll: true });
@@ -1924,36 +1924,49 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         event.preventDefault();
         closeSide(sideToggle(activeSide));
       }}>
-      <div className="chat-side-tabs" role="group" aria-label="Paneles del chat">
+      <div className="chat-side-tabs" role="group" aria-label="Paneles del chat"
+        onKeyDown={event => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"));
+          const current = tabs.indexOf(event.target as HTMLButtonElement);
+          if (current < 0) return;
+          event.preventDefault();
+          const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+            : (current + tabs.length + (event.key === "ArrowRight" ? 1 : -1)) % tabs.length;
+          tabs[next].focus({ preventScroll: true });
+        }}>
         {props.toolbar && <button ref={teamToggle} type="button" className={`chat-side-tab chat-team-toggle tip-below${running ? " is-live" : ""}`} aria-label="Equipo"
           data-tip={sideTip("team", "Equipo")} aria-expanded={activeSide === "team"} aria-controls={activeSide === "team" ? `team-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "team" ? null : "team")}>
-          <ProfilesIcon size={14} /><span className="chat-side-label">Equipo</span></button>}
+          <ProfilesIcon size={18} /><span className="chat-side-label">Equipo</span></button>}
         <UsageToggle ref={usageToggle} profiles={props.settings.profiles} expanded={usageOpen} controls={usageOpen ? `usage-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "usage" ? null : "usage")} />
         <button ref={taskToggle} type="button" className="chat-task-toggle tip-below" aria-label={tasks.length ? `Tareas: ${tasksDone} de ${tasks.length} completadas` : "Tareas"}
           data-tip={sideTip("tasks", tasks.length ? `Tareas · ${tasksDone} de ${tasks.length}` : "Tareas")} aria-expanded={tasksOpen} aria-controls={tasksOpen ? `tasks-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "tasks" ? null : "tasks")}>
-          <ListIcon size={14} /><span className="chat-side-label">Tareas</span>{tasks.length > 0 && <small>{tasksDone}/{tasks.length}</small>}</button>
+          <ListIcon size={18} /><span className="chat-side-label">Tareas</span>{tasks.length > 0 && <small>{tasksDone}/{tasks.length}</small>}</button>
         {peers.length > 0 && <button ref={peersToggle} type="button" className={`chat-task-toggle chat-peers-toggle tip-below${peers.some(peer => peer.working) ? " is-live" : ""}`}
           data-tip={sideTip("peers", peers.length === 1 ? "Sesiones · otra sesión en este proyecto" : `Sesiones · ${peers.length} más en este proyecto`)}
           aria-label={peers.length === 1 ? "Sesiones: otra sesión trabaja en este proyecto" : `Sesiones: ${peers.length} sesiones más trabajan en este proyecto`}
           aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "peers" ? null : "peers")}>
-          <SessionsIcon size={14} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
+          <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
         {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
           aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "git" ? null : "git")}>
-          <BranchIcon size={14} /><span className="chat-side-label">Git</span></button>}
+          <BranchIcon size={18} /><span className="chat-side-label">Git</span></button>}
         <button ref={memoryToggle} type="button" className="chat-task-toggle chat-memory-toggle tip-below" aria-label="Memoria compartida de los agentes"
           data-tip={sideTip("memory", "Memoria · lo que recuerdan todos los agentes")} aria-expanded={memoryOpen} aria-controls={memoryOpen ? `memory-${sessionId}` : undefined}
           onClick={() => setSideTab(tab => tab === "memory" ? null : "memory")}>
-          <MemoryIcon size={14} /><span className="chat-side-label">Memoria</span></button>
+          <MemoryIcon size={18} /><span className="chat-side-label">Memoria</span></button>
+        {activeSide && <button type="button" className="chat-side-fold tip-below" aria-label="Contraer barra"
+          data-tip="Contraer barra · Esc" onClick={() => closeSide(sideToggle(activeSide))}>
+          <CollapseRightIcon /></button>}
       </div>
       {props.toolbar && <div id={`team-${sessionId}`} className="chat-side-team" hidden={activeSide !== "team"}>{props.toolbar}</div>}
-      {usageOpen && <div className="chat-side-usage"><AccountUsagePanel id={`usage-${sessionId}`} profiles={props.settings.profiles} /></div>}
+      {usageOpen && <AccountSummary id={`usage-${sessionId}`} profiles={settings.profiles} />}
       {tasksOpen && <TaskPanel panelId={`tasks-${sessionId}`} tasks={tasks} author={props.taskAuthor ?? props.profileName ?? agent.name} paused={props.tasksPaused}
-        onClose={() => closeSide(taskToggle)} onReveal={revealTask} />}
+        onReveal={revealTask} />}
       {peersOpen && coordination && <PeerSessions panelId={`peers-${sessionId}`} board={coordination.board} session={coordination.session}
         project={coordination.project} onClose={() => closeSide(peersToggle)} />}
       {memoryOpen && <MemoryPanel panelId={`memory-${sessionId}`} project={cwd} onClose={() => closeSide(memoryToggle)} />}

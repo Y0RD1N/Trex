@@ -1,12 +1,4 @@
-/**
- * Uso de las cuentas, como un cuaderno de campo: arriba la cuenta más cargada
- * en grande y una regla de 0 a 100 con una banderita por cuenta; debajo, cada
- * cuenta con sus ventanas en árbol, en barras de 25 celdas (la retícula de la
- * terminal), su reinicio y el ritmo de gasto frente al reloj.
- *
- * Se ve al instante con el último dato guardado y se actualiza solo; lo
- * comparten la pestaña «Uso» del chat y la ventana de uso.
- */
+/** La ventana general y el resumen lateral comparten lecturas, tiempos y colores. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import {
   accountPeaks, refreshAccounts, usageReading, type AccountPeak, type UsageReading,
@@ -14,7 +6,7 @@ import {
 import { useClock, useUsageVersion } from "../hooks/useAccountUsage";
 import { useTimeFormat } from "../hooks/useTimeFormat";
 import {
-  currentPercent, extraLabel, PACE_LABELS, windowPace, type PlanUsage, type PlanWindow, type UsagePace,
+  extraLabel, PACE_LABELS, usageWindowState, type PlanUsage, type PlanWindow, type UsagePace,
 } from "../planUsage";
 import { layoutFlags, USAGE_CELLS, usageCells, type FlagPlace } from "../usageRuler";
 import { PROVIDER_NAMES } from "../profiles";
@@ -47,7 +39,7 @@ function huesFor(profiles: LauncherProfile[]): Map<string, string> {
   }
   return hues;
 }
-const hueStyle = (hue: string | undefined): CSSProperties => ({ ["--hue" as string]: hue ?? "var(--text-muted)" });
+export const hueStyle = (hue: string | undefined): CSSProperties => ({ ["--hue" as string]: hue ?? "var(--text-muted)" });
 
 const hasLimits = (usage: PlanUsage | null): boolean =>
   !!usage && (usage.windows.length > 0 || extraLabel(usage.extra) !== null || usage.resetCredits > 0);
@@ -63,7 +55,7 @@ export function agoLabel(at: number, now: number): string {
 }
 
 /** «en 4 h 44 min», «vie 17:59», «ahora»: va tras «↻» (reinicia) y cabe en una línea. */
-function resetShort(resetsAt: number | null, now: number, timeFormat: TimeFormat): string | null {
+export function resetShort(resetsAt: number | null, now: number, timeFormat: TimeFormat): string | null {
   if (resetsAt === null) return null;
   const minutes = Math.round((resetsAt - now) / 60_000);
   if (minutes <= 0) return "ahora";
@@ -81,55 +73,25 @@ function resetShort(resetsAt: number | null, now: number, timeFormat: TimeFormat
 /** Nombre corto de una ventana para la leyenda. */
 const shortWindow = (window: PlanWindow): string => window.label.replace(/\s*\(5 h\)/, " 5 h").toLowerCase();
 
-// --- Mini órbita (pestaña) ----------------------------------------------------
-
-/** Icono de la pestaña: hasta tres anillos, uno por cuenta. */
-export function UsageOrbitGlyph({ peaks, hues, size = 18, busy = false, alert = false }: {
-  peaks: AccountPeak[]; hues: Map<string, string>; size?: number; busy?: boolean; alert?: boolean;
-}) {
-  const rings = peaks.slice(0, 3);
-  const radii = [8.2, 5.3, 2.4];
-  return <svg className={`usage-glyph${busy ? " is-busy" : ""}`} width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-    {rings.length === 0 && <circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" strokeOpacity=".45" strokeWidth="1.6" />}
-    {rings.map((peak, index) => {
-      const color = alert && index === 0 ? "var(--warn)" : hues.get(peak.profile.id) ?? "currentColor";
-      return <g key={peak.profile.id} style={{ color }}>
-        <circle cx="10" cy="10" r={radii[index]} fill="none" stroke="currentColor" strokeOpacity=".22" strokeWidth="1.8" />
-        {peak.percent > 0 && <circle cx="10" cy="10" r={radii[index]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
-          pathLength={100} strokeDasharray={`${Math.max(peak.percent, 4)} 100`} transform="rotate(-90 10 10)" />}
-      </g>;
-    })}
-    {busy && <circle className="usage-glyph-spin" cx="10" cy="10" r="9.6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"
-      pathLength={100} strokeDasharray="14 100" />}
-  </svg>;
-}
-
-/** Pestaña «Uso» de la barra derecha: la órbita y la cuenta más cargada. */
+/** Cuando la barra está contraída, el indicador resume el límite más usado. */
 export function UsageToggle({ profiles, expanded, controls, onClick, ref }: {
   profiles: LauncherProfile[]; expanded: boolean; controls?: string; onClick: () => void; ref?: Ref<HTMLButtonElement>;
 }) {
   useUsageVersion();
   const now = useClock(60_000);
-  const peaks = accountPeaks(profiles, now), hues = huesFor(profiles);
-  const ordered = [...peaks].sort((a, b) => b.percent - a.percent);
-  const top = ordered[0] ?? null;
-  const alert = top && top.percent >= 75 ? top : null;
-  const busy = profiles.some(profile => usageReading(profile).loading);
-  const label = alert ? `Uso: ${alert.profile.name} al ${alert.percent} %`
-    : top ? `Uso de las cuentas: lo más alto, ${top.profile.name} al ${top.percent} %` : "Uso de las cuentas";
-  return <button ref={ref} type="button" className={`chat-usage-toggle tip-below${alert ? " is-alert" : ""}`} aria-label={label} data-tip={label}
-    aria-expanded={expanded} aria-controls={controls} onClick={onClick}>
-    <UsageOrbitGlyph peaks={alert ? [alert, ...peaks.filter(peak => peak !== alert)] : peaks} hues={hues} busy={busy} alert={!!alert} />
+  const top = accountPeaks(profiles, now).reduce<AccountPeak | null>(
+    (best, peak) => !best || peak.percent > best.percent ? peak : best, null);
+  const severity = top ? usageWindowState(top.window, now).severity : "normal";
+  const label = top ? `Uso de cuentas · ${top.profile.name} · ${top.window.label} al ${top.percent} %` : "Uso de cuentas";
+  return <button ref={ref} type="button" className="chat-usage-toggle tip-below" data-severity={severity}
+    aria-label={label} data-tip={expanded ? "Contraer uso" : label} aria-expanded={expanded} aria-controls={controls} onClick={onClick}>
+    <GaugeIcon size={18} />
     <span className="chat-side-label">Uso</span>
     {top && <small className="chat-usage-peak">{top.percent} %</small>}
   </button>;
 }
 
-// --- Panel: cuaderno de campo ---------------------------------------------------
-
 type Severity = "normal" | "warning" | "critical";
-const severityOf = (window: PlanWindow, percent: number): Severity =>
-  percent >= 90 || window.severity === "critical" && percent === window.percent ? "critical" : percent >= 75 ? "warning" : "normal";
 const SEVERITY_NOTES: Record<Exclude<Severity, "normal">, string> = { warning: "cerca del límite", critical: "al límite" };
 /** El ritmo siempre con su icono (un medidor con la aguja baja, media o alta), nunca solo con color. */
 const PACE_LEVELS = { easy: "low", even: "mid", fast: "high" } as const satisfies Record<NonNullable<UsagePace["tone"]>, string>;
@@ -199,8 +161,7 @@ function UsageHero({ peaks, hues, readings, now, loading, newest, timeFormat }: 
   loading: boolean; newest: number; timeFormat: TimeFormat;
 }) {
   const top = peaks.reduce<AccountPeak | null>((best, peak) => !best || peak.percent > best.percent ? peak : best, null);
-  const severity = top ? severityOf(top.window, top.percent) : "normal";
-  const pace = top && top.percent === top.window.percent ? windowPace(top.window, now) : null;
+  const { severity, pace } = top ? usageWindowState(top.window, now) : { severity: "normal" as const, pace: null };
   const reset = top ? resetShort(top.window.resetsAt, now, timeFormat) : null;
   const description = peaks.map(peak => `${peak.profile.name} ${peak.percent} %`).join(", ");
   return <section className="usage-hero" aria-label="Resumen del uso de las cuentas">
@@ -236,9 +197,7 @@ function UsageCells({ percent, elapsed, label }: { percent: number; elapsed: num
 }
 
 function WindowRow({ window, now, timeFormat }: { window: PlanWindow; now: number; timeFormat: TimeFormat }) {
-  const percent = currentPercent(window, now);
-  const pace = percent === window.percent ? windowPace(window, now) : null;
-  const severity = severityOf(window, percent);
+  const { percent, pace, severity } = usageWindowState(window, now);
   const reset = resetShort(window.resetsAt, now, timeFormat);
   const label = `${window.label}: ${percent} % usado${pace ? `; ha pasado el ${pace.elapsed} % de la ventana` : ""}`;
   return <li className={`usage-window is-${severity}`}>
@@ -299,7 +258,7 @@ const QUIET_NOTES: Record<AgentProvider, { short: string; long: string }> = {
   codex: { short: "sin límites", long: "Esta cuenta no tiene límites de plan (por ejemplo, usa una clave de API)." },
 };
 
-function QuietAccounts({ profiles, hues }: { profiles: LauncherProfile[]; hues: Map<string, string> }) {
+export function QuietAccounts({ profiles, hues }: { profiles: LauncherProfile[]; hues: Map<string, string> }) {
   if (!profiles.length) return null;
   return <section className="usage-quiet" aria-label="Cuentas sin límites de plan">
     <h4>Sin límites de plan</h4>
@@ -311,8 +270,7 @@ function QuietAccounts({ profiles, hues }: { profiles: LauncherProfile[]; hues: 
   </section>;
 }
 
-/** Contenido completo: cabecera con regla, frescura, cuentas y cuentas sin límites. */
-export function AccountUsagePanel({ profiles, id }: { profiles: LauncherProfile[]; id?: string }) {
+export function useAccountReadings(profiles: LauncherProfile[]) {
   useUsageVersion();
   const now = useClock();
   const timeFormat = useTimeFormat();
@@ -334,6 +292,12 @@ export function AccountUsagePanel({ profiles, id }: { profiles: LauncherProfile[
   const quiet = profiles.filter(profile => !limited.includes(profile));
   const loading = profiles.some(profile => readings.get(profile.id)!.loading);
   const newest = Math.max(0, ...profiles.map(profile => readings.get(profile.id)!.at ?? 0));
+  return { now, timeFormat, readings, hues, peaks, limited, quiet, loading, newest };
+}
+
+/** Vista comparativa de todas las cuentas en la ventana independiente. */
+export function AccountUsagePanel({ profiles, id }: { profiles: LauncherProfile[]; id?: string }) {
+  const { now, timeFormat, readings, hues, peaks, limited, quiet, loading, newest } = useAccountReadings(profiles);
   const live = newest > 0 && now - newest < OPEN_MAX_AGE_MS;
 
   return <div id={id} className="usage-panel">

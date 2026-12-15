@@ -5,7 +5,7 @@ import { formatClock } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
 import type { ChatPullRequests } from "../../hooks/useChatPullRequests";
 import type { ProjectWorktrees } from "../../hooks/useWorktrees";
-import { ArrowDownIcon, ArrowUpIcon, BranchIcon, CheckIcon, CloseIcon, FileIcon, RefreshIcon } from "../Icons";
+import { ArrowDownIcon, ArrowUpIcon, BranchIcon, CheckIcon, ChevronIcon, CloseIcon, EllipsisIcon, FileIcon, RefreshIcon } from "../Icons";
 import Select from "../Select";
 import BranchMenu, { GIT_BRANCH_CHANGED } from "./BranchMenu";
 import GitPullRequests from "./GitPullRequests";
@@ -29,6 +29,7 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
   const [path, setPath] = useState<string | null>(null), [comparison, setComparison] = useState<GitProjectDiff | null>(null);
   const [patch, setPatch] = useState<GitProjectDiff | null>(null), [diffLoading, setDiffLoading] = useState(false), [diffError, setDiffError] = useState("");
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyToggle = useRef<HTMLButtonElement>(null);
   const hasBranch = branch !== null;
@@ -102,6 +103,19 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
     } finally { writing.current = false; if (active.current && request === generation.current) { setPending(null); void refresh(false, true); } }
   };
   const files = mode === "changes" ? state?.files ?? [] : comparison?.files ?? [];
+  // Identificar archivos homónimos antes de abrir el diff o marcar un commit.
+  const names = useMemo(() => {
+    const paths = new Map<string, string>();
+    const seen = new Map<string, string>();
+    for (const { path } of files) {
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      const other = seen.get(name);
+      if (other) paths.set(other, other);
+      paths.set(path, other ? path : name);
+      seen.set(name, path);
+    }
+    return paths;
+  }, [files]);
   const rows = useMemo(() => gitDiffRows(patch?.patch ?? ""), [patch]);
   const added = rows.filter(row => row.kind === "add").length, removed = rows.filter(row => row.kind === "del").length;
   const disabled = busy || !!pending || loading || !state || !!state.operation || state.files.some(file => file.conflicted);
@@ -113,6 +127,8 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
     ...(hasWorktrees ? [{ value: "worktrees", label: "Espacios" }] as const : []),
   ];
   const select = (tab: GitTab) => { setHistoryOpen(false); setMode(tab); setPath(null); setDiffError(""); };
+  const compact = !optionsOpen && !!branch && !historyOpen && mode === "changes";
+  const selecting = !compact || selected.length > 0;
   const remotePrefix = `refs/remotes/${state?.remote}/`;
   const pullBranch = state?.upstream?.startsWith(remotePrefix) ? state.upstream.slice(remotePrefix.length) : state?.branch ?? null;
   return <aside id={panelId} className="chat-task-panel chat-git-panel" aria-labelledby={id} hidden={!open} inert={!open}
@@ -127,19 +143,24 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
         onClose();
       }
     }}>
-    <header><div><h2 id={id}><BranchIcon size={16} />Git</h2><p>Repositorio del proyecto</p></div>
-      <div className="git-heading-actions"><button type="button" className="btn btn-small git-history-toggle" ref={historyToggle}
+    <header><h2 id={id}><BranchIcon size={16} />Git</h2>
+      {branch && <BranchMenu cwd={cwd} branch={state?.branch ?? state?.head?.slice(0, 7) ?? branch} busy={busy || !!pending} visible={visible} onChange={onBranch} onMessage={onMessage} />}
+      <div className="git-heading-actions">
+        {compact && state && <span className="git-count">{state.totalFiles} {state.totalFiles === 1 ? "archivo" : "archivos"}</span>}
+        {!compact && <button type="button" className="btn btn-small git-history-toggle" ref={historyToggle}
         aria-pressed={historyOpen} aria-controls={`${id}-history`} onClick={() => setHistoryOpen(previous => !previous)}>
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
           <path d="M4 5v6m0 1c0-4 8-3 8-7" /><circle cx="4" cy="3" r="1.6" /><circle cx="4" cy="13" r="1.6" /><circle cx="12" cy="3" r="1.6" />
         </svg>Historial
-      </button>
+      </button>}
       {branch && !historyOpen && (mode === "changes" || mode === "compare") && <button type="button" className="icon-btn" aria-label="Comprobar cambios remotos" title="Actualizar archivos y consultar el remoto" disabled={loading || !!pending} onClick={() => void refresh(true)}>
         {loading ? <span className="chat-spinner" /> : <RefreshIcon size={14} />}</button>}
+      {branch && <button type="button" className="icon-btn" aria-label="Opciones de Git" title="Seleccionar archivos, sincronizar, ver historial y comparar"
+        aria-expanded={!compact} onClick={() => { if (!compact) select("changes"); setOptionsOpen(compact); }}>
+        <EllipsisIcon size={16} /></button>}
       <button type="button" className="icon-btn" aria-label="Cerrar panel de Git" onClick={onClose}><CloseIcon size={14} /></button></div></header>
     <div className={`git-panel-scroll${historyOpen ? " git-panel-show-history" : ""}`}>
-      {branch && <section className="git-branch-card" aria-label="Rama y sincronización">
-        <BranchMenu cwd={cwd} branch={state?.branch ?? state?.head?.slice(0, 7) ?? branch} busy={busy || !!pending} visible={visible} onChange={onBranch} onMessage={onMessage} />
+      {branch && (!compact || !!state?.ahead || !!state?.behind || state?.detached || state?.operation || state?.remoteError) && <section className="git-branch-card" aria-label="Rama y sincronización">
         {state && state.remotes.length > 1 && <Select aria-label="Remoto de Git" value={remote ?? state.remote ?? ""} options={state.remotes.map(name => ({ value: name, label: name }))} disabled={!!pending || loading} onChange={setRemote} />}
         <small title={state?.upstream ?? state?.remote ?? undefined}>{state?.remote ? `${state.remote}${state.upstream ? ` · ${state.upstream.replace(/^refs\/remotes\//, "")}` : " · Sin seguimiento configurado"}` : "Sin remoto configurado"}</small>
         <div className="git-sync-actions"><button type="button" className="btn btn-small" title="Subir los commits de esta rama al remoto" disabled={disabled || !state?.remote || !state.head || (state.ahead === 0 && !!state.upstream)} onClick={() => void action("push")}>
@@ -155,7 +176,7 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
       {busy && <p className="git-hint git-banner">El agente está trabajando. Puedes revisar los cambios y sincronizar cuando termine.</p>}
       {error && <div className="git-error git-banner" role="alert">{error}<button type="button" onClick={() => void refresh()}>Actualizar estado</button></div>}
       {notice && <p className="git-success git-banner" role="status"><CheckIcon size={13} />{notice}</p>}
-      <div className="git-sections" role="tablist" aria-label="Vista de Git" onKeyDown={event => {
+      <div hidden={compact} className="git-sections" role="tablist" aria-label="Vista de Git" onKeyDown={event => {
         const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
         const index = tabs.findIndex(tab => tab.value === mode);
         const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : step ? (index + step + tabs.length) % tabs.length : -1;
@@ -182,27 +203,34 @@ function GitPanel({ cwd, branch, busy, visible, open = true, panelId, pullReques
           ...(state.upstream ? [{ value: "incoming", label: "Cambios remotos por traer" }] : []),
           ...(branches?.branches ?? []).filter(b => !b.current).map(b => ({ value: b.reference, label: `Mi rama frente a ${b.name}`, group: b.remote ? "Remotas" : "Locales" })),
         ]} placeholder="Elige una rama" /><p className="git-hint">{base === "incoming" ? "Cambios de la rama remota desde el punto común." : "Cambios confirmados de tu rama desde el punto común."}</p></div>}
-        {mode === "changes" && files.length > 0 && <div className="git-selection"><span>{selected.length} seleccionados</span><button type="button" disabled={!!pending} onClick={() => setSelected(selected.length === files.length ? [] : files.map(f => f.path))}>{selected.length === files.length ? "Quitar selección" : "Seleccionar todos"}</button></div>}
+        {mode === "changes" && selecting && files.length > 0 && <div className="git-selection"><span>{selected.length} seleccionados</span><button type="button" disabled={!!pending} onClick={() => setSelected(selected.length === files.length ? [] : files.map(f => f.path))}>{selected.length === files.length ? "Quitar selección" : "Seleccionar todos"}</button></div>}
         <ul className="git-file-list" aria-label={mode === "changes" ? "Archivos modificados" : "Archivos de la comparación"}>
           {files.map(file => <li key={file.path} className={path === file.path ? "selected" : ""}>
-            {mode === "changes" && <input type="checkbox" aria-label={`Incluir ${file.path} en el commit`} checked={selected.includes(file.path)} disabled={!!pending || file.conflicted}
+            {mode === "changes" && (selecting || path === file.path) && <input type="checkbox" aria-label={`Incluir ${file.path} en el commit`} checked={selected.includes(file.path)} disabled={!!pending || file.conflicted}
               onChange={event => setSelected(previous => event.target.checked ? [...previous, file.path] : previous.filter(p => p !== file.path))} />}
-            <button type="button" title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path}`} onClick={() => setPath(path === file.path ? null : file.path)} aria-expanded={path === file.path}>
-              <FileIcon size={13} /><span>{file.path}</span><small className={file.conflicted ? "conflicted" : ""}>{gitFileLabel(file)}</small></button></li>)}
+            <button type="button" title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${gitFileLabel(file)}`}
+              aria-label={`${file.path} · ${gitFileLabel(file)}${file.lines ? ` · +${file.lines.added} −${file.lines.removed}` : ""}`}
+              onClick={() => setPath(path === file.path ? null : file.path)} aria-expanded={path === file.path}>
+              <FileIcon size={15} /><span>{selecting ? file.path : names.get(file.path)}</span>
+              {file.lines && (file.lines.added > 0 || file.lines.removed > 0)
+                ? <small><span className="git-added">+{file.lines.added}</span> <span className="git-removed">−{file.lines.removed}</span></small>
+                : <small className={file.conflicted ? "conflicted" : ""}>{gitFileLabel(file)}</small>}
+              <ChevronIcon size={12} /></button>
+            {path === file.path && <section className="git-preview" aria-label={`Diferencias de ${path}`}><header><strong title={path}>{path}</strong><small>+{added} −{removed}</small></header>
+              {diffLoading ? <p role="status">Cargando diferencias…</p> : <pre tabIndex={0} aria-label="Diferencias del archivo">{rows.length ? rows.map((row, i) => <span key={i} className={row.kind}>{row.kind === "add" ? "+" : row.kind === "del" ? "−" : " "}{row.text}{"\n"}</span>) : "Sin diferencias de contenido para mostrar."}</pre>}
+              {patch?.truncated && <p className="git-hint">Vista previa abreviada por el tamaño del archivo.</p>}</section>}
+          </li>)}
         </ul>
         {!files.length && !diffError && <p className="git-empty">{mode === "compare" && !comparison ? "Consultando comparación…" : mode === "compare" ? "Las ramas no tienen diferencias en esta dirección." : "No hay cambios locales. Todo al día."}</p>}
         {state.totalFiles > state.files.length && <p className="git-hint git-banner">Mostrando {state.files.length} de {state.totalFiles} archivos.</p>}
         {diffError && <p className="git-error git-banner" role="alert">{diffError}</p>}
-        {path && <section className="git-preview" aria-label={`Diferencias de ${path}`}><header><strong>{path}</strong><small>+{added} −{removed}</small></header>
-          {diffLoading ? <p role="status">Cargando diferencias…</p> : <pre tabIndex={0} aria-label="Diferencias del archivo">{rows.length ? rows.map((row, i) => <span key={i} className={row.kind}>{row.kind === "add" ? "+" : row.kind === "del" ? "−" : " "}{row.text}{"\n"}</span>) : "Sin diferencias de contenido para mostrar."}</pre>}
-          {patch?.truncated && <p className="git-hint">Vista previa abreviada por el tamaño del archivo.</p>}</section>}
-        {mode === "changes" && <form className="git-commit" onSubmit={event => { event.preventDefault(); void action("commit"); }}>
+        {mode === "changes" && (selected.length > 0 || message) && <form className="git-commit" onSubmit={event => { event.preventDefault(); void action("commit"); }}>
           <label htmlFor={`${id}-message`}>Commit</label><textarea id={`${id}-message`} rows={2} maxLength={8192} placeholder="Describe los cambios…" value={message} disabled={!!pending} onChange={event => setMessage(event.target.value)} />
           <button type="submit" className="btn btn-primary btn-small" disabled={disabled || !selected.length || !message.trim() || diffLoading}>{pending === "commit" ? "Creando commit…" : `Crear commit${selected.length ? ` · ${selected.length}` : ""}`}</button>
           <small>Incluye la versión actual de los archivos que selecciones.</small></form>}
         </>}
       </div>}
-    </div><footer>{checkedAt ? `Remoto comprobado a las ${formatClock(checkedAt, timeFormat)}` : "Los cambios locales se actualizan mientras este panel está abierto."}</footer>
+    </div>{!compact && <footer>{checkedAt ? `Remoto comprobado a las ${formatClock(checkedAt, timeFormat)}` : "Los cambios locales se actualizan mientras este panel está abierto."}</footer>}
   </aside>;
 }
 

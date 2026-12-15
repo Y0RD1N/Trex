@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, MemoryIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
+import { AlertIcon, CheckIcon, ChevronIcon, CloseIcon, SearchIcon, FolderIcon, GlobeIcon, MemoryIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
 import {
   MEMORY_CHANGED, MEMORY_KINDS, memoryApprove, memoryForget, memoryKindLabel, memoryMove, memoryName, memoryOverview, memoryRead,
   memoryRestore, memoryWrite, type MemoryKind, type MemoryOverview, type MemoryScope, type MemorySummary,
@@ -105,11 +105,18 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
     const k = key(entry), expanded = open === k;
     return <li key={k} className={entry.flagged ? "is-flagged" : undefined}>
       <button type="button" className="memory-entry" aria-expanded={expanded} onClick={() => toggle(entry)}>
-        <span className="memory-entry-head"><strong>{entry.projectOverview ?? entry.name}</strong><span className="memory-kind">{entry.projectOverview ? "Ficha de proyecto" : memoryKindLabel(entry.kind)}</span></span>
-        <span className="memory-entry-description">{entry.description}</span>
+        {entry.flagged ? <AlertIcon size={15} /> : <MemoryIcon size={16} />}
+        <span className="memory-entry-head">
+          <strong title={entry.name}>{entry.projectOverview ?? entry.name.replace(/[-_]+/g, " ")}</strong>
+          <span className="memory-kind">{entry.scope === "project" ? "Proyecto" : "Global"}
+            {entry.projectOverview ? " · Ficha de proyecto" : entry.scope !== entry.kind && ` · ${memoryKindLabel(entry.kind)}`}</span>
+        </span>
+        <ChevronIcon size={12} />
       </button>
       {expanded && (draft?.name === entry.name && draft.scope === entry.scope ? form : <div className="memory-detail">
         {entry.flagged && <p className="memory-warning"><AlertIcon size={13} />Parece dar órdenes en lugar de recordar algo: está apartado y ningún agente lo ve hasta que lo apruebes.</p>}
+        <strong>{entry.name}</strong>
+        <p className="memory-entry-description">{entry.description}</p>
         <div className="memory-body">{bodies[k] ?? "Cargando…"}</div>
         <p className="memory-meta">{[entry.source ? `Guardado por ${entry.source}` : null, formatDateTime(entry.modifiedMs, timeFormat)].filter(Boolean).join(" · ")}</p>
         <div className="memory-actions">
@@ -128,21 +135,23 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   </section>;
 
   return <aside id={panelId} className="chat-task-panel memory-panel" aria-labelledby={id}>
-    <header><div><h2 id={id}><MemoryIcon size={16} />Memoria</h2>
-      <p>Compartida por Claude Code, Codex, Antigravity y Trex CLI.</p></div>
-      <button type="button" className="icon-btn" onClick={onClose} aria-label="Contraer la memoria"><CloseIcon size={14} /></button></header>
-    <div className="memory-toolbar">
-      <input className="input memory-search" type="search" value={query} placeholder="Buscar…" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} />
+    <header className="memory-toolbar"><h2 id={id}>Memoria</h2>
+      <label className="memory-search-box"><SearchIcon size={15} />
+        <input className="input memory-search" type="search" value={query} placeholder="Buscar en memoria" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} /></label>
       <button type="button" className="icon-btn tip" data-tip="Nuevo recuerdo" aria-label="Nuevo recuerdo" disabled={busy}
         onClick={() => { setOpen(null); setDraft(emptyDraft("project")); }}><PlusIcon size={14} /></button>
-    </div>
+      {overview && <button type="button" className="icon-btn tip" aria-label="Abrir carpeta de memoria" data-tip="Abrir carpeta de memoria" onClick={() => void openPath(overview.projectDir).catch(reason => setError(String(reason)))}>
+        <FolderIcon size={15} /></button>}
+      <button type="button" className="icon-btn" onClick={onClose} aria-label="Contraer la memoria"><CloseIcon size={14} /></button>
+    </header>
     {!enabled && <p className="memory-off">La memoria está desactivada en Configuración → Asistentes → Memoria.</p>}
     {error && <p className="memory-error" role="alert">{error}</p>}
     <div className="memory-scroll">
       {draft && !draft.name && <section className="memory-section"><h3>Nuevo recuerdo</h3>{form}</section>}
       {flagged.length > 0 && section("Por revisar", flagged, "")}
-      {section("Este proyecto", projectEntries, query ? "Nada coincide." : "Aún no hay recuerdos de este proyecto.")}
-      {section("Global", globalEntries, query ? "Nada coincide." : "Aún no hay preferencias ni fichas compartidas.")}
+      {(projectEntries.length > 0 || globalEntries.length > 0)
+        ? <ul className="memory-list">{projectEntries.map(item)}{globalEntries.map(item)}</ul>
+        : !flagged.length && overview && <p className="memory-empty">{query ? "Sin coincidencias." : "Aún no hay recuerdos."}</p>}
       {(overview?.problems.length ?? 0) > 0 && <section className="memory-section"><h3>No se pudieron leer<small>{overview!.problems.length}</small></h3>
         <ul className="memory-plain">{overview!.problems.map(problem => <li key={`${problem.scope}:${problem.file}`}><AlertIcon size={13} /><span><strong>{problem.file}</strong> {problem.reason}</span></li>)}</ul></section>}
       {(overview?.trash.length ?? 0) > 0 && <details className="memory-section memory-trash"><summary>Papelera<small>{overview!.trash.length}</small></summary>
@@ -151,10 +160,5 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
           <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryRestore(project, entry))}><RotateIcon size={13} />Recuperar</button>
         </li>)}</ul></details>}
     </div>
-    <footer className="memory-footer">
-      <p>Son archivos Markdown con historial: puedes editarlos a mano.</p>
-      {overview && <button type="button" className="btn btn-small" onClick={() => void openPath(overview.projectDir).catch(reason => setError(String(reason)))}>
-        <FolderIcon size={13} />Abrir carpeta</button>}
-    </footer>
   </aside>;
 }

@@ -3,20 +3,8 @@
    icono, nunca solo el color). Aviso (≥ 75 %) y crítico (≥ 90 %) usan los
    colores de estado con su icono de aviso. Las barras son celdas de la retícula y la
    celda con contorno marca cuánto ha pasado de la ventana. */
-/* Mini órbita de la pestaña */
-.usage-glyph { flex: 0 0 auto; overflow: visible; }
-.usage-glyph-spin { color: var(--text); transform-origin: 10px 10px; animation: usage-spin 1.2s linear infinite; }
 @keyframes usage-spin { to { transform: rotate(360deg); } }
 
-/* Pestaña «Uso» junto a Tareas y Git (la forma la pone .chat-side-tabs) */
-.chat-side-tabs .chat-usage-toggle { gap: 7px; }
-.chat-side-tabs .chat-usage-toggle .chat-usage-peak { color: var(--text-muted); }
-/* En aviso lo dice el color del porcentaje, sin teñir la pestaña. */
-.chat-side-tabs .chat-usage-toggle.is-alert .chat-usage-peak,
-.chat-side.is-open > .chat-side-tabs > .chat-usage-toggle.is-alert[aria-expanded="true"] .chat-usage-peak { color: var(--warn-text); }
-
-/* Contenedor dentro del panel lateral */
-.chat-side-usage { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .usage-panel { display: flex; flex-direction: column; gap: var(--sp-2-5); padding: var(--sp-3); }
 .usage-panel > * { flex-shrink: 0; }
 
@@ -171,6 +159,6 @@
 .usage-none p { margin: var(--sp-2) 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
 
 @media (prefers-reduced-motion: reduce) {
-  .usage-glyph-spin, .usage-card-spin { animation: none; }
+  .usage-card-spin { animation: none; }
 }
-:root[data-motion="reduced"] :is(.usage-glyph-spin, .usage-card-spin) { animation: none; }
+:root[data-motion="reduced"] .usage-card-spin { animation: none; }

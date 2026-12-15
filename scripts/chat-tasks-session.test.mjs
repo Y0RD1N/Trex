@@ -148,12 +148,19 @@ for (const [provider, choices] of Object.entries(modes)) for (const mode of choi
     const render = () => tree = component.render(() => ChatPanel(props));
     // La pestaña de Tareas, por su nombre accesible (las clases también llevan la del tooltip).
     const toggle = () => ui.find(tree, node => typeof node.props["aria-label"] === "string" && node.props["aria-label"].startsWith("Tareas"));
+    const fold = () => ui.find(tree, node => node.props["aria-label"] === "Contraer barra").props.onClick();
     const panels = () => [...ui.elements(tree)].filter(node => node.type === "./chat/TaskPanel:default");
     render();
     assert.equal(toggle().props["aria-expanded"], false);
     toggle().props.onClick(); render();
     assert.equal(panels().length, 1); assert.deepEqual(panels()[0].props.tasks, []);
-    panels()[0].props.onClose(); render(); assert.equal(panels().length, 0);
+    ui.find(tree, node => node.type === "./AccountUsage:UsageToggle").props.onClick(); render();
+    assert.equal(panels().length, 0);
+    const summary = ui.find(tree, node => node.type === "./AccountSummary:default");
+    assert.equal(summary.props.id, ui.find(tree, node => node.type === "./AccountUsage:UsageToggle").props.controls);
+    fold(); render();
+    assert.equal([...ui.elements(tree)].some(node => node.type === "./AccountSummary:default"), false);
+    assert.equal(panels().length, 0);
     session.state = { ...session.state, pendingTurns: 1, pendingMessageIds: ["user"] };
     const events = taskEvents(provider, "working");
     session.state = apply(provider, session.state, events[0]); render();
@@ -164,7 +171,7 @@ for (const [provider, choices] of Object.entries(modes)) for (const mode of choi
     assert.equal(panels().length, 1, "the first accepted task list opens automatically in a normal chat");
     assert.deepEqual(panels()[0].props.tasks.map(task => task.status), ["completed", "in_progress"]);
     assert.equal(session.state.modeChoice, mode, "task tracking keeps the selected native mode");
-    panels()[0].props.onClose(); render();
+    fold(); render();
     for (const event of taskEvents(provider, "done")) session.state = apply(provider, session.state, event);
     render(); assert.equal(panels().length, 0, "progress must not reopen a manually collapsed list");
     toggle().props.onClick(); render();

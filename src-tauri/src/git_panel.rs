@@ -136,6 +136,11 @@ pub(crate) fn with_repo_lock<T>(
     let _guard = lock.lock().map_err(|_| "Git está ocupado.")?;
     f()
 }
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+struct LineChanges {
+    added: u64,
+    removed: u64,
+}
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitFile {
@@ -145,6 +150,8 @@ pub struct GitFile {
     staged: bool,
     untracked: bool,
     conflicted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<LineChanges>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +177,50 @@ fn fields(bytes: &[u8]) -> Result<Vec<&str>, String> {
         .map(|s| s.split('\0').filter(|s| !s.is_empty()).collect())
         .map_err(|_| "Git contiene rutas que no se pueden mostrar en UTF-8.".into())
 }
+// One bounded query per file list. A missing count (including binary files)
+// must never block review or change the token used for Git operations.
+fn attach_line_counts(cwd: &str, revision: &str, comparison: bool, files: &mut [GitFile]) {
+    if !files.iter().any(|f| !f.untracked && !f.conflicted) {
+        return;
+    }
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z"];
+    if comparison {
+        args.push("--no-renames");
+    }
+    args.extend([revision, "--"]);
+    let Ok((bytes, false)) = run(cwd, &args, LIMIT, 5) else {
+        return;
+    };
+    let Ok(fields) = fields(&bytes) else {
+        return;
+    };
+    let mut parts = fields.into_iter();
+    let mut counts = HashMap::new();
+    while let Some(row) = parts.next() {
+        let mut values = row.splitn(3, '\t');
+        let (Some(added), Some(removed), Some(mut path)) =
+            (values.next(), values.next(), values.next())
+        else {
+            break;
+        };
+        if path.is_empty() {
+            // With -z a rename has separate old and new path fields.
+            let (Some(_), Some(new_path)) = (parts.next(), parts.next()) else {
+                break;
+            };
+            path = new_path;
+        }
+        if let (Ok(added), Ok(removed)) = (added.parse(), removed.parse()) {
+            counts.insert(path, LineChanges { added, removed });
+        }
+    }
+    for file in files {
+        if !file.untracked && !file.conflicted {
+            file.lines = counts.remove(file.path.as_str());
+        }
+    }
+}
+
 fn parse_status(bytes: &[u8]) -> Result<Vec<GitFile>, String> {
     let parts = fields(bytes)?;
     let mut result = Vec::new();
@@ -195,6 +246,7 @@ fn parse_status(bytes: &[u8]) -> Result<Vec<GitFile>, String> {
             status: code.into(),
             staged: !matches!(&code[..1], " " | "?"),
             untracked: code == "??",
+            lines: None,
             conflicted: code.contains('U') || matches!(code, "AA" | "DD"),
         });
     }
@@ -395,7 +447,7 @@ fn diff(
     let state = status(cwd, false, remote)?;
     let cwd = &state.root;
     let range = base.map(|base| comparison(cwd, base, &state)).transpose()?;
-    let files = if let Some(range) = range.as_deref() {
+    let mut files = if let Some(range) = range.as_deref() {
         let (bytes, clipped) = run(
             cwd,
             &[
@@ -425,12 +477,16 @@ fn diff(
                 staged: false,
                 untracked: false,
                 conflicted: false,
+                lines: None,
             })
             .collect()
     } else {
         state.files.clone()
     };
     let Some(path) = path else {
+        if let Some(range) = range.as_deref() {
+            attach_line_counts(cwd, range, true, &mut files);
+        }
         return Ok(GitDiff {
             files,
             patch: String::new(),
@@ -668,7 +724,11 @@ pub async fn git_project_status(
     remote: Option<String>,
 ) -> Result<GitStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_repo_lock(&cwd, || status(&cwd, fetch, remote.as_deref()))
+        let mut state = with_repo_lock(&cwd, || status(&cwd, fetch, remote.as_deref()))?;
+        if let Some(head) = &state.head {
+            attach_line_counts(&state.root, head, false, &mut state.files);
+        }
+        Ok(state)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -763,6 +823,42 @@ mod tests {
             None,
         )
         .unwrap()
+    }
+    #[test]
+    fn counts_follow_renames_and_skip_binary_and_untracked_files() {
+        let repo = Repo::new(true);
+        repo.git(&["mv", "a.txt", "new name.txt"]);
+        repo.write("b.txt", "replacement\nextra\n");
+        repo.write("binary", "\0binary");
+        repo.git(&["add", "binary"]);
+        repo.write("unknown", "untracked\n");
+        let mut state = repo.state();
+        attach_line_counts(repo.cwd(), "HEAD", false, &mut state.files);
+        let counts = |path: &str| {
+            state
+                .files
+                .iter()
+                .find(|f| f.path == path)
+                .unwrap()
+                .lines
+                .clone()
+        };
+        assert_eq!(
+            counts("new name.txt"),
+            Some(LineChanges {
+                added: 0,
+                removed: 0
+            })
+        );
+        assert_eq!(
+            counts("b.txt"),
+            Some(LineChanges {
+                added: 2,
+                removed: 1
+            })
+        );
+        assert_eq!(counts("binary"), None);
+        assert_eq!(counts("unknown"), None);
     }
     #[test]
     fn commit_includes_only_selected_files_and_preserves_other_staging() {

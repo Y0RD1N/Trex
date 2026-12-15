@@ -31,6 +31,8 @@
 .agent-room-icon-action { width: 25px; height: 25px; padding: 0; flex: 0 0 auto; border-color: transparent; border-radius: var(--radius-sm); }
 .agent-room-icon-action:hover, .agent-room-icon-action[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .agent-room-review { margin-top: var(--sp-2); width: 100%; font-size: var(--fs-xs); }
+.chat-side-team .agent-room-toolbar { padding: 0 var(--sp-3) var(--sp-3); }
+.chat-side-team .agent-room-participants,
 .agent-room-toolbar.is-configuring .agent-room-participants { grid-template-columns: minmax(0, 1fr); }
 .agent-room-toolbar.is-configuring .agent-room-participant { border-color: var(--border); }
 .agent-room button:disabled { opacity: .45; cursor: default; }
