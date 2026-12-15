@@ -126,6 +126,7 @@ pub struct Settings {
     /// Apariencia de la interfaz: "dark" | "light" | "system".
     pub appearance: String,
     pub color_scheme: String,
+    pub chat_welcome: String,
     pub terminal_radius: u32,
     pub terminal_margin: u32,
     pub terminal_border: bool,
@@ -183,6 +184,7 @@ impl Default for Settings {
             theme: "#e8834a".into(),
             appearance: "dark".into(),
             color_scheme: "trex".into(),
+            chat_welcome: "horizon".into(),
             terminal_radius: 22,
             terminal_margin: 12,
             terminal_border: true,
@@ -638,6 +640,7 @@ mod tests {
         assert_eq!(config.settings.cursor_style, "auto");
         assert_eq!(config.settings.cursor_width, 1);
         assert_eq!(config.settings.color_scheme, "trex");
+        assert_eq!(config.settings.chat_welcome, "horizon");
         assert_eq!(config.settings.terminal_radius, 22);
         assert_eq!(config.settings.terminal_margin, 12);
         assert!(config.settings.terminal_border);
@@ -656,12 +659,13 @@ mod tests {
     fn visual_preferences_and_favorites_survive_saving_without_changing_launchers() {
         let raw = serde_json::json!({
             "projects": [{ "id": "p", "name": "Proyecto", "path": "/work/project", "favorite": true }],
-            "settings": { "colorScheme": "forest", "terminalRadius": 0, "terminalMargin": 6, "terminalBorder": false, "motion": "reduced", "glass": false, "windowBackdrop": "acrylic", "materialTint": 35, "surfaceHue": 215, "surfaceTint": 70, "claudeCommand": "claude-work", "shortcuts":{"commandPalette":"Ctrl+Y"}, "imagePastePreview":false,"desktopNotifications":false,"notifyWhenFocused":true }
+            "settings": { "colorScheme": "forest", "chatWelcome": "fossil", "terminalRadius": 0, "terminalMargin": 6, "terminalBorder": false, "motion": "reduced", "glass": false, "windowBackdrop": "acrylic", "materialTint": 35, "surfaceHue": 215, "surfaceTint": 70, "claudeCommand": "claude-work", "shortcuts":{"commandPalette":"Ctrl+Y"}, "imagePastePreview":false,"desktopNotifications":false,"notifyWhenFocused":true }
         });
         let config: AppConfig = serde_json::from_value(raw).unwrap();
         let saved = serde_json::to_value(&config).unwrap();
         assert_eq!(saved["projects"][0]["favorite"], true);
         assert_eq!(saved["settings"]["colorScheme"], "forest");
+        assert_eq!(saved["settings"]["chatWelcome"], "fossil");
         assert_eq!(saved["settings"]["terminalRadius"], 0);
         assert_eq!(saved["settings"]["terminalMargin"], 6);
         assert_eq!(saved["settings"]["terminalBorder"], false);

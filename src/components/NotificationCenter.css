@@ -1,5 +1,5 @@
 /* --- Centro de avisos ------------------------------------------------------------ */
-.context-menu.floating-surface.notification-menu { width: min(390px, calc(100vw - 20px)); min-width: 0; max-height: min(620px, calc(100dvh - 24px)); padding: 0; overflow-x: hidden; border-radius: var(--radius-xl); }
+.context-menu.floating-surface.notification-menu { width: min(390px, calc(100vw - 20px)); min-width: 0; max-height: min(620px, calc(100dvh - 24px)); padding: 0; overflow-x: hidden; border-radius: var(--radius-card); }
 .context-menu.notification-menu .notification-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2-5); padding: var(--sp-4) var(--sp-4) var(--sp-3); border: 0; }
 .notification-heading-copy { display: flex; flex-direction: column; gap: 2px; }
 .notification-heading-copy strong { color: var(--text); font-size: var(--fs-base); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-tight); }
@@ -34,7 +34,7 @@
   width: 100%;
   padding: var(--sp-3) var(--sp-2-5);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
   font-size: var(--fs-sm);

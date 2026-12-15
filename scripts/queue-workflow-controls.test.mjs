@@ -121,7 +121,7 @@ function uiModule(name) {
 }
 const uiPaths = new Set(["./PeerReply", "./chat/PatchConflict", "./chat/BrowserMenu","./AgentIcon", "./AgentRoomToolbar", "./Select", "./Icons", "./chat/ChatItems", "./chat/ModelMenu",
   "./chat/ComposerSettings", "./chat/UsageMenu", "./chat/SharedFiles", "./ImageViewer", "./chat/QuestionPanel",
-  "./chat/Suggestions", "./chat/WorkSummary", "./chat/BranchMenu", "./chat/GitPanel", "./chat/QueuedMessages", "./chat/ComposerPanel", "./chat/BackgroundTerminals", "./chat/TaskPanel", "./chat/MemoryPanel", "./chat/AgentActivity", "./chat/ChatWelcome", "./AccountUsage", "./AccountSummary", "./chat/PeerSessions", "./chat/ProjectQuestions", "./chat/ProjectChanges"]);
+  "./chat/Suggestions", "./chat/WorkSummary", "./chat/BranchMenu", "./chat/GitPanel", "./chat/QueuedMessages", "./chat/ComposerPanel", "./chat/BackgroundTerminals", "./chat/TaskPanel", "./chat/MemoryPanel", "./chat/AgentActivity", "./chat/ChatWelcome", "./chat/ChatGreeting", "./AccountUsage", "./AccountSummary", "./chat/PeerSessions", "./chat/ProjectQuestions", "./chat/ProjectChanges"]);
 function environment() {
   let counter = 0;
   const timers = new Map();

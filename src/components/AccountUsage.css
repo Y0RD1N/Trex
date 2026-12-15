@@ -9,7 +9,7 @@
 .usage-panel > * { flex-shrink: 0; }
 
 /* Cabecera: la lectura más alta y la regla ------------------------------------- */
-.usage-hero { position: relative; padding: var(--sp-3-5) var(--sp-3-5) var(--sp-2-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--bg-elevated); }
+.usage-hero { position: relative; padding: var(--sp-3-5) var(--sp-3-5) var(--sp-2-5); border: 1px solid var(--edge-soft); border-radius: var(--radius-section); background: var(--bg-elevated); }
 /* Regla con etiqueta: «USO · 3 CUENTAS ───── ↻ hace 1 min» (el ↻ es RefreshIcon) */
 .usage-rule { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-dim); font: var(--fw-medium) var(--fs-xs)/1.4 var(--font-mono); }
 .usage-rule > span { text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
@@ -93,7 +93,7 @@
 .usage-refresh[aria-disabled="true"] { opacity: .55; cursor: default; }
 
 /* Cada cuenta: cabecera y sus ventanas en árbol ------------------------------- */
-.usage-card { position: relative; overflow: hidden; padding: var(--sp-3) var(--sp-3) var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); }
+.usage-card { position: relative; overflow: hidden; padding: var(--sp-3) var(--sp-3) var(--sp-2); border: 1px solid var(--edge-soft); border-radius: var(--radius-card); background: var(--bg-elevated); }
 /* Mientras se lee, la tarjeta no lleva brillos: lo dicen el icono que gira y
    «actualizando…» en su cabecera. */
 .usage-card-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2-5); }

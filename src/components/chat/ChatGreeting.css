@@ -1,0 +1,118 @@
+/* La miniatura de Ajustes usa las mismas ilustraciones que el chat. */
+.welcome-art {
+  display: block;
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 216 / 77;
+  pointer-events: none;
+  user-select: none;
+}
+.welcome-art > svg:first-child { display: block; width: 100%; height: 100%; }
+.welcome-art .brand-mark { position: absolute; height: auto; }
+
+/* La ilustración y su miniatura heredan el acento, también en la vista previa.
+   El paisaje conserva la profundidad incluso con acentos neutros o muy claros. */
+.welcome-art-horizon {
+  --sky: color-mix(in srgb, var(--accent) 84%, white);
+  --sunlight: color-mix(in srgb, var(--accent) 10%, #fffce9);
+  --moonlit: color-mix(in srgb, var(--accent) 37%, white);
+  --starlight: color-mix(in srgb, var(--accent) 61%, white);
+  --rim: color-mix(in srgb, var(--sky) 85%, #232429);
+  --slope: color-mix(in srgb, var(--sky) 72%, #121416);
+  --ridge: color-mix(in srgb, var(--sky) 59%, #121416);
+  --trees: color-mix(in srgb, var(--sky) 40%, #101216);
+  --forest: color-mix(in srgb, var(--sky) 25%, #101216);
+  --shadow: color-mix(in srgb, var(--sky) 15%, #0c1013);
+  --silhouette: color-mix(in srgb, var(--sky) 9%, #090f12);
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+.welcome-art-fossil {
+  --far-bone: color-mix(in srgb, var(--accent-strong) 63%, var(--bg-app));
+  max-width: 462px;
+  aspect-ratio: 480 / 172;
+  color: color-mix(in srgb, var(--accent-strong) 72%, var(--text));
+}
+.welcome-art-fossil .brand-mark {
+  /* El cráneo se alinea con el cuello del dibujo en la retícula de 480 × 172. */
+  left: 63.75%;
+  top: 8.72%;
+  width: 17.08%;
+  --accent-strong: var(--text);
+}
+.welcome-art-emblem {
+  max-width: 424px;
+  aspect-ratio: 440 / 148;
+  background: radial-gradient(ellipse 38% 50%, color-mix(in srgb, var(--accent-strong) 14%, transparent), transparent);
+}
+.welcome-art-emblem .brand-mark { color: color-mix(in srgb, var(--accent-strong) 18%, var(--text)); left: 37.5%; top: 26.35%; width: 25.22%; }
+.welcome-orbit { color: var(--accent-strong); }
+
+.chat.is-empty .chat-scroll { container: empty-chat / size; }
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 100%;
+  padding-block: var(--sp-2) var(--sp-6);
+  text-align: center;
+  animation: chat-rise var(--dur-slow) var(--ease-out) backwards;
+}
+.chat-empty .welcome-art {
+  width: min(100%, max(0px, (100cqh - var(--composer-space, 120px) - 146px) * 2.7));
+}
+.chat-empty h2 {
+  margin: 0;
+  font-size: clamp(22px, 3.2cqw, 31px);
+  font-weight: 550;
+  letter-spacing: -.04em;
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.chat-empty strong { color: var(--accent-strong); font-weight: 600; }
+.chat-empty p {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 100%;
+  margin: 0;
+  font: 500 var(--fs-sm)/1.4 var(--font-mono);
+  color: var(--text-muted);
+}
+.chat-empty p svg { flex: none; color: var(--text-dim); }
+.chat-empty p span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.greeting-classic h2 { font-size: var(--fs-2xl); font-weight: var(--fw-medium); letter-spacing: -.03em; }
+.greeting-classic .agent-icon, .greeting-preview .agent-icon { color: var(--accent-strong); }
+.greeting-classic p { color: var(--text-dim); }
+@container empty-chat (max-height: 320px) {
+  .chat-empty { padding-block: 0; gap: var(--sp-2); }
+  .chat-empty h2 { font-size: var(--fs-xl); }
+}
+
+.greeting-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: var(--sp-2-5); }
+.greeting-choice {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: var(--sp-2-5);
+  gap: var(--sp-2);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--settings-edge);
+  background: var(--settings-raised);
+  cursor: pointer;
+}
+.greeting-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-app);
+  height: 68px;
+  border-radius: var(--radius-md);
+}
+.greeting-preview .welcome-art { max-width: 182px; }
+.greeting-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.greeting-choice:hover { border-color: var(--border-strong); }
+.greeting-choice:has(:focus-visible) { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.greeting-choice:has(:checked) { border-color: var(--edge-selected); background: var(--fill-selected); box-shadow: none;}

@@ -19,6 +19,7 @@ import LauncherProfiles from "./LauncherProfiles";
 import AutoCompactSettings from "./AutoCompactSettings";
 import CursorSettings from "./CursorSettings";
 import WorkspaceAppearance from "./WorkspaceAppearance";
+import { ChatGreetingPicker } from "./chat/ChatGreeting";
 import { applyDesign, normalizeDesign } from "../visualDesign";
 import { syncWindowMaterial } from "../windowMaterial";
 import { profilesError } from "../profiles";
@@ -301,6 +302,11 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                   <h4 id={`${id}-theme`}>Tema</h4>
                   <AppearanceControl value={normalizeAppearance(draft.appearance)} labelledBy={`${id}-theme`} onChange={appearance => patch({ appearance })} />
                 </div>
+                <ChatGreetingPicker value={draft.chatWelcome} onChange={chatWelcome => patch({ chatWelcome })} />
+                <div className="settings-block">
+                  <h4 id={`${id}-accent`}>Color de acento<SettingInfo text="Colorea la bienvenida del chat, los controles y el cursor del terminal. Si se confunde con el fondo, trex lo aclara u oscurece lo justo para que se lea." /></h4>
+                  <AccentPicker value={draft.theme} labelledBy={`${id}-accent`} onChange={theme => patch({ theme })} />
+                </div>
                 <WorkspaceAppearance settings={draft} onChange={patch} />
                 <div className="settings-block">
                   <SettingField label="Zoom de la interfaz" hint="También puedes usar Ctrl + rueda del ratón.">
@@ -313,10 +319,6 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                     <Select aria-label="Formato de hora" value={draft.timeFormat} onChange={value => patch({ timeFormat: value === "12h" ? "12h" : "24h" })}
                       options={[{ value: "24h", label: "24 horas · 17:40" }, { value: "12h", label: "12 horas · 05:40 p. m." }]} />
                   </SettingField>
-                </div>
-                <div className="settings-block">
-                  <h4 id={`${id}-accent`}>Color de acento<SettingInfo text="Colorea los controles y el cursor del terminal. Si se confunde con el fondo, trex lo aclara u oscurece lo justo para que se lea." /></h4>
-                  <AccentPicker value={draft.theme} labelledBy={`${id}-accent`} onChange={theme => patch({ theme })} />
                 </div>
               </>}
 
@@ -465,19 +467,18 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 </div>
               </>}
             </section>)}
-            {/* Guardar flota al pie del contenido: se alcanza sin volver arriba, desde cualquier punto de la página. */}
-            {(dirty || profileBusy || profileError || shortcutError || !validHistory) && <div className="settings-savebar">
-              <div className="settings-savebar-inner" role="group" aria-label="Cambios pendientes">
-                <div className="settings-save-status" aria-live="polite">
-                  {profileBusy ? "Guardando la conexión…" : profileError ? <button type="button" className="settings-error-link" onClick={() => setSection("profiles")}>{profileError}</button>
-                    : shortcutError ? <button type="button" className="settings-error-link" onClick={() => setSection("shortcuts")}>{shortcutError}</button>
-                    : !validHistory ? <button type="button" className="settings-error-link" onClick={reviewHistory}>Revisa el historial del terminal</button>
-                    : <><span className="settings-dirty-dot" aria-hidden="true" />Cambios sin guardar</>}
-                </div>
-                <button type="button" className="btn btn-primary settings-save" disabled={profileBusy || !dirty || !validHistory || !!profileError || !!shortcutError} onClick={save}><CheckIcon size={15} />Guardar cambios</button>
-              </div>
-            </div>}
           </div>
+          {(dirty || profileBusy || profileError || shortcutError || !validHistory) && <div className="settings-savebar">
+            <div className="settings-savebar-inner" role="group" aria-label="Cambios pendientes">
+              <div className="settings-save-status" aria-live="polite">
+                {profileBusy ? "Guardando la conexión…" : profileError ? <button type="button" className="settings-error-link" onClick={() => setSection("profiles")}>{profileError}</button>
+                  : shortcutError ? <button type="button" className="settings-error-link" onClick={() => setSection("shortcuts")}>{shortcutError}</button>
+                  : !validHistory ? <button type="button" className="settings-error-link" onClick={reviewHistory}>Revisa el historial del terminal</button>
+                  : <><span className="settings-dirty-dot" aria-hidden="true" />Cambios sin guardar</>}
+              </div>
+              <button type="button" className="btn btn-primary settings-save" disabled={profileBusy || !dirty || !validHistory || !!profileError || !!shortcutError} onClick={save}><CheckIcon size={15} />Guardar cambios</button>
+            </div>
+          </div>}
         </div>
 
       </div>

@@ -256,11 +256,11 @@
        (alineación y alturas), no en la forma: nada de ángulos rectos por sistema. */
     --radius-2xs: 2px;
     --radius-xs: 4px;
-    --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 10px;
-    --radius-xl: 14px;
-    --radius-2xl: 18px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 22px;
     --radius-pill: 999px;
 
     /* Controles y objetivos táctiles */
@@ -313,9 +313,15 @@
     --r-card: var(--radius-lg);
     --r-modal: var(--radius-xl);
     --r-pill: var(--radius-pill);
-    --radius-control: var(--radius-md);
-    --radius-section: var(--radius-lg);
-    --radius-panel: var(--radius-xl);
+    --radius-control: var(--radius-lg);
+    --radius-card: 18px;
+    --radius-section: 20px;
+    --radius-panel: var(--radius-2xl);
+    --edge-soft: color-mix(in srgb, var(--text) 10%, transparent);
+    --edge-floating: color-mix(in srgb, var(--text) 16%, transparent);
+    --edge-selected: color-mix(in srgb, var(--accent-strong) 42%, transparent);
+    --fill-soft: color-mix(in srgb, var(--text) 5%, var(--bg-app));
+    --fill-selected: color-mix(in srgb, var(--accent-strong) 12%, transparent);
     --shadow-sm: var(--shadow-1);
     --shadow-md: var(--shadow-2);
     --shadow-lg: var(--shadow-3);

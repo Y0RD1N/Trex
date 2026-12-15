@@ -2,7 +2,7 @@
  * Tipos del contrato entre el frontend (React) y el backend (Rust/Tauri).
  * Los nombres de campo viajan tal cual en camelCase a través de `invoke`.
  */
-import type { ColorScheme, MotionPreference, WindowMaterial } from "./visualDesign";
+import type { ChatWelcomeStyle, ColorScheme, MotionPreference, WindowMaterial } from "./visualDesign";
 import type { ShortcutBindings } from "./shortcuts";
 import type { SplitLayout } from "./splitLayout";
 import type { HandoffReference } from "./handoff";
@@ -119,6 +119,7 @@ export type Settings = {
   /** Apariencia de la interfaz: "dark" | "light" | "system". */
   appearance: string;
   colorScheme: ColorScheme;
+  chatWelcome: ChatWelcomeStyle;
   terminalRadius: number;
   terminalMargin: number;
   terminalBorder: boolean;

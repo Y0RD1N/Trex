@@ -21,7 +21,7 @@
 .memory-list, .memory-plain { margin: 0; padding: 0; list-style: none; }
 .memory-list > li + li { border-top: 1px solid var(--border); }
 .memory-list > li.is-flagged { box-shadow: inset 2px 0 0 var(--warn); }
-.memory-entry { display: grid; grid-template-columns: 16px minmax(0, 1fr) 12px; gap: var(--sp-2-5); align-items: center; cursor: pointer; width: 100%; padding: var(--sp-2) var(--sp-2); border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; text-align: left; }
+.memory-entry { display: grid; grid-template-columns: 16px minmax(0, 1fr) 12px; gap: var(--sp-2-5); align-items: center; cursor: pointer; width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; text-align: left; }
 .memory-entry:hover, .memory-entry[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .memory-entry > svg { color: var(--text-muted); }
 .memory-entry[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }

@@ -8,12 +8,20 @@ const pureModule = async path => {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 };
-const { normalizeDesign, matchingFrame, reducedMotion, glassActive, matchingTone, TONE_PRESETS, DEFAULT_SURFACE_HUE, DEFAULT_SURFACE_TINT } = await pureModule("../src/visualDesign.ts");
+const { normalizeDesign, CHAT_WELCOMES, matchingFrame, reducedMotion, glassActive, matchingTone, TONE_PRESETS, DEFAULT_SURFACE_HUE, DEFAULT_SURFACE_TINT } = await pureModule("../src/visualDesign.ts");
 const { PALETTES, MONOCHROME_UI, BASE_TONE, paletteFor, paletteTokens, toneUi, contrastRatio, accentSurfaces } = await pureModule("../src/palettes.ts");
 const { projectSections } = await pureModule("../src/sidebarGroups.ts");
 
+test("the empty chat style defaults to Horizonte and preserves every user choice", () => {
+  assert.equal(normalizeDesign({ chatWelcome: "invalid" }).chatWelcome, "horizon");
+  assert.equal(normalizeDesign({ chatWelcome: null }).chatWelcome, "horizon");
+  for (const { id } of CHAT_WELCOMES) {
+    assert.equal(normalizeDesign({ chatWelcome: id }).chatWelcome, id);
+  }
+});
+
 test("old and malformed preferences preserve a usable terminal frame", () => {
-  assert.deepEqual(normalizeDesign({}), { colorScheme:"trex",terminalRadius:22,terminalMargin:12,terminalBorder:true,motion:"system",glass:false,windowBackdrop:"solid",materialTint:60,surfaceHue:40,surfaceTint:100 });
+  assert.deepEqual(normalizeDesign({}), { chatWelcome:"horizon",colorScheme:"trex",terminalRadius:22,terminalMargin:12,terminalBorder:true,motion:"system",glass:false,windowBackdrop:"solid",materialTint:60,surfaceHue:40,surfaceTint:100 });
   for (const value of [null, "12", NaN, Infinity]) {
     const settings = normalizeDesign({ terminalRadius:value,terminalMargin:value,colorScheme:value,terminalBorder:value,motion:value,glass:value,windowBackdrop:value,materialTint:value });
     assert.equal(settings.glass,false);
@@ -174,6 +182,34 @@ test("glass stays behind its switch, on small floating surfaces, and readable", 
   }
   const main = await readFile(new URL("../src/main.tsx", import.meta.url), "utf8");
   assert.match(main, /import "\.\/glass\.css";/);
+});
+
+test("the welcome artwork inherits the live accent, including its thumbnails", async () => {
+  const css = await readFile(new URL("../src/components/chat/ChatGreeting.css", import.meta.url), "utf8");
+  for (const style of CHAT_WELCOMES) {
+    const selector = style.id === "classic" ? ".greeting-classic" : ".welcome-art-" + style.id;
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, name]) => name.includes(selector));
+    assert.ok(rules.some(([, , body]) => /var\(--accent(?:-strong)?\)/.test(body)), style.name);
+  }
+  for (const art of ["Horizon", "Fossil"]) {
+    const component = await readFile(new URL("../src/components/chat/welcome/" + art + ".tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(component, /(?:stroke|fill)="#[a-f0-9]{6}"/i, art + " uses the theme palette");
+  }
+});
+
+test("chat tools have their own row or column outside the scrolling conversation", async () => {
+  const css = (await readFile(new URL("../src/components/ChatView.css", import.meta.url), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
+  const rules = name => blocks.filter(block => block.selector === name).map(block => block.body).join("\n");
+  assert.match(rules(".chat-workspace"), /flex-direction:\s*column-reverse/);
+  assert.match(rules(".chat.has-side .chat-workspace"), /flex-direction:\s*row/);
+  for (const selector of [".chat-side", ".chat-side.is-open", ".chat-to-bottom"]) {
+    const body = rules(selector);
+    assert.ok(body, selector);
+    assert.doesNotMatch(body, /position:\s*(absolute|fixed)/, selector + " must not cover messages");
+  }
+  assert.match(rules(".chat-scroll"), /overflow-y:\s*auto/);
+  assert.match(rules(".chat-thread"), /var\(--composer-space/);
 });
 
 test("scrollbars are compact and arrowless everywhere", async () => {

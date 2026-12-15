@@ -6,7 +6,16 @@ export type WindowMaterial = typeof WINDOW_MATERIALS[number]["id"] | typeof MAC_
 /** Tono de la interfaz: matiz (0–360°) e intensidad (0–100 %) con los que se tiñen las superficies. */
 export const DEFAULT_SURFACE_HUE = 40;
 export const DEFAULT_SURFACE_TINT = 100;
+export const CHAT_WELCOMES = [
+  { id: "horizon", name: "Horizonte" },
+  { id: "fossil", name: "Fósil" },
+  { id: "emblem", name: "Emblema" },
+  { id: "classic", name: "Clásica" },
+] as const;
+export type ChatWelcomeStyle = typeof CHAT_WELCOMES[number]["id"];
+
 export type DesignSettings = {
+  chatWelcome: ChatWelcomeStyle;
   colorScheme: ColorScheme;
   terminalRadius: number;
   terminalMargin: number;
@@ -27,6 +36,7 @@ const bounded = (value: unknown, fallback: number, max: number): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(0, Math.round(value))) : fallback;
 
 export const normalizeDesign = (raw: Partial<Record<keyof DesignSettings, unknown>>): DesignSettings => ({
+  chatWelcome: CHAT_WELCOMES.find(style => style.id === raw.chatWelcome)?.id ?? "horizon",
   colorScheme: raw.colorScheme === "ocean" || raw.colorScheme === "forest" || raw.colorScheme === "rose" ? raw.colorScheme : "trex",
   terminalRadius: bounded(raw.terminalRadius, 22, 36),
   terminalMargin: bounded(raw.terminalMargin, 12, 24),
@@ -99,7 +109,8 @@ export const applyDesign = (settings: DesignSettings): void => {
   const root = document.documentElement;
   root.style.setProperty("--terminal-gap-setting", `${clean.terminalMargin}px`);
   root.style.setProperty("--terminal-radius-setting", `${clean.terminalRadius}px`);
-  root.style.setProperty("--terminal-border-color", clean.terminalBorder ? "var(--border)" : "transparent");
+  root.style.setProperty("--terminal-border-color", clean.terminalBorder ? "var(--edge-soft)" : "transparent");
+  root.style.setProperty("--terminal-focus-color", clean.terminalBorder ? "var(--edge-selected)" : "transparent");
   root.style.setProperty("--terminal-shadow", clean.terminalBorder ? "var(--shadow-sm)" : "none");
   root.dataset.glass = glassActive(clean.glass, systemReducesTransparency()) ? "on" : "off";
   root.style.setProperty("--material-tint", `${clean.materialTint}%`);

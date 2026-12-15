@@ -25,17 +25,6 @@
   flex: 1;
   height: auto;
 }
-/* El hilo se desvanece bajo la cabecera flotante: una capa fija, sin máscara
-   sobre el área que se desplaza (no se repinta al hacer scroll). */
-.chat::before {
-  content: "";
-  position: absolute;
-  z-index: var(--z-raised);
-  inset: 0 0 auto;
-  height: var(--chat-header-space, 0px);
-  background: linear-gradient(var(--bg-app) 55%, transparent);
-  pointer-events: none;
-}
 .terminal-host > .chat {
   border-radius: max(0px, calc(var(--terminal-radius) - 1px));
 }
@@ -50,13 +39,11 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
-  scroll-padding-top: calc(var(--chat-header-space, 0px) + 52px);
+  scroll-padding-top: var(--sp-3);
   scroll-padding-bottom: calc(var(--composer-space, 120px) + 16px);
   transition: opacity var(--dur) var(--ease-out);
 }
-/* La barra empieza bajo la cabecera flotante: no pasa por debajo de sus botones, y termina
-   antes de la esquina redondeada de la ventana (sin radio al maximizar ni en Windows). */
-.chat-scroll::-webkit-scrollbar-track { margin: calc(var(--chat-header-space, 0px) + 4px) 0 max(4px, var(--window-radius)); }
+.chat-scroll::-webkit-scrollbar-track { margin: 4px 0 max(4px, var(--window-radius)); }
 /* macOS redondea la ventana por su cuenta, con una curva mayor que la de Windows. */
 :root[data-platform="macos"] .chat-scroll::-webkit-scrollbar-track { margin-bottom: 16px; }
 /* Este scroll va pegado al borde de la ventana: el pulgar visible (4px) queda a 4px del borde, no a 2px. */
@@ -69,9 +56,8 @@
   gap: var(--sp-2-5);
   max-width: var(--chat-width);
   margin: 0 auto;
-  /* El espacio inicial y final viaja con los mensajes, por debajo de las capas
-     flotantes; el área de desplazamiento conserva toda la altura del chat. */
-  padding: calc(var(--chat-header-space, 0px) + 52px) var(--sp-7) calc(var(--composer-space, 120px) + 16px);
+  /* El selector queda fuera del hilo. La caja flotante sí reserva espacio al final. */
+  padding: var(--sp-2) var(--sp-7) calc(var(--composer-space, 120px) + 16px);
 }
 
 /* --- Estado vacío ------------------------------------------------------- */
@@ -79,54 +65,24 @@
   min-height: 100%;
   justify-content: center;
 }
-.chat-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-2-5);
-  padding-bottom: 8vh;
-  text-align: center;
-  animation: chat-rise var(--dur-slow) var(--ease-out) backwards;
-}
-.chat-empty .agent-icon {
-  color: var(--text);
-  margin-bottom: var(--sp-1-5);
-}
-.chat-empty h2 {
-  font-size: var(--fs-2xl);
-  font-weight: var(--fw-medium);
-  letter-spacing: -0.03em;
-}
-.chat-empty p {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-dim);
-  font: var(--fs-sm) var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* --- Mensajes ------------------------------------------------------------ */
-/* Cada turno tuyo es una caja de orden: el eco de la caja donde lo escribiste, con el «❯» en el
-   color de acento. Se distingue de la respuesta por la forma (borde, fondo y sangría propios), no
-   solo por el color, y tiene principio y fin aunque el mensaje sea largo. Debajo del texto, quién
-   y cuándo, y a la derecha lo que se puede hacer con él. */
 .chat-user-group {
-  --user-rule: var(--border-strong);
+  --user-rule: var(--edge-soft);
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
   margin: var(--sp-5) 0 var(--sp-3);
-  padding: var(--sp-3) var(--sp-4) var(--sp-2-5) calc(var(--sp-4) + var(--sp-6));
+  padding: var(--sp-3-5) var(--sp-4) var(--sp-2-5) calc(var(--sp-4) + var(--sp-6));
   border: 1px solid var(--user-rule);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  border-radius: var(--radius-card);
+  background: var(--fill-soft);
 }
 .chat-user-group::before {
   content: "❯";
   position: absolute;
-  top: var(--sp-3);
+  top: var(--sp-3-5);
   left: var(--sp-4);
   color: var(--accent-strong);
   font-family: var(--font-mono);
@@ -449,7 +405,7 @@
   width: min(100%, 340px);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--bg-surface);
   transition: border-color var(--t), background-color var(--t);
 }
@@ -590,9 +546,9 @@
 /* --- Bloques de código ---------------------------------------------------- */
 .chat-code {
   overflow: hidden;
-  border: 1px solid var(--code-edge);
-  border-radius: var(--radius-lg);
-  background: var(--code-bg);
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-card);
+  background: var(--bg-sidebar);
 }
 .chat-code-bar {
   display: flex;
@@ -600,7 +556,7 @@
   justify-content: space-between;
   height: 34px;
   padding: 0 var(--sp-1-5) 0 var(--sp-3);
-  border-bottom: 1px solid var(--code-edge);
+  border-bottom: 1px solid var(--edge-soft);
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
   color: var(--text-muted);
   font-size: var(--fs-xs);
@@ -847,7 +803,7 @@
   overflow: auto;
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--bg-inset);
   font: var(--fs-sm)/1.55 var(--font-mono);
   white-space: pre-wrap;
@@ -981,7 +937,7 @@
   margin: var(--sp-1-5) 0;
   padding: var(--sp-3-5) var(--sp-4);
   border: 1px solid var(--warn-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--bg-surface);
   box-shadow: var(--shadow-1);
   animation: chat-rise var(--dur-slow) var(--ease-out) backwards;
@@ -1144,11 +1100,11 @@
 }
 
 .chat-to-bottom {
-  position: absolute;
-  z-index: 3;
-  bottom: calc(var(--composer-space, 120px) + 10px);
-  left: 50%;
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  width: fit-content;
+  margin: 0 auto var(--sp-2);
+  pointer-events: auto;
   align-items: center;
   gap: var(--sp-1-5);
   height: var(--control-h);
@@ -1161,8 +1117,6 @@
   font: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
-  /* El centrado no comparte transform con la entrada ni con el hover. */
-  translate: -50% 0;
   animation: chat-glass-rise var(--dur) var(--ease-out) backwards;
   transition: transform var(--dur) var(--ease-spring), color var(--t), border-color var(--t);
 }
@@ -1220,7 +1174,7 @@
   width: 52px;
   height: 52px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--bg-inset);
   animation: chat-rise var(--dur) var(--ease-out) backwards;
 }
@@ -1416,7 +1370,7 @@ button.chat-ref-chip:hover {
   gap: var(--sp-2-5);
   padding: var(--sp-3) var(--sp-3) var(--sp-2-5) var(--sp-3-5);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   background: var(--bg-surface);
   box-shadow: var(--shadow-2);
   outline: none;
@@ -1690,9 +1644,7 @@ pre.chat-ask-preview-body {
   padding: 0 var(--sp-6) var(--sp-4);
   pointer-events: none;
 }
-/* El hilo se desvanece sobre la caja de mensaje, como bajo la cabecera: sin este velo el
-   texto llegaba cortado al borde de la caja y chocaba con «Ir al final». Una capa fija
-   y sin desenfoque; deja libre la barra de desplazamiento (12px). */
+/* El degradado suaviza el corte sobre el compositor y deja libre la barra de desplazamiento. */
 .chat-composer-wrap::before {
   content: "";
   position: absolute;
@@ -1707,15 +1659,15 @@ pre.chat-ask-preview-body {
   position: relative;
   max-width: var(--chat-width);
   margin: 0 auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 23px;
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-panel);
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-1);
   pointer-events: auto;
   container: composer / inline-size;
   transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-.chat-dock:has(textarea:focus) { border-color: color-mix(in srgb, var(--text) 32%, var(--bg-surface)); }
+.chat-dock:has(textarea:focus) { border-color: var(--edge-selected); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 5%, transparent); }
 .chat-composer {
   position: relative;
   z-index: var(--z-raised);
@@ -1879,7 +1831,7 @@ pre.chat-ask-preview-body {
   height: 34px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-muted);
   font: inherit;
@@ -2278,9 +2230,7 @@ pre.chat-ask-preview-body {
   .chat-thread { padding-inline: var(--sp-4); padding-bottom: calc(var(--composer-space, 120px) + 12px); }
   .chat-composer-wrap { padding: 0 var(--sp-3) var(--sp-3); }
   .chat-working-hint { display: none; }
-  .chat-empty { padding-bottom: 0; }
-  .chat-empty h2 { font-size: var(--fs-xl); }
-  .chat-dock { border-radius: 19px; }
+  .chat-dock { border-radius: var(--radius-section); }
 }
 @container composer (max-width: 570px) {
   .chat-composer { padding: 15px 16px 0; }
@@ -2403,17 +2353,23 @@ pre.chat-ask-preview-body {
 .chat-browser-capture:hover { border-color: var(--border-strong, var(--border)); }
 .chat-browser-capture:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* --- Panel lateral: equipo, tareas y Git ------------------------------------
-   Un solo panel con pestañas. Contraído, las pestañas flotan arriba a la
-   derecha como la cabecera; abierto, es una columna junto al hilo (o una
-   hoja sobre la caja de mensaje cuando el chat es estrecho). */
-.chat-workspace { display: flex; flex: 1; min-width: 0; min-height: 0; }
+/* El selector ocupa su propia fila, también durante el desplazamiento.
+   Solo un panel abierto con espacio suficiente va al costado del hilo. */
+.chat-workspace {
+  display: flex;
+  flex-direction: column-reverse;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--chat-header-space, 0px);
+}
 .chat-main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .chat-side {
-  position: absolute;
+  position: relative;
   z-index: var(--z-float);
-  top: calc(var(--chat-header-space, 0px) + 10px);
-  right: var(--sp-4);
+  align-self: flex-end;
+  flex: none;
+  margin: 10px var(--sp-4) var(--sp-2) 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2441,7 +2397,7 @@ pre.chat-ask-preview-body {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -2459,8 +2415,8 @@ pre.chat-ask-preview-body {
 .chat-side-tabs .chat-usage-toggle[data-severity="critical"] { --peak: var(--danger-text); }
 .chat-side:not(.is-open) { max-width: calc(100% - 24px); }
 .chat-side:not(.is-open) > .chat-side-tabs {
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-1);
 }
@@ -2490,19 +2446,14 @@ pre.chat-ask-preview-body {
 .chat-side-tabs .chat-side-fold { margin-left: 6px; }
 .chat-side-tabs .chat-side-fold::before { left: -5px; right: auto; }
 .chat-side.is-open {
-  position: relative;
-  top: auto;
-  right: auto;
-  flex: 0 0 var(--chat-panel-width);
-  align-self: flex-start;
   width: var(--chat-panel-width);
-  max-height: calc(100% - var(--chat-header-space, 0px) - 24px);
-  margin: calc(var(--chat-header-space, 0px) + 10px) var(--sp-4) var(--sp-3-5) 0;
+  max-width: calc(100% - 24px);
+  max-height: min(44%, max(98px, calc(100% - var(--composer-space, 120px) - 104px)));
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 21px;
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--radius-panel);
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-1);
   pointer-events: auto;
   animation: chat-side-in var(--dur) var(--ease-out);
 }
@@ -2555,33 +2506,31 @@ pre.chat-ask-preview-body {
 .chat-side .chat-task-panel > header > .icon-btn:last-child,
 .chat-side .chat-git-panel .git-heading-actions > .icon-btn:last-child { display: none; }
 
-/* Medio: el panel flota sobre el hilo, a la derecha, sin tapar la caja. */
+@container chat (width > 760px) {
+  .chat.has-side .chat-workspace { flex-direction: row; gap: var(--sp-1); }
+  .chat.has-side .chat-thread { padding-top: var(--sp-4); }
+  .chat-side.is-open {
+    align-self: flex-start;
+    max-height: calc(100% - 24px);
+    margin-bottom: var(--sp-3-5);
+  }
+}
 @container chat (max-width: 760px) {
-  .chat-side.is-open {
-    position: absolute;
-    top: calc(var(--chat-header-space, 0px) + 10px);
-    right: var(--sp-3);
-    width: min(var(--chat-panel-width), calc(100% - 24px));
-    max-height: calc(100% - var(--chat-header-space, 0px) - var(--composer-space, 120px) - 28px);
-    margin: 0;
-    box-shadow: var(--shadow-3);
-  }
+  .chat-side { margin-right: var(--sp-3); }
+  .chat-side.is-open { width: calc(100% - 24px); }
 }
-/* Estrecho: hoja inferior de lado a lado, justo encima de la caja de mensaje. */
-@container chat (max-width: 560px) {
-  .chat-side { right: var(--sp-3); }
-  .chat-side.is-open {
-    top: auto;
-    right: var(--sp-2);
-    bottom: calc(var(--composer-space, 120px) + 4px);
-    left: var(--sp-2);
-    width: auto;
-    max-height: min(52%, calc(100% - var(--chat-header-space, 0px) - var(--composer-space, 120px) - 24px));
-    box-shadow: var(--shadow-4);
-    animation-name: chat-sheet-in;
-  }
+@container chat (max-width: 340px) {
+  .chat-side.is-open .chat-side-label { display: none; }
+  .chat-side.is-open .chat-side-tabs { padding-inline: 4px; gap: 0; }
+  .chat-side.is-open .chat-side-tabs > button[aria-expanded="true"] { padding-inline: 6px; }
+  .chat-side-tabs .chat-side-fold { margin-left: 2px; }
+  .chat-side-tabs .chat-side-fold::before { display: none; }
 }
-@keyframes chat-sheet-in { from { opacity: 0; transform: translateY(10px); } }
+@container chat (max-width: 275px) {
+  .chat-side:not(.is-open) .chat-usage-peak { display: none; }
+  .chat-side-tabs { overflow-x: auto; }
+  .chat-side:not(.is-open) .chat-usage-toggle:has(small) { padding: 0 9px; }
+}
 @media (prefers-reduced-motion: reduce) { .chat-side.is-open { animation: none; } }
 
 /* El agente está manejando tus aplicaciones (control por accesibilidad): el

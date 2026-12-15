@@ -21,7 +21,7 @@
   padding: 0 var(--sp-3-5);
   gap: var(--sp-2-5);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--bg-inset);
   box-shadow: none;
   color: var(--text-muted);
@@ -63,7 +63,7 @@
   font-family: var(--font-ui);
 }
 .command-dialog .command-result:hover { background: var(--hover); }
-.command-dialog .command-result.selected { border-color: var(--border); background: var(--session-selected); }
+.command-dialog .command-result.selected { border-color: transparent; background: var(--fill-selected); }
 .command-dialog .command-result > .row-pointer { left: var(--sp-1); }
 /* El icono va suelto, sin recuadro de color. */
 .command-dialog .command-result > .command-icon { display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-muted); }

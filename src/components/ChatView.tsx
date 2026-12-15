@@ -49,6 +49,7 @@ import type { AgentWorkflow } from "../agentWorkflow";
 import { dispatchQueuedMessage, INBOX_WAKE, type QueuedMessage } from "../messageQueue";
 import { createHandoffContext, type HandoffContext, type HandoffReference } from "../handoff";
 import AgentIcon from "./AgentIcon";
+import { ChatGreeting } from "./chat/ChatGreeting";
 import Select, { type SelectOption } from "./Select";
 import { useDictation } from "../hooks/useDictation";
 import type { VoiceDictated } from "../voice";
@@ -484,11 +485,13 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     if (!thread || !scroller) return;
     const observer = new ResizeObserver(() => { if (stickRef.current) scroller.scrollTop = scroller.scrollHeight; });
     observer.observe(thread);
+    observer.observe(scroller);
     return () => observer.disconnect();
   }, []);
 
-  // La caja de mensaje flota sobre el hilo. Su medida solo reserva el final
-  // del contenido; no recorta la superficie por la que se desplazan los mensajes.
+  // El alto reservado también limita el panel de uso en ventanas estrechas.
+  // Escribirlo fuera de la entrega de ResizeObserver evita volver a medir
+  // el hilo dentro del mismo ciclo al mostrar «Ir al final».
   useLayoutEffect(() => {
     const composer = composerRef.current, root = rootRef.current;
     if (!composer || !root) return;
@@ -497,10 +500,20 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       const scroller = scrollRef.current;
       if (scroller && stickRef.current) scroller.scrollTop = scroller.scrollHeight;
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(composer);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    });
     measure();
-    return () => observer.disconnect();
+    observer.observe(composer);
+    return () => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   // Deja un píxel para el redondeo de fuentes y del escalado de Windows.
@@ -1673,11 +1686,9 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
             </div>
           </div>
         </div>}
-        {empty && !handoffPending && (props.emptyState ? <ChatWelcome content={props.emptyState} provider={provider} /> : <div className="chat-empty">
-          <AgentIcon kind={provider} size={30} activity={activity} />
-          <h2>¿En qué trabajamos en {projectName}?</h2>
-          <p>{cwd}</p>
-        </div>)}
+        {empty && !handoffPending && (props.emptyState ? <ChatWelcome content={props.emptyState} provider={provider} /> : <ChatGreeting
+          variant={settings.chatWelcome} projectName={projectName} cwd={cwd} provider={provider} activity={activity}
+        />)}
         {threadStart > 0 && <button type="button" className="chat-earlier" onClick={showEarlier}>
           Mostrar mensajes anteriores
         </button>}
@@ -1726,11 +1737,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       </SharedFilesContext.Provider>
     </div>
 
-    {!atBottom && !empty && <button type="button" className="chat-to-bottom" onClick={scrollToBottom}>
-      <ArrowDownIcon size={13} /> Ir al final
-    </button>}
-
     <div className="chat-composer-wrap" ref={composerRef}>
+     {!atBottom && !empty && <button type="button" className="chat-to-bottom" onClick={scrollToBottom}>
+       <ArrowDownIcon size={13} /> Ir al final
+     </button>}
      <div className="chat-composer-accessories">
       {props.composerLead && <ComposerPanel label="Planificación" title="Planificación y ejecución" icon={<MapIcon size={13} />}>{props.composerLead}</ComposerPanel>}
       <BackgroundTerminals owners={terminalOwners} />

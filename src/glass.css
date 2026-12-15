@@ -42,17 +42,12 @@
   background: var(--material-layer);
   box-shadow: inset 1px 0 0 var(--border-subtle);
 }
-/* El hilo se desvanece bajo la cabecera y sobre la caja de mensaje. Sin material lo hace
-   un velo del color del fondo; aquí el fondo es el material, y ese velo opaco se veía
-   como dos franjas oscuras. Se cambia por una máscara sobre el propio hilo: lo que se
-   desvanece es el texto, y detrás sigue el material. */
-:root[data-material]:not([data-material="none"]) .chat::before,
+/* Con material, el hilo se desvanece sobre la caja sin pintar una franja opaca. */
 :root[data-material]:not([data-material="none"]) .chat-composer-wrap::before { content: none; }
 :root[data-material]:not([data-material="none"]) .chat-scroll {
-  --thread-top: var(--chat-header-space, 0px);
   --thread-bottom: calc(100% - var(--composer-space, 120px));
-  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--thread-top) * .45), #000 var(--thread-top), #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
-  mask-image: linear-gradient(to bottom, transparent calc(var(--thread-top) * .45), #000 var(--thread-top), #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--thread-bottom) - 28px), transparent calc(var(--thread-bottom) + 8px));
 }
 /* La caja de tus mensajes deja ver un poco el material, sin desenfoque: se desplaza con el hilo. */
 :root[data-material]:not([data-material="none"]) .chat-user-group {

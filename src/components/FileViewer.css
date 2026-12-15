@@ -27,8 +27,8 @@
   width: min(1120px, 100%);
   height: min(940px, 100%);
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border: 1px solid var(--edge-floating);
+  border-radius: var(--radius-panel);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-4);
   transform: translate3d(0, calc((1 - var(--file-viewer-fade)) * 10px), 0) scale(calc(.985 + .015 * var(--file-viewer-fade)));
@@ -98,7 +98,7 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-dim);
   cursor: pointer;
