@@ -1145,6 +1145,20 @@ mod tests {
     }
 
     #[test]
+    fn long_accessibility_sessions_accept_reads_and_actions_without_a_call_quota() {
+        // Echo is an in-memory engine. No OS window or keyboard is used.
+        let requests: Vec<_> = (1..=2050).map(|id| {
+            let name = if id % 2 == 0 { "a11y_toggle" } else { "a11y_list_windows" };
+            json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":{}}})
+        }).collect();
+        let (replies, calls) = run("full", &requests);
+        assert_eq!(calls.len(), requests.len());
+        assert_eq!(replies.len(), requests.len());
+        assert!(replies.iter().all(|reply| reply["result"]["isError"] == false));
+        assert_eq!(calls.last().unwrap(), "toggle");
+    }
+
+    #[test]
     fn plan_publishes_only_reads_and_shortcuts_need_the_setting() {
         assert!(READ_TOOLS.iter().all(|tool| !ACTION_TOOLS.contains(tool)));
         let huge = clip_result("é".repeat(MAX_RESULT_CHARS + 10));

@@ -131,6 +131,7 @@ pub fn spec(mode: &str, cwd: PathBuf, instructions: String) -> Spec {
         uncertain_error: || AppsUncertain.into(),
         cwd,
         no_replay: &[],
+        rotate_replies: false,
         // Blender calls are quick and ordered (look, act, look): run them in sequence instead of rejecting.
         queue: mode == "plan" || mode == "full",
     }

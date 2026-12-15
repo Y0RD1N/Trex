@@ -1,11 +1,12 @@
 //! Per-process MCP adapter around a `ToolProvider`. Reads cancellation and EOF while a tool
-//! is running, replays a repeated request id instead of running it twice, and never starts a
+//! is running, never executes a completed request id twice, and never starts a
 //! second operation on top of a running one (it rejects it, or queues it when asked to).
 use crate::tools::ToolProvider;
 use anyhow::{ensure, Result};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     io::{self, BufRead, Write},
     path::PathBuf,
     sync::Arc,
@@ -14,7 +15,100 @@ use std::{
 use tokio_util::sync::CancellationToken;
 const MAX_FRAME: usize = 64 * 1024;
 const MAX_CACHED_BYTES: usize = 16 * 1024 * 1024;
-const MAX_CALLS: usize = 1024;
+const MAX_CACHED_REPLIES: usize = 1024;
+
+/// Keep old IDs recognizable without retaining their arguments, text or images.
+/// Increasing integer IDs cost one range for an entire session. Other IDs keep
+/// only a fingerprint, so even a very long string never becomes a permanent key.
+#[derive(Default)]
+struct RetiredIds {
+    ranges: BTreeMap<u64, u64>,
+    other: HashSet<[u8; 32]>,
+}
+
+impl RetiredIds {
+    fn contains(&self, id: &Value, key: &str) -> bool {
+        match id.as_u64() {
+            Some(n) => self.ranges.range(..=n).next_back().is_some_and(|(_, end)| *end >= n),
+            None => {
+                let digest: [u8; 32] = Sha256::digest(key).into();
+                self.other.contains(&digest)
+            }
+        }
+    }
+
+    fn insert(&mut self, id: &Value, key: &str) {
+        let Some(n) = id.as_u64() else {
+            self.other.insert(Sha256::digest(key).into());
+            return;
+        };
+        let mut start = n;
+        if let Some((&lo, &hi)) = self.ranges.range(..=n).next_back() {
+            if hi >= n {
+                return;
+            }
+            if hi.checked_add(1) == Some(n) {
+                start = lo;
+            }
+        }
+        let end = n.checked_add(1).and_then(|next| self.ranges.remove(&next)).unwrap_or(n);
+        self.ranges.insert(start, end);
+    }
+}
+
+#[derive(Default)]
+struct ReplyCache {
+    rotate: bool,
+    replies: HashMap<String, (Value, Value)>,
+    order: VecDeque<(String, usize)>,
+    bytes: usize,
+    retired: RetiredIds,
+}
+
+impl ReplyCache {
+    fn new(rotate: bool) -> Self {
+        Self { rotate, ..Self::default() }
+    }
+
+    fn lookup(&self, request: &Value) -> Option<Value> {
+        let id = &request["id"];
+        let key = id.to_string();
+        if let Some((prior, response)) = self.replies.get(&key) {
+            return Some(if prior == request {
+                response.clone()
+            } else {
+                error(id.clone(), -32600, "Tool request ID was already used with different arguments")
+            });
+        }
+        self.retired.contains(id, &key).then(|| error(id.clone(), -32600,
+            "Tool request ID already completed. The reply expired. Inspect the current state before continuing."))
+    }
+
+    fn remember(&mut self, request: Value, reply: Value) {
+        let key = request["id"].to_string();
+        let size = request.to_string().len() + reply.to_string().len();
+        if self.rotate {
+            if size > MAX_CACHED_BYTES {
+                self.retired.insert(&request["id"], &key);
+                return;
+            }
+            while self.replies.len() >= MAX_CACHED_REPLIES || self.bytes + size > MAX_CACHED_BYTES {
+                let (old, bytes) = self.order.pop_front().expect("every rotating reply has a size");
+                let (prior, _) = self.replies.remove(&old).expect("every queued ID has a reply");
+                self.bytes -= bytes;
+                self.retired.insert(&prior["id"], &old);
+            }
+            self.order.push_back((key.clone(), size));
+        }
+        self.bytes += size;
+        self.replies.insert(key, (request, reply));
+    }
+
+    fn can_accept(&self) -> bool {
+        self.rotate || (self.replies.len() < MAX_CACHED_REPLIES
+            && self.bytes < MAX_CACHED_BYTES - MAX_FRAME - 4096)
+    }
+}
 
 fn frame(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
@@ -93,6 +187,8 @@ pub struct Spec {
     pub cwd: PathBuf,
     /// Tools whose answer is never replayed from the cache (an image was already delivered).
     pub no_replay: &'static [&'static str],
+    /// Discard old responses instead of requiring the entire session to stay replayable.
+    pub rotate_replies: bool,
     /// Run overlapping calls one after another instead of rejecting them.
     pub queue: bool,
 }
@@ -138,8 +234,7 @@ pub async fn serve(provider: Arc<dyn ToolProvider>, spec: Spec, mode: &str) -> R
     });
     let stdout = io::stdout();
     let mut output = stdout.lock();
-    let mut cache: HashMap<String, (Value, Value)> = HashMap::new();
-    let mut cache_bytes = 0usize;
+    let mut cache = ReplyCache::new(spec.rotate_replies);
     let mut active: Option<Pending> = None;
     let mut queued: VecDeque<Value> = VecDeque::new();
     loop {
@@ -158,8 +253,7 @@ pub async fn serve(provider: Arc<dyn ToolProvider>, spec: Spec, mode: &str) -> R
                 let cached = if spec.no_replay.contains(&name.as_str()) || image {
                     json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":"This image response was already delivered; call the tool again with a new request ID."}],"isError":true}})
                 } else { response.clone() };
-                cache_bytes += cached.to_string().len() + pending.request.to_string().len();
-                cache.insert(id.to_string(), (pending.request, cached));
+                cache.remember(pending.request, cached);
                 write(&mut output, &response)?;
                 if let Some(next) = queued.pop_front() {
                     active = Some(start(&provider, &spec, mode, next));
@@ -191,14 +285,14 @@ pub async fn serve(provider: Arc<dyn ToolProvider>, spec: Spec, mode: &str) -> R
                     json!({"jsonrpc":"2.0","id":id,"result":{"tools":tools}})
                 }
                 else if method == "tools/call" {
-                    if let Some((prior, response)) = cache.get(&id.to_string()) {
-                        if prior == &request { response.clone() } else { error(id.clone(), -32600, "Tool request ID was already used with different arguments") }
+                    if let Some(response) = cache.lookup(&request) {
+                        response
                     } else if let Some(pending) = &active {
                         if pending.request == request || queued.contains(&request) { continue; }
                         if pending.request["id"] == id || queued.iter().any(|waiting| waiting["id"] == id) { error(id.clone(), -32600, "Tool request ID was already used with different arguments") }
                         else if spec.queue && queued.len() < MAX_QUEUED { queued.push_back(request); continue; }
                         else { error(id.clone(), -32001, &format!("{} operation in progress; this request was not started", spec.label)) }
-                    } else if cache.len() >= MAX_CALLS || cache_bytes >= MAX_CACHED_BYTES - MAX_FRAME - 4096 {
+                    } else if !cache.can_accept() {
                         error(id.clone(), -32000, &format!("{} session operation limit reached; restart the session", spec.label))
                     } else {
                         active = Some(start(&provider, &spec, mode, request));
@@ -214,4 +308,61 @@ pub async fn serve(provider: Arc<dyn ToolProvider>, spec: Spec, mode: &str) -> R
         let _ = tokio::time::timeout(Duration::from_secs(2), &mut pending.work).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotation_compacts_old_numbers_without_claiming_unused_ids() {
+        let mut ids = RetiredIds::default();
+        for n in [3, 1, 2, 5, 0, u64::MAX, u64::MAX - 1] {
+            ids.insert(&json!(n), &n.to_string());
+        }
+        assert_eq!(ids.ranges.len(), 3);
+        assert!(ids.contains(&json!(0), "0"));
+        assert!(ids.contains(&json!(3), "3"));
+        assert!(!ids.contains(&json!(4), "4"));
+        assert!(ids.contains(&json!(u64::MAX), &u64::MAX.to_string()));
+        assert!(!ids.contains(&json!("3"), r#""3""#));
+    }
+
+    #[test]
+    fn large_replies_rotate_without_reexecuting_evicted_calls() {
+        let mut cache = ReplyCache::new(true);
+        let old = json!({"id":"old", "params":{"name":"desktop_click"}});
+        let current = json!({"id":4});
+        let response = json!({"text":"x".repeat(256 * 1024)});
+        cache.remember(old.clone(), response.clone());
+        for n in 5..80 {
+            cache.remember(json!({"id":n}), response.clone());
+            assert!(cache.bytes <= MAX_CACHED_BYTES && cache.can_accept());
+        }
+        assert_eq!(cache.lookup(&old).unwrap()["error"]["code"], -32600);
+        assert!(cache.lookup(&current).is_none());
+        cache.remember(current.clone(), json!({"done":true}));
+        assert_eq!(cache.lookup(&current).unwrap()["done"], true);
+        assert_eq!(cache.lookup(&json!({"id":4,"params":{}})).unwrap()["error"]["code"], -32600);
+    }
+
+    #[test]
+    fn oversized_single_reply_does_not_clear_other_replies_or_disable_rotation() {
+        let mut cache = ReplyCache::new(true);
+        cache.remember(json!({"id":1}), json!(1));
+        cache.remember(json!({"id":2}), Value::String("x".repeat(MAX_CACHED_BYTES)));
+        assert_eq!(cache.lookup(&json!({"id":1})), Some(json!(1)));
+        assert_eq!(cache.lookup(&json!({"id":2})).unwrap()["error"]["code"], -32600);
+        assert!(cache.can_accept());
+    }
+
+    #[test]
+    fn apps_keep_their_existing_full_replay_policy() {
+        let mut cache = ReplyCache::new(false);
+        for n in 0..MAX_CACHED_REPLIES {
+            cache.remember(json!({"id":n}), json!(n));
+        }
+        assert!(!cache.can_accept());
+        assert_eq!(cache.lookup(&json!({"id":0})), Some(json!(0)));
+    }
 }

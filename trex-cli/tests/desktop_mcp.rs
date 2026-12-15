@@ -118,6 +118,21 @@ fn fast_mode_is_bound_at_startup_and_does_not_grant_input() {
 }
 
 #[test]
+fn long_desktop_session_keeps_accepting_fresh_calls_without_repeating_old_ones() {
+    let mut server = Server::start("plan");
+    let wait = json!({"name":"desktop_wait","arguments":{"milliseconds":0}});
+    for id in 1..=1030 {
+        let reply = server.call(id, "tools/call", wait.clone());
+        assert_eq!(reply["result"]["isError"], false, "call {id}: {reply}");
+    }
+    let expired = server.call(1, "tools/call", wait.clone());
+    assert_eq!(expired["error"]["code"], -32600);
+    let conflict = server.call(1, "tools/call", json!({"name":"desktop_status"}));
+    assert_eq!(conflict["error"]["code"], -32600);
+    assert_eq!(server.call(1031, "tools/call", wait)["result"]["isError"], false);
+}
+
+#[test]
 fn planning_is_fixed_and_requests_are_deduplicated() {
     let mut server = Server::start("plan");
     let init=server.call(1,"initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}));

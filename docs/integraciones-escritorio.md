@@ -58,19 +58,38 @@ no se sustituye esta verificación por una afirmación de uso real de modelos de
 
 ## Control de la computadora
 
-Activa la opción en Ajustes y abre una nueva sesión de Trex API, Claude Code o
-Codex. Claude y Codex reciben un servidor MCP local con el modo fijado al
-arrancar: observar en planificación y entrada en los demás modos, sujeta a
-sus permisos. Ambos confirman las herramientas disponibles antes de enviar.
-El servidor no repite operaciones que usen el mismo identificador. Desactivar la
-opción no revoca sesiones ya abiertas: ciérralas para retirarles el acceso. La
-captura se entrega al proveedor del modelo. En Trex API, requiere visión
-confirmada; las acciones de entrada no se ofrecen cuando esa capacidad es
-desconocida, y las imágenes se guardan en el almacén privado de artefactos. Cada acción consume
-la captura previa. El modo de planificación solo permite capturar. El soporte
-actual cubre la pantalla principal en Windows y la pantalla raíz X11 en Linux;
-Wayland se rechaza explícitamente, sin usar XWayland como sustituto. Se probó
-en una pantalla X11 virtual; Windows y múltiples monitores siguen sin verificar.
+Activa la opción en Ajustes → Conexiones → Integraciones y abre una nueva
+sesión de Trex API, Claude Code o Codex. Claude y Codex reciben un servidor MCP
+local con el modo fijado al arrancar. El modo de planificación solo ofrece
+herramientas de lectura. Los demás modos permiten enviar entradas según los
+permisos del agente. Ambos clientes confirman las herramientas disponibles
+antes de enviar. Para retirar el acceso, desactiva la opción y cierra las
+sesiones que ya estaban abiertas.
+
+La captura se entrega al proveedor del modelo. Trex API requiere visión
+confirmada para ofrecer las acciones de entrada y guarda las imágenes en el
+almacén privado de artefactos. Las pruebas de captura incluyen una pantalla
+X11 virtual y la pantalla principal en Windows.
+
+### Sesiones largas
+
+Los servidores MCP de escritorio y accesibilidad admiten nuevas operaciones
+durante toda la sesión. Cada petición debe llevar un identificador nuevo.
+En Windows, para actualizar una instalación anterior, cierra Trex desde la
+bandeja del sistema y ejecuta el instalador con **Instalar Trex CLI** marcado.
+Si el asistente detecta la misma versión, elige **Add/Reinstall components**.
+Abre un chat nuevo para iniciar el servidor actualizado.
+
+El escritorio guarda hasta 1.024 respuestas recientes con un presupuesto de
+16 MiB para las solicitudes y respuestas serializadas. Cuando se llena la
+caché, descarta primero las más antiguas. Los identificadores retirados se
+recuerdan por rangos numéricos o por huellas digitales hasta cerrar el proceso.
+Así, dentro de la misma sesión, repetir un identificador no duplica un clic.
+Si la respuesta ya caducó, comprueba el estado de la ventana antes de continuar.
+
+El servidor de accesibilidad procesa sus solicitudes por separado. Ambos
+controles conservan la comprobación de permisos, la vigencia de capturas o
+referencias y los límites de cada lote. Puedes enviar más lotes en el mismo chat.
 
 ### Visor en pantalla (Windows)
 
@@ -174,7 +193,7 @@ Integración independiente del control de computadora: la persona activa la que
 quiera usar (o las dos) y ninguna se presenta al agente como preferida. Los
 agentes manejan las aplicaciones a través del árbol de accesibilidad del sistema
 (UI Automation en Windows, AT-SPI en Linux, AXUIElement en macOS), sin mover el ratón ni escribir con el teclado de la
-persona. Se activa en Ajustes → Integraciones para los chats nuevos, los
+persona. Se activa en Ajustes → Conexiones → Integraciones para los chats nuevos, los
 equipos y las salas, donde también se decide si se permiten atajos de teclado.
 
 Cada chat arranca su propio servidor, `trex-agent a11y-mcp --mode plan|full`

@@ -24,6 +24,7 @@ pub async fn serve(mode: &str, fast: bool, assist: bool) -> Result<()> {
         uncertain_error: || DesktopUncertain.into(),
         cwd: PathBuf::from("."),
         no_replay: &["desktop_screenshot"],
+        rotate_replies: true,
         queue: false,
     };
     let shared: Arc<dyn ToolProvider> = provider.clone();
