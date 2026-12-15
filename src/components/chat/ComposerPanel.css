@@ -32,7 +32,6 @@
 .composer-tab-alert { display: grid; flex-shrink: 0; place-items: center; color: var(--danger-text); }
 /* El panel se abre hacia arriba: el galón apunta arriba para desplegar y abajo para recoger. */
 .composer-tab-caret { display: grid; flex-shrink: 0; place-items: center; color: var(--text-dim); }
-.composer-tab-live { flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .composer-panel {
   position: fixed;
   z-index: var(--z-popover);

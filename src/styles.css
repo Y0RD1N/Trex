@@ -311,7 +311,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
   from { -webkit-mask-position: 0 0; mask-position: 0 0; }
   to { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
 }
-.loader, .spinner, .chat-spinner, .glyph-spin, .chat-working-dot {
+.loader, .spinner, .chat-spinner, .glyph-spin, .activity-mark {
   display: inline-block;
   flex: 0 0 auto;
   /* Tamaño natural del dibujo (11 celdas): a escala entera los arañazos salen nítidos. */
@@ -324,7 +324,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 .loader-lg { width: 55px; height: 55px; }
 .spinner { color: var(--text-muted); }
-.chat-spinner, .chat-working-dot { color: var(--accent-strong); }
+.chat-spinner, .activity-mark { color: var(--accent-strong); }
 @keyframes trex-spin { to { transform: rotate(360deg); } }
 
 /* Desplegables <details>: el galón del set en lugar del triángulo del navegador; gira al abrir. */
@@ -916,9 +916,9 @@ body.dragging-sidebar .sidebar { transition: none; }
 .session-row:hover { background: var(--hover); color: var(--text-muted); }
 .session-row.active { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--text); }
 .session-row.active .session-kind { opacity: 1; color: var(--accent-strong); }
-.session-working { position: absolute; right: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-strong); }
-.session-row:is(:hover, :focus-within, :has([data-dialog-anchor])) .session-working { visibility: hidden; }
-@media (hover: none) { .session-working { display: none; } }
+.session-row > .activity-mark { position: absolute; right: 11px; pointer-events: none; }
+.session-row:is(:hover, :focus-within, :has([data-dialog-anchor])) > .activity-mark { visibility: hidden; }
+@media (hover: none) { .session-row > .activity-mark { display: none; } }
 .session-select {
   flex: 1;
   display: flex;

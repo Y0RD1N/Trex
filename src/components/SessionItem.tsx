@@ -65,7 +65,7 @@ export default function SessionItem({ tab, reorder, active, branchToggle, branch
           {tab.exited && <span className="session-ended" aria-label="Proceso finalizado" />}
         </button>
       )}
-      {activity === "working" && <span className="session-working" aria-hidden="true" />}
+      {activity === "working" && <span className="activity-mark" aria-hidden="true" />}
       <button
         type="button"
         className="session-close"

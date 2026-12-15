@@ -1673,22 +1673,24 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           : (current + tabs.length + (event.key === "ArrowRight" ? 1 : -1)) % tabs.length;
         tabs[next].focus({ preventScroll: true });
       }}>
-      {props.toolbar && <button ref={teamToggle} type="button" className={`chat-side-tab chat-team-toggle tip-below${running ? " is-live" : ""}`} aria-label="Equipo"
+      {props.toolbar && <button ref={teamToggle} type="button" className="chat-side-tab chat-team-toggle tip-below" aria-label="Equipo"
         data-tip={sideTip("team", "Equipo")} aria-expanded={activeSide === "team"} aria-controls={activeSide === "team" ? `team-${sessionId}` : undefined}
         onClick={() => toggleSide("team")}>
-        <ProfilesIcon size={18} /><span className="chat-side-label">Equipo</span></button>}
+        <ProfilesIcon size={18} /><span className="chat-side-label">Equipo</span>
+        {running && activeSide !== "team" && <span className="activity-mark" aria-hidden="true" />}</button>}
       <UsageToggle ref={usageToggle} profiles={props.settings.profiles} expanded={usageOpen} controls={usageOpen ? `usage-${sessionId}` : undefined}
         onClick={() => toggleSide("usage")} />
       <button ref={taskToggle} type="button" className="chat-task-toggle tip-below" aria-label={tasks.length ? `Tareas: ${tasksDone} de ${tasks.length} completadas` : "Tareas"}
         data-tip={sideTip("tasks", tasks.length ? `Tareas · ${tasksDone} de ${tasks.length}` : "Tareas")} aria-expanded={tasksOpen} aria-controls={tasksOpen ? `tasks-${sessionId}` : undefined}
         onClick={() => toggleSide("tasks")}>
         <ListIcon size={18} /><span className="chat-side-label">Tareas</span>{tasks.length > 0 && <small>{tasksDone}/{tasks.length}</small>}</button>
-      {peers.length > 0 && <button ref={peersToggle} type="button" className={`chat-task-toggle chat-peers-toggle tip-below${peers.some(peer => peer.working) ? " is-live" : ""}`}
+      {peers.length > 0 && <button ref={peersToggle} type="button" className="chat-task-toggle chat-peers-toggle tip-below"
         data-tip={sideTip("peers", peers.length === 1 ? "Sesiones · otra sesión en este proyecto" : `Sesiones · ${peers.length} más en este proyecto`)}
         aria-label={peers.length === 1 ? "Sesiones: otra sesión trabaja en este proyecto" : `Sesiones: ${peers.length} sesiones más trabajan en este proyecto`}
         aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
         onClick={() => toggleSide("peers")}>
-        <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small></button>}
+        <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small>
+        {!peersOpen && peers.some(peer => peer.working) && <span className="activity-mark" aria-hidden="true" />}</button>}
       {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
         aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
         onClick={() => toggleSide("git")}>
@@ -1750,7 +1752,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         </button>}
         {rows}
         {running && permissions === 0 && <div className={`chat-working${controlling ? " is-controlling" : ""}`} role="status">
-          <span className="chat-working-dot" aria-hidden="true" />
+          <span className="activity-mark" aria-hidden="true" />
           <span className="chat-working-label">{controlling ? `Manejando ${controlling.app ?? "tus aplicaciones"}…` : thinking ? "Pensando…" : "Trabajando…"}</span>
           {state.turnStartedAt !== null && <WorkingTime since={state.turnStartedAt} live={visible} />}
           {state.turnStartedAt !== null && <span className="chat-working-since">desde las {formatClock(state.turnStartedAt, props.settings.timeFormat)}</span>}

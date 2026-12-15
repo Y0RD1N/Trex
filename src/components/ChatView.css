@@ -2281,13 +2281,10 @@ pre.chat-ask-preview-body {
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-working-dot::after,
   .chat-working-label,
   .chat-spinner { animation-duration: 0s; animation-iteration-count: 1; }
-  .chat-working-dot::after { display: none; }
   .chat-working-label { color: var(--text-muted); }
 }
-:root[data-motion="reduced"] .chat-working-dot::after,
 :root[data-motion="reduced"] .chat-working-label,
 :root[data-motion="reduced"] .chat-empty,
 :root[data-motion="reduced"] .chat-user-group,
@@ -2492,7 +2489,14 @@ pre.chat-ask-preview-body {
 .chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) { padding-inline: 8px; gap: 1px; }
 .chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) > button:not([aria-expanded="true"]) { flex-basis: 29px; }
 .chat-side.is-open > .chat-side-tabs:has(> :nth-child(7)) > button[aria-expanded="true"] { padding-inline: 7px; gap: 5px; }
-.chat-side-tabs > button.is-live[aria-expanded="false"]::after,
+/* Deja libre la esquina del arañazo incluso en las pestañas de 26 px. */
+.chat-side-tabs > button:has(> .activity-mark) > svg { translate: -2px 2px; }
+.chat-side-tabs > button > .activity-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
 .chat-side.is-open .chat-usage-toggle:not([data-severity="normal"])[aria-expanded="false"]::after {
   content: "";
   position: absolute;

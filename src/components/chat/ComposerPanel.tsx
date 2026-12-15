@@ -95,7 +95,7 @@ export default function ComposerPanel({ label, title, icon, count, detail, atten
     {visible && <button ref={trigger} type="button" className={`composer-tab${attention ? " needs-attention" : ""}`}
       aria-expanded={open} aria-controls={id} aria-label={`${label}${count !== undefined ? `: ${count}` : ""}${attention ? ", requiere atención" : ""}`}
       onClick={() => change.current(!open)}>
-      <span className="composer-tab-glyph" aria-hidden="true">{icon}</span>{live && <span className="composer-tab-live" aria-hidden="true" />}
+      <span className="composer-tab-glyph" aria-hidden="true">{icon}</span>{live && <span className="activity-mark" aria-hidden="true" />}
       <span>{label}</span>{count !== undefined && <span className="composer-tab-count">{count}</span>}
       {attention && <span className="composer-tab-alert" aria-hidden="true"><AlertIcon size={12} /></span>}
       <span className="composer-tab-caret" aria-hidden="true"><ChevronIcon size={10} strokeWidth={2} direction={open ? "down" : "up"} /></span>
