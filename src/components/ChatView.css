@@ -1666,7 +1666,6 @@ pre.chat-ask-preview-body {
   container: composer / inline-size;
   transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-.chat-dock:has(textarea:focus) { border-color: var(--edge-selected); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 5%, transparent); }
 .chat-composer {
   position: relative;
   z-index: var(--z-raised);
