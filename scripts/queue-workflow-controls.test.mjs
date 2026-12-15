@@ -43,6 +43,8 @@ let currentHost;
 const react = Object.fromEntries(["useRef", "useState", "useReducer", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
   .map(name => [name, (...args) => currentHost[name](...args)]));
 react.memo = component => component;
+let nextId = 0;
+react.useId = () => react.useMemo(() => `test-${++nextId}`, []);
 // The offline host renders synchronously: the deferred value is the current one.
 react.useDeferredValue = value => value;
 const jsx = (type, props, key) => ({ type, props: props ?? {}, key });
@@ -537,7 +539,11 @@ test("the composer keeps manual dictation edits and sends only after the last ph
   event("partial", "abre GitHub y revisa");
   tree = render();
   assert.equal(field(tree).value, "abre GitHub y revisa");
-  const submit = find(tree, node => node.type === "form").props.onSubmit;
+  const form = find(tree, node => node.type === "form").props;
+  const button = find(tree, node => node.type === "button" && node.props.type === "submit").props;
+  assert.ok(form.id);
+  assert.equal(button.form, form.id, "la barra envía el formulario de la sesión activa");
+  const submit = form.onSubmit;
   submit({ preventDefault: noop });
   submit({ preventDefault: noop });
   await flush();

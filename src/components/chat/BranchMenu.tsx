@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { createGitBranch, formatError, listGitBranches, switchGitBranch, type GitBranchInfo, type GitBranches } from "../../api";
 import DropdownMenu from "../DropdownMenu";
 import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, PlusIcon, RefreshIcon, SearchIcon } from "../Icons";
@@ -7,7 +7,9 @@ import "./BranchMenu.css";
 
 export const GIT_BRANCH_CHANGED = "trex:git-branch-changed";
 
-function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage }: {
+function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage, external }: {
+  /** El compositor comparte el botón de uso. El panel de Git conserva su propio botón. */
+  external?: { triggerRef: RefObject<HTMLButtonElement | null>; open: Ref<() => void> };
   cwd: string;
   branch: string;
   busy: boolean;
@@ -16,7 +18,8 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage }: {
   onMessage: (message: string) => void;
 }) {
   const id = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const localRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = external?.triggerRef ?? localRef;
   const searchRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -75,6 +78,7 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage }: {
     setAnchor({ element: triggerRef.current! });
     void refresh();
   };
+  useImperativeHandle(external?.open, () => open);
   const close = (): void => {
     setAnchor(null);
     triggerRef.current?.focus({ preventScroll: true });
@@ -127,12 +131,12 @@ function BranchMenu({ cwd, branch, busy, visible, onChange, onMessage }: {
   };
 
   return <>
-    <button type="button" ref={triggerRef} className="chat-tray-info chat-branch-trigger" aria-haspopup="dialog"
+    {!external && <button type="button" ref={localRef} className="chat-tray-info chat-branch-trigger" aria-haspopup="dialog"
       aria-expanded={!!anchor} aria-controls={anchor ? id : undefined} aria-label={`Rama de Git: ${branch}. Ver ramas`}
       title={`Rama de Git: ${branch}`} onClick={() => anchor ? close() : open()}
       onKeyDown={event => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); open(); } }}>
       <BranchIcon /><span>{branch}</span><ChevronIcon size={11} />
-    </button>
+    </button>}
     <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} role="dialog" label={creating ? "Crear rama" : "Ramas de Git"}
       className="chat-glass-menu chat-branch-menu" onClose={() => setAnchor(null)}>
       <div className="chat-branch-header">

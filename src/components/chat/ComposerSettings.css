@@ -2,13 +2,12 @@
    El riesgo de cada modo se ve con icono y color de estado: lectura (ok),
    con aprobación (neutro), edición (aviso) y acceso total (peligro). */
 .chat-tray .chat-tray-chip.chat-composer-settings-trigger { flex-shrink: 0; }
-.chat-composer-settings-trigger .chat-tray-text { max-width: none; overflow: visible; }
+.chat-composer-settings-trigger .chat-tray-text { max-width: 18ch; }
 .chat-composer-settings-trigger[data-risk="read"] .chat-tray-icon { color: var(--ok); }
 .chat-composer-settings-trigger[data-risk="edit"] .chat-tray-icon { color: var(--warn); }
-.chat-tray .chat-tray-chip.chat-composer-settings-trigger[data-risk="full"],
-.chat-composer-settings-trigger[data-risk="full"] .chat-tray-icon { color: var(--danger-text); }
-.chat-tray .chat-tray-chip.chat-composer-settings-trigger[data-risk="full"] { border-color: var(--danger-border); background: var(--danger-bg); }
-.chat-tray .chat-tray-chip.chat-composer-settings-trigger[data-risk="full"]:hover { background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.chat-tray .chat-tray-chip.chat-composer-settings-trigger[data-risk="full"] {
+  color: color-mix(in srgb, var(--warn-text) 65%, var(--danger-text));
+}
 
 /* Insignia de riesgo reutilizable. */
 .permission-badge {

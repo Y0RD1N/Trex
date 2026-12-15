@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import DropdownMenu from "../DropdownMenu";
-import { AlertIcon, BoltIcon, CheckIcon, ChevronIcon, CloseIcon, EllipsisIcon, PencilIcon, SettingsIcon, ShieldIcon } from "../Icons";
+import { AlertIcon, BoltIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, ShieldAlertIcon, ShieldIcon } from "../Icons";
 import type { SelectOption } from "../Select";
 import { EFFORT_LEVELS, type ModelInfo } from "../../chatState";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
@@ -41,28 +41,29 @@ export function PermissionBadge({ mode }: { mode: string }) {
 }
 
 /** Acción secundaria del chat que vive en el menú «Más acciones». */
-export type ComposerAction = { id: string; label: string; hint?: string; icon: ReactNode; disabled?: boolean; run: () => void };
+export type ComposerAction = { id: string; label: string; hint?: string; shortcut?: string; icon: ReactNode; disabled?: boolean; run: () => void };
 
-/** Menú «⋯» de la caja de mensaje: acciones secundarias con su motivo cuando no están disponibles. */
+/** Menú «+» de la caja de mensaje: acciones secundarias con su motivo cuando no están disponibles. */
 export function ComposerMoreMenu({ actions }: { actions: ComposerAction[] }) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<FloatingAnchor | null>(null);
   if (!actions.length) return null;
   return <>
-    <button ref={triggerRef} type="button" className="chat-tray-chip chat-more-trigger tip" aria-label="Más acciones"
-      data-tip={anchor ? undefined : "Más acciones"} aria-haspopup="menu" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined}
+    <button ref={triggerRef} type="button" className="chat-tray-chip chat-more-trigger tip" aria-label="Adjuntar y más acciones"
+      data-tip={anchor ? undefined : "Adjuntar y más acciones"} aria-haspopup="menu" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined}
       onClick={() => setAnchor(anchor ? null : { element: triggerRef.current! })}>
-      <EllipsisIcon size={16} />
+      <PlusIcon size={20} />
     </button>
-    <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} label="Más acciones" align="end"
+    <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} label="Más acciones" align="start"
       className="chat-glass-menu chat-more-menu" onClose={() => setAnchor(null)}>
       {actions.map(action => <button key={action.id} type="button" role="menuitem" className="context-item chat-more-item"
         disabled={action.disabled} aria-describedby={action.hint ? `${id}-${action.id}` : undefined}
-        onClick={() => { setAnchor(null); action.run(); }}>
+        onClick={() => { triggerRef.current?.focus({ preventScroll: true }); setAnchor(null); action.run(); }}>
         <span className="context-icon" aria-hidden="true">{action.icon}</span>
         <span className="chat-more-text"><span>{action.label}</span>
           {action.hint && <small id={`${id}-${action.id}`}>{action.hint}</small>}</span>
+        {action.shortcut && <kbd aria-hidden="true">{action.shortcut}</kbd>}
       </button>)}
     </DropdownMenu>
   </>;
@@ -79,9 +80,8 @@ function ComposerSettings({ mode, modes, onMode, levels, effort, onEffort, speed
   const effortSignal = openSignal?.effort ?? 0;
   const selectedMode = modes.find(option => option.value === mode);
   const modeLabel = selectedMode?.label ?? mode;
-  const unrestricted = fullAccess(mode);
   const risk = permissionRisk(mode);
-  const triggerText = unrestricted ? "Acceso total" : mode === "plan" ? "Planificar" : mode === "read-only" ? "Solo lectura" : "Ajustes";
+  const triggerText = fullAccess(mode) ? "Acceso total" : mode === "plan" ? "Planificar" : modeLabel;
   const knownLevels = levels.filter(level => EFFORT_LEVELS[level]);
   const modeTarget = modes.find(option => option.value === mode && !option.disabled) ?? modes.find(option => !option.disabled);
   const effortTarget = knownLevels.find(level => level === effort) ?? knownLevels[0];
@@ -122,7 +122,8 @@ function ComposerSettings({ mode, modes, onMode, levels, effort, onEffort, speed
 
   return <>
     <button ref={triggerRef} type="button"
-      className={`chat-tray-chip chat-composer-settings-trigger${unrestricted ? " is-full" : ""}`} data-risk={risk}
+      className="chat-tray-chip chat-composer-settings-trigger" data-risk={risk}
+      data-tip={anchor ? undefined : `Permisos, esfuerzo y velocidad · ${modeLabel}`}
       aria-label={`Ajustes del agente: ${modeLabel} · ${RISK_LABELS[risk]}`} aria-haspopup="dialog" aria-expanded={!!anchor}
       aria-controls={anchor ? menuId : undefined}
       onClick={() => anchor ? close() : open("mode")}
@@ -133,9 +134,8 @@ function ComposerSettings({ mode, modes, onMode, levels, effort, onEffort, speed
           open("mode");
         }
       }}>
-      <span className="chat-tray-icon" aria-hidden="true">{unrestricted ? <AlertIcon size={14} /> : <SettingsIcon size={14} />}</span>
+      <span className="chat-tray-icon" aria-hidden="true">{risk === "full" ? <ShieldAlertIcon /> : <ShieldIcon size={17} />}</span>
       <span className="chat-tray-text">{triggerText}</span>
-      <ChevronIcon size={12} />
     </button>
     <DropdownMenu id={menuId} anchor={anchor} triggerRef={triggerRef} label="Ajustes del agente" role="dialog" align="start"
       className="chat-glass-menu chat-composer-settings" onClose={close}>

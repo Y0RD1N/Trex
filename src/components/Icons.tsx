@@ -402,6 +402,10 @@ export function ShieldIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   return <svg {...svgProps(size, strokeWidth)}><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6Z" /><path d="m9.2 12.2 2 2 3.8-4.1" /></svg>;
 }
 
+export function ShieldAlertIcon({ size = 17, strokeWidth = 1.6 }: IconProps) {
+  return <svg {...svgProps(size, strokeWidth)}><path d="M12 2 4 5.5V11c0 4.7 3.7 8.6 8 11 4.3-2.4 8-6.3 8-11V5.5Z" /><path d="M12 7v5m0 3.5v.1" /></svg>;
+}
+
 export function PaperclipIcon({ size = 16, strokeWidth = 1.7 }: IconProps) {
   return <svg {...svgProps(size, strokeWidth)}><path d="m20 11.5-7.7 7.7a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3" /></svg>;
 }

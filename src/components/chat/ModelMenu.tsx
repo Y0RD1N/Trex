@@ -38,7 +38,7 @@ function TrayMenu({ label, icon, text, badge, menuLabel, className = "", trigger
   const close = (): void => setAnchor(null);
   useEffect(() => { if (openSignal && triggerRef.current) setAnchor({ element: triggerRef.current }); }, [openSignal]);
   return <>
-    <button ref={triggerRef} type="button" className={`chat-tray-chip ${triggerClassName}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={label}
+    <button ref={triggerRef} type="button" className={`chat-tray-chip ${triggerClassName}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={label} data-tip={anchor ? undefined : label}
       onClick={() => setAnchor(anchor ? null : { element: triggerRef.current! })}
       onKeyDown={event => {
         if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); setAnchor({ element: event.currentTarget }); }
@@ -55,9 +55,10 @@ function TrayMenu({ label, icon, text, badge, menuLabel, className = "", trigger
   </>;
 }
 
-function ModelMenuView({ provider, models, model, choice, onModel, openSignal, triggerClassName }: {
+function ModelMenuView({ provider, models, model, choice, onModel, openSignal, triggerClassName, effort, onOpenEffort }: {
   provider: AgentProvider; models: ModelInfo[]; model: string | null; choice: string | null; onModel: (value: string) => void;
   openSignal?: number; triggerClassName?: string;
+  effort?: string | null; onOpenEffort?: () => void;
 }) {
   const [showOthers, setShowOthers] = useState(false);
   const current = currentModel(models, model, choice);
@@ -87,6 +88,10 @@ function ModelMenuView({ provider, models, model, choice, onModel, openSignal, t
         </button>
         {showOthers && <div className="chat-model-others">{others.map(item => option(item, close))}</div>}
       </>}
+      {onOpenEffort && <button type="button" role="menuitem" tabIndex={-1} className="context-item chat-model-more"
+        aria-haspopup="dialog" onClick={() => { close(); onOpenEffort(); }}>
+        <span>Razonamiento</span><small>{effortLabel(effort ?? null) || "Predeterminado"}</small><ChevronIcon size={13} />
+      </button>}
     </>}
   </TrayMenu>;
 }

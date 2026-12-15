@@ -14,7 +14,7 @@ import { BranchIcon, MemoryIcon } from "./Icons";
  * TerminalView, se monta una vez por pestaña y el padre la oculta con
  * display:none, así que el proceso y el hilo se conservan al cambiar de sesión.
  */
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { formatError, gitBranch, listProjectFiles, readClipboard } from "../api";
 import { MAX_IMAGES, prepareImage, readClipboardImage, readImageFile, type ChatAttachment } from "../chatImages";
@@ -33,7 +33,7 @@ import {
 } from "../imageReferences";
 import { completedWork, type SummaryCache } from "../workSummary";
 import { resetLabel } from "../planUsage";
-import { applySuggestion, buildSuggestions, findTrigger, localCommand, parseCommand, type Suggestion } from "../chatCommands";
+import { applySuggestion, buildSuggestions, findTrigger, insertTrigger, localCommand, parseCommand, type Suggestion } from "../chatCommands";
 import type { AgentActivity, AgentNoticeKind, AgentProvider, Settings } from "../types";
 import { MIN_WORK_MS } from "../agentNotices";
 import { reducedMotion } from "../visualDesign";
@@ -53,7 +53,7 @@ import Select, { type SelectOption } from "./Select";
 import { useDictation } from "../hooks/useDictation";
 import type { VoiceDictated } from "../voice";
 import { applyLiveDraft, editLiveDraft, startLiveDraft, type LiveDraft } from "../dictationDraft";
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, StopIcon } from "./Icons";
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, FolderIcon, GaugeIcon, HistoryIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, SparkIcon, StopIcon, TerminalIcon } from "./Icons";
 import { AssistantText, Notice, PermissionCard, Thinking, ToolRow, UserMessage } from "./chat/ChatItems";
 import { ModelMenu } from "./chat/ModelMenu";
 import ComposerSettings, { ComposerMoreMenu, type ComposerAction } from "./chat/ComposerSettings";
@@ -70,7 +70,7 @@ import Suggestions from "./chat/Suggestions";
 import WorkSummary from "./chat/WorkSummary";
 import { useChatGitChanges } from "../hooks/useChatGitChanges";
 import { indexChat, sharedDeliveries, type ChatJump } from "../chatWorkspace";
-import BranchMenu, { GIT_BRANCH_CHANGED } from "./chat/BranchMenu";
+import { GIT_BRANCH_CHANGED } from "./chat/BranchMenu";
 import QueuedMessages from "./chat/QueuedMessages";
 import TaskPanel from "./chat/TaskPanel";
 import WindowScopeDialog from "./chat/WindowScopeDialog";
@@ -206,9 +206,9 @@ const NO_ITEMS: ChatItem[] = [];
 type SideTab = "team" | "usage" | "tasks" | "peers" | "git" | "memory";
 /** Atajos de la caja de mensaje: los mismos disparadores que abren las sugerencias. */
 const COMPOSER_HINTS = [
-  { char: "/", label: "Comandos" },
-  { char: "$", label: "Skills" },
-  { char: "@", label: "Archivos" },
+  { char: "/", label: "Comandos", icon: <TerminalIcon /> },
+  { char: "$", label: "Skills", icon: <SparkIcon /> },
+  { char: "@", label: "Archivos del proyecto", icon: <FolderIcon /> },
 ] as const;
 const SIDE_STORE = "trex.chat-side";
 const SIDE_MEMORY = 100;
@@ -336,7 +336,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     return () => { queueActionRef.current.mounted = false; queueActionRef.current.generation++; };
   }, []);
   const [deliveryChoice, setSendDuringWork] = useState("queue");
-  const sendDuringWork = provider === "trex" || provider === "antigravity" ? "queue" : deliveryChoice;
+  const queueOnly = provider === "trex" || provider === "antigravity";
+  const sendDuringWork = queueOnly ? "queue" : deliveryChoice;
   const queueWakeRef = useRef({ armed: false, attempted: "", sending: false });
   const summaryCacheRef = useRef<SummaryCache>(new Map());
   // Sugerencias de `@`, `/` y `$`: posición del cursor, opción resaltada y menú descartado con Esc.
@@ -361,6 +362,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
+  const composerId = useId();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1582,6 +1584,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const queuedBlockedReason = useStableCallback((message: QueuedMessage): string | null =>
     hasDirectQueue ? "Revisa el envío directo pendiente antes de enviar otro mensaje." : props.queuedSendReason?.(message) ?? null);
   const chooseModel = useStableCallback((model: string): void => { session.setModel(model); backToInput(); });
+  const openEffort = useStableCallback(() => setMenuSignal(signal => ({ ...signal, effort: signal.effort + 1 })));
   const openAllUsage = useStableCallback((): void => setSideTab("usage"));
   const compactNow = useStableCallback((): void => {
     stickRef.current = true;
@@ -1590,7 +1593,36 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     backToInput();
   });
   const closeGit = useStableCallback((): void => closeSide(gitToggle));
+  const openUsage = useRef<() => void>(null);
+  const git = useMemo(() => branch ? { cwd, branch, busy: running || submittingEdit, visible,
+    onChange: setBranch, onMessage: relayMessage } : undefined, [branch, cwd, running, submittingEdit, visible, relayMessage]);
+  const locked = !!question || workflowLocked || submittingEdit || queueSaving || handoffPending;
+  const hasDraft = !!draft.trim() || attachments.length > 0 || docs.length > 0;
+  const dictating = dictation.active || dictation.starting || dictation.finishing;
+  const canDeliver = (running || hasQueued) && !editing && !question;
+  const sendLabel = editing ? "Guardar y regenerar" : canDeliver && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar";
+  const openShortcut = (char: typeof COMPOSER_HINTS[number]["char"]): void => {
+    const { text, start } = insertionPoint();
+    const next = insertTrigger(text, start, char);
+    if (next.text !== text) {
+      nextSelectionRef.current = { start: next.caret, end: next.caret };
+      setDraft(next.text);
+    }
+    setCaret(next.caret);
+    setDismissed(null);
+    backToInput();
+  };
   const moreActions: ComposerAction[] = [
+    { id: "attach", label: "Adjuntar archivo", icon: <PaperclipIcon />, disabled: locked, run: () => void attachFiles() },
+    ...COMPOSER_HINTS.map(({ char, label, icon }) => ({
+      id: char, label, icon, shortcut: char, disabled: locked || (char === "/" && hasDraft),
+      hint: char === "/" && hasDraft ? "Los comandos se inician con el mensaje vacío." : undefined,
+      run: () => openShortcut(char),
+    })),
+    { id: "usage", label: branch ? "Uso y rama" : "Uso y contexto", icon: <GaugeIcon />, run: () => openUsage.current?.() },
+    ...(hasDraft && !dictating && !question ? [{ id: "dictate", label: "Dictar por voz", icon: <MicIcon />, disabled: locked, run: toggleDictation }] : []),
+    ...(canDeliver && !queueOnly ? [{ id: "delivery", label: sendDuringWork === "queue" ? "Cambiar a entrega inmediata" : "Cambiar a entrega en cola",
+      icon: <HistoryIcon />, run: () => { setSendDuringWork(sendDuringWork === "queue" ? "now" : "queue"); backToInput(); } }] : []),
     ...(props.a11yEnabled || state.items.some(item => item.kind === "tool" && item.a11yEvents?.length)
       ? [{ id: "window-activity", label: "Actividad por ventana", icon: <ListIcon size={14} />,
         run: () => setWindowActivityOpen(true) }] : []),
@@ -1715,7 +1747,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         onPick={pick} onHover={setActive} />}
       {question && <QuestionPanel key={question.id} item={question} agent={agent.name} active={visible && focused} onAnswer={answer} />}
       {/* Mientras hay una pregunta, la caja se oculta sin desmontarse: lo escrito sigue ahí al volver. */}
-      <form className="chat-composer" hidden={!!question} onSubmit={event => { event.preventDefault(); send(); }}>
+      <form id={composerId} className="chat-composer" hidden={!!question} onSubmit={event => { event.preventDefault(); send(); }}>
         {editing && <div className="chat-edit-banner" role="status">
           <PencilIcon size={14} /><span><strong>Editar mensaje</strong><small>Regenera las respuestas desde este punto</small></span>
           <button type="button" className="chat-copy tip" aria-label="Cancelar edición" data-tip="Cancelar edición (Esc)"
@@ -1775,7 +1807,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           })()}
           {draft.endsWith("\n") ? "​" : ""}
         </div>
-        <textarea ref={inputRef} rows={1} value={draft} readOnly={workflowLocked || submittingEdit || queueSaving || handoffPending} aria-label={`Mensaje para ${agent.name}`}
+        <textarea ref={inputRef} rows={1} value={draft} readOnly={locked} aria-label={`Mensaje para ${agent.name}`}
           aria-describedby={`${sessionId}-input-hints`}
           aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls={showSuggestions ? `${sessionId}-suggestions` : undefined}
           aria-activedescendant={showSuggestions && suggestions.length ? `${sessionId}-suggestions-${selectedSuggestion}` : undefined}
@@ -1846,51 +1878,41 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
               stopResponse();
             }
           }} />
-        {/* Atajos visibles mientras la caja está vacía. Solo informan: los clics
-            atraviesan hasta la caja, así nunca escriben nada por accidente. */}
         <span id={`${sessionId}-input-hints`} className="sr-only">Escribe / para comandos, $ para skills y @ para citar archivos o carpetas.</span>
-        {!draft && !(workflowLocked || submittingEdit || queueSaving || handoffPending) && <div className="chat-input-hints" aria-hidden="true">
-          {COMPOSER_HINTS.map(hint => <span key={hint.char} className="chat-input-hint"><kbd>{hint.char}</kbd><span>{hint.label}</span></span>)}
-        </div>}
-        </div>
-        <div className="chat-input-actions">
-          <button type="button" className="chat-icon-btn tip" data-tip="Adjuntar imágenes o archivos" aria-label="Adjuntar imágenes o archivos"
-            disabled={submittingEdit || queueSaving || handoffPending}
-            onClick={() => void attachFiles()}><PaperclipIcon size={17} /></button>
-          <button type="button" className={`chat-icon-btn chat-dictate tip${dictation.active ? " is-active" : ""}`} aria-pressed={dictation.active}
-            data-tip={dictation.error ?? (dictation.active ? "Dejar de dictar" : "Dictar por voz")} aria-label={dictation.active ? "Dejar de dictar" : "Dictar por voz"}
-            disabled={dictation.starting || dictation.finishing || workflowLocked || submittingEdit || queueSaving || handoffPending}
-            onClick={toggleDictation}><MicIcon size={17} /></button>
-          {(running || hasQueued) && !editing && (provider === "trex" || provider === "antigravity" ? <span className="chat-tray-chip chat-message-delivery" title={provider === "antigravity" ? "Los mensajes en cola se entregan con sus adjuntos al terminar la respuesta" : "El agente consulta tus mensajes en cola cuando llega a un punto adecuado"}>En cola</span> : <Select className="chat-tray-chip chat-tray-select chat-message-delivery" menuClassName="chat-glass-menu" value={sendDuringWork}
-            options={[{ value: "queue", label: "En cola", description: "El agente decide cuándo leer el mensaje" },
-              { value: "now", label: "Enviar ahora", description: "Entrega el mensaje durante el trabajo en curso" }]}
-            align="end" onChange={setSendDuringWork} aria-label="Entrega de mensajes durante el trabajo" />)}
-          {running && !dictation.active && !dictation.starting && !draft.trim() && !attachments.length && !docs.length
-            ? <button type="button" className="chat-send stop tip" aria-label="Detener" data-tip="Detener (Esc)" onClick={stopResponse}><StopIcon /></button>
-            : <button type="submit" className="chat-send tip" aria-label={editing ? "Guardar y regenerar" : (running || hasQueued) && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar"}
-              data-tip={editing ? "Guardar y regenerar" : (running || hasQueued) && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar"}
-              disabled={workflowLocked || handoffPending || !session.queue.ready || queueSaving || (!dictation.active && !dictation.starting && !draft.trim() && !attachments.length && !docs.length) || preparing > 0 || submittingEdit || (!!editing && running)}>
-                {submittingEdit || queueSaving || dictation.finishing ? <span className="chat-spinner" /> : <ArrowUpIcon />}</button>}
         </div>
         </div>
       </form>
       <div className="chat-controls">
-      <div className="chat-tray">
-        <ModelMenu provider={provider} models={state.models} model={state.model} choice={state.modelChoice}
-          onModel={chooseModel} openSignal={menuSignal.model} triggerClassName="chat-composer-model" />
-        <ComposerSettings mode={mode} modes={modeOptions} onMode={session.setMode}
-          levels={efforts} effort={state.effort} onEffort={session.setEffort} speed={speed} fast={state.fast} onFast={session.setFast}
-          openSignal={menuSignal} />
-        <span className="chat-composer-spacer" />
-        {moreActions.length > 0 && <ComposerMoreMenu actions={moreActions} />}
-      </div>
-      <div className="chat-composer-meta">
-        {(usage || state.plan || state.apiUsage || state.costUsd !== null || provider === "trex" || provider === "antigravity") && <UsageMenu usage={usage} plan={state.plan} apiUsage={state.apiUsage} costUsd={state.costUsd} product={agent.product} busy={handoffPending || running || state.process !== "ready"}
-          controls={session.usageControls} canCompact={session.supportsCompact} autoCompactAt={session.autoCompactAt} showUnavailable={provider === "trex" || provider === "antigravity"}
-          onOpenAll={openAllUsage} onCompact={compactNow} />}
-        {branch && <BranchMenu cwd={cwd} branch={branch} busy={running || submittingEdit} visible={visible}
-          onChange={setBranch} onMessage={relayMessage} />}
-      </div>
+        <div className="chat-tray">
+          <ComposerMoreMenu actions={moreActions} />
+          <ModelMenu provider={provider} models={state.models} model={state.model} choice={state.modelChoice}
+            effort={state.effort} onOpenEffort={efforts.length ? openEffort : undefined}
+            onModel={chooseModel} openSignal={menuSignal.model} triggerClassName="chat-composer-model" />
+          <ComposerSettings mode={mode} modes={modeOptions} onMode={session.setMode}
+            levels={efforts} effort={state.effort} onEffort={session.setEffort} speed={speed} fast={state.fast} onFast={session.setFast}
+            openSignal={menuSignal} />
+        </div>
+        <div className="chat-input-actions">
+          <UsageMenu openRef={openUsage} git={git} usage={usage} plan={state.plan} apiUsage={state.apiUsage} costUsd={state.costUsd} product={agent.product} busy={handoffPending || running || state.process !== "ready"}
+            controls={session.usageControls} canCompact={session.supportsCompact} autoCompactAt={session.autoCompactAt} showUnavailable={provider === "trex" || provider === "antigravity"}
+            onOpenAll={openAllUsage} onCompact={compactNow} />
+          {!question && <>
+            {(!hasDraft || dictating) && <button type="button" className={`chat-icon-btn chat-dictate tip${dictation.active ? " is-active" : ""}`} aria-pressed={dictation.active}
+              data-tip={dictation.error ?? (dictation.active ? "Dejar de dictar" : "Dictar por voz")} aria-label={dictation.active ? "Dejar de dictar" : "Dictar por voz"}
+              disabled={dictation.starting || dictation.finishing || locked}
+              onClick={toggleDictation}><MicIcon size={20} /></button>}
+            {canDeliver && hasDraft && !dictating && (queueOnly ? <span className="chat-tray-chip chat-message-delivery" title={provider === "antigravity" ? "Los mensajes en cola se entregan con sus adjuntos al terminar la respuesta" : "El agente consulta tus mensajes en cola cuando llega a un punto adecuado"}>En cola</span> : <Select className="chat-tray-chip chat-tray-select chat-message-delivery" menuClassName="chat-glass-menu" value={sendDuringWork}
+              options={[{ value: "queue", label: "En cola", description: "El agente decide cuándo leer el mensaje" },
+                { value: "now", label: "Enviar ahora", description: "Entrega el mensaje durante el trabajo en curso" }]}
+              align="end" onChange={setSendDuringWork} data-compact-label={sendDuringWork === "now" ? "Ahora" : "En cola"}
+                aria-label={sendDuringWork === "now" ? "Entrega inmediata" : "Entrega en cola"} />)}
+            {running && !dictation.active && !dictation.starting && !hasDraft
+              ? <button type="button" className="chat-send stop tip" aria-label="Detener" data-tip="Detener (Esc)" onClick={stopResponse}><StopIcon /></button>
+              : <button type="submit" form={composerId} className="chat-send tip" aria-label={sendLabel} data-tip={sendLabel}
+                disabled={locked || !session.queue.ready || (!dictation.active && !dictation.starting && !hasDraft) || preparing > 0 || (!!editing && running)}>
+                  {submittingEdit || queueSaving || dictation.finishing ? <span className="chat-spinner" /> : <ArrowUpIcon />}</button>}
+          </>}
+        </div>
       </div>
      </div>
     </div>

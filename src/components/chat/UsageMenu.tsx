@@ -1,10 +1,11 @@
-import { memo, useId, useRef, useState } from "react";
+import { memo, useId, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { contextPercent, contextTokensLabel, formatTokens, type ContextUsage } from "../../chatState";
+import { contextPercent, contextTokensLabel, type ContextUsage } from "../../chatState";
 import type { FloatingAnchor } from "../../hooks/useFloatingPosition";
-import { accountUsageWindows, headlineWindow, type PlanUsage, type UsageSeverity } from "../../planUsage";
+import { headlineWindow, type PlanUsage, type UsageSeverity } from "../../planUsage";
 import DropdownMenu from "../DropdownMenu";
-import { AlertIcon, CloseIcon, RefreshIcon } from "../Icons";
+import BranchMenu from "./BranchMenu";
+import { BranchIcon, ChevronIcon, CloseIcon, RefreshIcon } from "../Icons";
 import { cacheHitRate, cacheHitRateLabel, cacheReadTokens, costKind, newTokenParts, newTokens, type ApiUsage } from "../../tokenUsage";
 import { ContextDetails } from "./ContextMeter";
 import { PlanWindows } from "./PlanMeter";
@@ -13,6 +14,8 @@ import "./TokenUsage.css";
 import { formatNumber } from "../../intl";
 
 type Props = {
+  openRef: Ref<() => void>;
+  git?: ComponentProps<typeof BranchMenu>;
   usage: ContextUsage | null;
   plan: PlanUsage | null;
   costUsd?: number | null;
@@ -28,39 +31,32 @@ type Props = {
   onOpenAll: () => void;
 };
 
+const TICK_COUNT = 30;
 const severityRank: Record<UsageSeverity, number> = { normal: 0, warning: 1, critical: 2 };
 const percentLabel = (percent: number): string => percent > 0 && percent < 1 ? "<1 %" : `${Math.round(percent)} %`;
 
 /** Un único acceso al contexto de la conversación y a los límites de la cuenta. */
-function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, showUnavailable, onCompact, canCompact, autoCompactAt, onOpenAll }: Props) {
+function UsageMenu({ openRef, git, usage, plan, apiUsage, costUsd, product, busy, controls, showUnavailable, onCompact, canCompact, autoCompactAt, onOpenAll }: Props) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<FloatingAnchor | null>(null);
+  const branchRef = useRef<() => void>(null);
+  useImperativeHandle(openRef, () => () => {
+    if (triggerRef.current) setAnchor({ element: triggerRef.current });
+  }, []);
   const percent = contextPercent(usage);
   const contextSeverity = percent === null ? 0 : percent >= 90 ? 2 : percent >= 70 ? 1 : 0;
   // Una ventana secundaria puede alcanzar el límite después de elegirse la principal.
   const headline = headlineWindow(plan);
-  // Las ventanas generales quedan siempre a la vista; los límites por modelo
-  // siguen en el desglose y conservan sus avisos en el encabezado.
-  const generalWindows = accountUsageWindows(plan);
-  const general = [
-    { key: "session", label: "5 h", window: generalWindows.session },
-    { key: "weekly", label: "Semana", window: generalWindows.weekly },
-  ];
-  const visibleWindows = general.some(entry => entry.window) ? general
-    : headline ? [{ key: headline.id, label: headline.label, window: headline }] : [];
   const limiting = plan?.windows.reduce((best, window) => !best
     || severityRank[window.severity] > severityRank[best.severity]
     || severityRank[window.severity] === severityRank[best.severity] && window.percent > best.percent
     ? window : best, headline) ?? null;
   const planSeverity = limiting ? severityRank[limiting.severity] : 0;
-  const showPlan = limiting !== null && planSeverity > 0 && (planSeverity > contextSeverity
-    || planSeverity === contextSeverity && limiting.percent >= (percent ?? 0));
+  // El anillo mide el contexto. El color avisa también si se agota una cuota del plan.
+  const severity = Math.max(contextSeverity, planSeverity);
+  const level = severity >= 2 ? " critical" : severity >= 1 ? " high" : "";
   const contextLevel = contextSeverity >= 2 ? " critical" : contextSeverity >= 1 ? " high" : "";
-  const level = percent !== null ? contextLevel : planSeverity >= 2 ? " critical" : planSeverity >= 1 ? " high" : "";
-  const label = percent !== null ? `Contexto ${percentLabel(percent)}`
-    : showPlan ? `${limiting.label.replace(/^Sesión \(5 h\)/, "Sesión")} ${percentLabel(limiting.percent)}` : usage ? "Contexto" : "Uso";
-  const scopedWarning = limiting && planSeverity > 0 && !visibleWindows.some(entry => entry.window?.id === limiting.id) ? limiting : null;
   const contextSummary = usage
     ? `Contexto: ${percent === null ? "porcentaje no disponible" : percentLabel(percent)} · ${contextTokensLabel(usage)}`
     : "Contexto: no disponible";
@@ -81,9 +77,9 @@ function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, sh
   const partsNote = parts && parts.cacheWrite > 0
     ? `\n  entrada ${formatNumber(parts.input)} · escritura de caché ${formatNumber(parts.cacheWrite)} · salida ${formatNumber(parts.output)}` : "";
   const summary = `${contextSummary}${plan ? `\n${planSummary}` : ""}${chatTokens ? `\nTokens nuevos de este chat: ${formatNumber(chatTokens)}${cacheNote}${partsNote}` : ""}${cost ? `\n${costKind(apiUsage)}: ${cost}` : ""}`;
-  const ringPercent = percent ?? (showPlan ? limiting.percent : 0);
-  const ringLength = 2 * Math.PI * 5.5;
-  const ringFilled = ringPercent > 0 ? Math.max(ringPercent, 4) : 0;
+  const details = git ? `${summary}\nRama de Git: ${git.branch}` : summary;
+  const ringPercent = percent ?? limiting?.percent ?? 0;
+  const ticks = ringPercent > 0 ? Math.max(1, Math.round(ringPercent * TICK_COUNT / 100)) : 0;
   const close = (): void => setAnchor(null);
   const closeAndFocus = (): void => {
     triggerRef.current?.focus({ preventScroll: true });
@@ -96,12 +92,10 @@ function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, sh
     action();
   };
 
-  if (!usage && !plan && !apiUsage && cost === null && !showUnavailable) return null;
-
   return <>
-    <button ref={triggerRef} type="button" className={`chat-tray-chip chat-usage-trigger${level}`}
+    <button ref={triggerRef} type="button" className={`chat-icon-btn chat-usage-trigger${level}`}
       aria-haspopup="dialog" aria-expanded={!!anchor} aria-controls={anchor ? id : undefined}
-      aria-label={`Uso y contexto: ${summary}`} data-tip={anchor ? undefined : summary}
+      aria-label={`Uso y contexto: ${details}`} data-tip={anchor ? undefined : details}
       onClick={() => anchor ? closeAndFocus() : setAnchor({ element: triggerRef.current! })}
       onKeyDown={event => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -109,26 +103,10 @@ function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, sh
           setAnchor({ element: triggerRef.current! });
         }
       }}>
-      <span className="chat-usage-overview">
-        <span className="chat-tray-icon"><svg className="chat-context-ring" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-          <circle className="track" cx="8" cy="8" r="5.5" />
-          <circle className="value" cx="8" cy="8" r="5.5" strokeDasharray={ringLength}
-            strokeDashoffset={ringLength * (1 - ringFilled / 100)} />
-        </svg></span>
-        <span className="chat-tray-text">{label}</span>
-        {!!chatTokens && <span className="chat-usage-tokens" aria-hidden="true">{formatTokens(chatTokens)} tokens nuevos</span>}
-      </span>
-      {visibleWindows.length > 0 && <span className="chat-usage-windows" aria-hidden="true">
-        {visibleWindows.map(({ key, label, window }) => <span key={key} className={`chat-usage-window ${window?.severity ?? "unavailable"}`}>
-          <span className="chat-usage-window-value">
-            <span>{label}</span><b>{window ? percentLabel(window.percent) : "—"}</b>
-          </span>
-          <span className="chat-usage-window-bar"><i style={{ width: `${window ? Math.max(window.percent, window.percent > 0 ? 2 : 0) : 0}%` }} /></span>
-        </span>)}
-      </span>}
-      {scopedWarning && percent !== null && <span className={`chat-usage-warning ${scopedWarning.severity}`} aria-hidden="true">
-        <AlertIcon size={12} />{scopedWarning.label} {percentLabel(scopedWarning.percent)}
-      </span>}
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.26" aria-hidden="true">
+        {Array.from({ length: TICK_COUNT }, (_, i) => <path key={i} d="M12 2.2v2.15" transform={`rotate(${i * 360 / TICK_COUNT} 12 12)`}
+          className={i < ticks ? undefined : "empty"} />)}
+      </svg>
     </button>
     <DropdownMenu id={id} anchor={anchor} triggerRef={triggerRef} role="dialog" label="Uso y contexto"
       className="chat-tray-menu chat-glass-menu chat-usage-menu" onClose={close}>
@@ -141,8 +119,12 @@ function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, sh
         <button type="button" className="chat-usage-close" data-menu-autofocus aria-label="Cerrar uso y contexto"
           title="Cerrar" onClick={closeAndFocus}><CloseIcon size={14} /></button>
       </div>
+      {git && <button type="button" className="context-item chat-usage-branch" aria-haspopup="dialog"
+        aria-label={`Rama de Git: ${git.branch}. Ver ramas`} onClick={() => runAction(() => branchRef.current?.())}>
+        <BranchIcon size={15} /> Rama actual <strong>{git.branch}</strong><ChevronIcon size={13} />
+      </button>}
       {controls?.error && <p className="chat-context-note error" role="status">No se pudo actualizar el uso: {controls.error} Se conserva la última lectura.</p>}
-      {!usage && showUnavailable && <p className="chat-context-note">El contexto se mostrará cuando el proveedor informe una medición.</p>}
+      {!usage && (showUnavailable || !plan) && <p className="chat-context-note">El contexto se mostrará cuando el proveedor informe una medición.</p>}
       {usage && <section className={`chat-usage-section chat-context-menu${contextLevel}`} aria-labelledby={`${id}-context`}>
         <h3 id={`${id}-context`} className="chat-menu-label">Contexto</h3>
         <ContextDetails usage={usage} product={product} busy={busy} canCompact={canCompact} autoCompactAt={autoCompactAt} inline onCompact={() => runAction(onCompact)} />
@@ -179,6 +161,7 @@ function UsageMenu({ usage, plan, apiUsage, costUsd, product, busy, controls, sh
         </button>
       </div>
     </DropdownMenu>
+    {git && <BranchMenu {...git} external={{ triggerRef, open: branchRef }} />}
   </>;
 }
 

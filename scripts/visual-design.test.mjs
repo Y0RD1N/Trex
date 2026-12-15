@@ -218,8 +218,8 @@ test("on macOS the window uses the native frame: the system rounds it, not the C
 
 test("usage levels and permission risks carry state colors, never the accent", async () => {
   const sheets = Object.fromEntries((await stylesheets()).map(({ file, css }) => [file.split("/").pop(), css]));
-  assert.match(sheets["UsageMenu.css"], /\.chat-usage-window\.warning\s*\{[^}]*var\(--warn\)/);
-  assert.match(sheets["UsageMenu.css"], /\.chat-usage-window\.critical\s*\{[^}]*var\(--danger\)/);
+  assert.match(sheets["UsageMenu.css"], /\.chat-usage-trigger\.high\s*\{[^}]*var\(--warn-text\)/);
+  assert.match(sheets["UsageMenu.css"], /\.chat-usage-trigger\.critical\s*\{[^}]*var\(--danger-text\)/);
   assert.match(sheets["ChatView.css"], /\.plan-window\.critical\s*\{[^}]*var\(--danger\)/);
   assert.match(sheets["ComposerSettings.css"], /\.permission-badge\[data-risk="full"\][^{]*\{[^}]*--danger/);
   assert.match(sheets["ComposerSettings.css"], /\.permission-badge\[data-risk="edit"\][^{]*\{[^}]*--warn/);

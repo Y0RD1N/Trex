@@ -215,6 +215,17 @@ export function findTrigger(value: string, caret: number, chars: string): Trigge
   return { char: word[2] as "@" | "$", query: word[3], start, end: caret + rest.length };
 }
 
+/** Abre el atajo del menú + sin consumir la palabra que sigue al cursor. */
+export function insertTrigger(text: string, caret: number, char: Trigger["char"]): { text: string; caret: number } {
+  // Un comando puede ejecutarse al elegirlo. Nunca sustituir un borrador por uno.
+  if (char === "/") return text.trim() ? { text, caret } : { text: "/", caret: 1 };
+  if (findTrigger(text, caret, char)) return { text, caret };
+  const before = text.slice(0, caret);
+  const after = text.slice(caret);
+  const prefix = before + (/\S$/.test(before) ? " " : "") + char;
+  return { text: prefix + (/^\S/.test(after) ? " " : "") + after, caret: prefix.length };
+}
+
 /** Mensaje tras elegir una sugerencia, con el cursor detrás de lo insertado. */
 export function applySuggestion(value: string, trigger: Trigger, insert: string): { text: string; caret: number } {
   const after = value.slice(trigger.end);

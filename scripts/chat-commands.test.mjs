@@ -19,6 +19,17 @@ test("triggers: / only opens at the start, @ and $ at the start of a word", () =
   assert.equal(commands.findTrigger("hola ", 5, "@/$"), null);
 });
 
+test("el menú + conserva el borrador al abrir comandos, skills y archivos", () => {
+  assert.deepEqual(commands.insertTrigger("", 0, "/"), { text: "/", caret: 1 });
+  assert.deepEqual(commands.insertTrigger("hola", 2, "/"), { text: "hola", caret: 2 });
+  assert.deepEqual(commands.insertTrigger("usa $pd", 7, "$"), { text: "usa $pd", caret: 7 });
+  assert.deepEqual(commands.insertTrigger("usa ", 4, "$"), { text: "usa $", caret: 5 });
+  const next = commands.insertTrigger("mira esto", 5, "@");
+  const trigger = commands.findTrigger(next.text, next.caret, "@/$");
+  assert.deepEqual(commands.applySuggestion(next.text, trigger, "@README.md ").text, "mira @README.md esto");
+  assert.deepEqual(commands.insertTrigger("hola", 4, "@"), { text: "hola @", caret: 6 });
+});
+
 test("Claude lists its real skills, including bundled and namespaced ones, without duplicates", () => {
   const skills = commands.parseClaudeSkills([
     { name: "code-review", description: "Revisa el código", argumentHint: "", builtin: true },
