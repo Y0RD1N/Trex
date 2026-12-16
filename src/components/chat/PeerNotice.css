@@ -6,7 +6,7 @@
   display: grid;
   align-items: start;
   gap: var(--sp-2);
-  padding-block: var(--sp-3);
+  padding-block: var(--sp-2-5); border-radius: var(--radius-lg);
 }
 .chat-notice.is-peer > :not(.peer-notice-head) { margin-left: var(--peer-indent); }
 
@@ -16,7 +16,7 @@
 .peer-notice-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peer-notice-title strong { font-weight: var(--fw-semibold); }
 .peer-notice-session { color: var(--text-muted); }
-.peer-notice-rule { flex: 1 1 var(--sp-4); min-width: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.peer-notice-rule { flex: 1 1 var(--sp-4); min-width: var(--sp-4);  }
 .peer-notice-age { flex-shrink: 0; color: var(--text-dim); font-size: var(--fs-xs); }
 
 .peer-notice-file {
@@ -63,3 +63,6 @@ p.peer-notice-text:last-child { white-space: pre-wrap; }
   font-family: var(--font-mono);
   font-size: 0.95em;
 }
+
+.peer-notice-details summary { width: fit-content; cursor: pointer; font-size: var(--fs-sm); color: var(--accent-strong); }
+.peer-notice-details[open] summary { margin-bottom: 6px; }

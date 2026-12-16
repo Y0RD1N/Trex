@@ -49,30 +49,33 @@ export const PeerNotice = memo(function PeerNotice({ tone, view }: { tone: "info
   if (view.kind === "message") {
     const { agent, session } = sessionLabel(view.from);
     return <div className={`chat-notice ${tone} is-peer`} role="status">
-      <Head age={view.age} tone={tone}>Mensaje de <strong>{agent}</strong>{session && <span className="peer-notice-session"> · {session}</span>}</Head>
+      <Head age={view.age} tone={tone}><strong>{agent}</strong>{session && <span className="peer-notice-session"> · {session}</span>}</Head>
       <p className="peer-notice-text">{view.text}</p>
     </div>;
   }
   const { agent, session } = sessionLabel(view.label);
   const who = <strong>{agent}</strong>;
   const what = view.youEdited
-    ? (view.claimed ? <>Editaste este archivo, que {who} tiene reservado.</> : <>Editaste este archivo, que {who} cambió {view.since}.</>)
-    : (view.claimed ? <>{who} editó este archivo, que tienes reservado.</> : <>{who} editó este archivo, que tú también cambiaste hace poco.</>);
+    ? (view.claimed ? <>Editaste un archivo reservado por {who}.</> : <>Editaste este archivo, que {who} cambió {view.since}.</>)
+    : (view.claimed ? <>{who} editó un archivo que reservaste.</> : <>{who} también editó este archivo.</>);
   // Cada dato es una rama; la última cierra el árbol, como en las herramientas.
   const rows: Array<[string, React.ReactNode]> = [];
   if (session) rows.push(["sesión", session]);
   if (view.reason) rows.push(["reserva", view.reason]);
   rows.push(["qué hacer", <Advice text={view.advice} />]);
   return <div className={`chat-notice ${tone} is-peer`} role="status">
-    <Head age={view.age} tone={tone}><strong>Posible choque de edición</strong></Head>
+    <Head age={view.age} tone={tone}><strong>Edición simultánea</strong></Head>
     <PathChip path={view.path} />
     <p className="peer-notice-text">{what}</p>
-    <dl className="peer-notice-tree">
+    <details className="peer-notice-details">
+      <summary>Ver detalles</summary>
+      <dl className="peer-notice-tree">
       {rows.map(([label, value], index) => <div key={label}>
         <span className="branch" aria-hidden="true">{index === rows.length - 1 ? "└─" : "├─"}</span>
         <dt>{label}</dt>
         <dd>{value}</dd>
       </div>)}
-    </dl>
+      </dl>
+    </details>
   </div>;
 });

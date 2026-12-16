@@ -133,3 +133,20 @@ export function activityGroups(items: ChatItem[], labels?: Record<string, ChatAt
   });
   return groups;
 }
+
+/** Only fold adjacent, completed shell calls. Keep search hits, failures and
+ * edits individually addressable, and never combine different agents. */
+export function chatDisplayGroups(items: ChatItem[], labels?: Record<string, ChatAttribution>, target?: string | null) {
+  const groups: ReturnType<typeof activityGroups> = [];
+  let commands = false;
+  for (const group of activityGroups(items, labels)) {
+    const item = items[group.start];
+    const fold = !group.author && !labels?.[item.id] && item.id !== target &&
+      item.kind === "tool" && item.name === "Bash" && item.status === "done" &&
+      !item.patch?.length && !item.changeStats && !item.artifacts?.length && !item.a11yEvents?.length;
+    if (commands && fold) groups[groups.length - 1].end = group.end;
+    else groups.push(group);
+    commands = fold;
+  }
+  return groups;
+}

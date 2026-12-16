@@ -89,12 +89,12 @@ export default function HandoffDialog({ context, prepared, loading, error, profi
     </>}>
     <div className="handoff-source">
       <span className="handoff-source-icon"><AgentIcon kind={context.source.provider} size={21} /></span>
-      <div><span className="handoff-eyebrow">Continuar el trabajo de {context.source.profileName}</span>
+      <div><span className="handoff-eyebrow">{context.source.profileName}</span>
         <strong>{context.source.title || "Conversación"}</strong>
         <span className="handoff-source-project">{context.source.projectName}</span>
       </div>
     </div>
-    <p className="handoff-explanation">Elige otro perfil para seguir en el mismo proyecto con el objetivo, las instrucciones y el historial disponible. Funciona aunque el asistente anterior ya no tenga cuota: no necesita otra respuesta suya.</p>
+    <p className="handoff-explanation">El asistente elegido recibirá el contexto de esta conversación.</p>
     <div className="handoff-destinations" role="radiogroup" aria-label="Asistente de destino">
       <span className="handoff-field-label">Continuar con</span>
       {targets.map(({ profile, reason }) => <label key={profile.id} className={`handoff-profile${profile.id === profileId ? " selected" : ""}${reason ? " unavailable" : ""}`}>
@@ -104,7 +104,7 @@ export default function HandoffDialog({ context, prepared, loading, error, profi
           aria-describedby={reason ? `${groupId}-${profile.id}` : undefined} />
         <AgentIcon kind={profile.provider} size={19} />
         <span className="handoff-profile-copy"><strong>{profile.name}</strong>
-          <span>{PROVIDER_NAMES[profile.provider]}</span>
+          {profile.name !== PROVIDER_NAMES[profile.provider] && <span>{PROVIDER_NAMES[profile.provider]}</span>}
           {reason && <small id={`${groupId}-${profile.id}`}>{reason}</small>}
         </span>
         {profile.id === context.source.profileId && <span className="handoff-current">Actual</span>}
@@ -126,15 +126,14 @@ export default function HandoffDialog({ context, prepared, loading, error, profi
         maxLength={4_000} disabled={submitting} onChange={event => setInstruction(event.currentTarget.value)}
         placeholder={DEFAULT_HANDOFF_INSTRUCTION} />
     </div>
-    {loading ? <p className="handoff-status" role="status"><span className="chat-spinner" aria-hidden="true" /> Preparando el contexto del proyecto…</p>
+    {loading ? <p className="handoff-status" role="status"><span className="chat-spinner" aria-hidden="true" /> Preparando contexto…</p>
       : error ? <p className="handoff-status error" role="alert">{error}</p>
       : <p className="handoff-status">{context.messageCount} {context.messageCount === 1 ? "mensaje disponible" : "mensajes disponibles"}
         {limited ? " · contexto acotado" : " · historial local"}
         {context.imagesOmitted > 0 ? ` · ${context.imagesOmitted} ${context.imagesOmitted === 1 ? "imagen omitida" : "imágenes omitidas"}` : ""}.
-        <span>El nuevo asistente verificará el estado actual antes de continuar.</span>
       </p>}
     <details className="handoff-preview">
-      <summary tabIndex={0} className="disclosure"><span className="disclosure-chevron" aria-hidden="true"><ChevronIcon size={11} strokeWidth={2} /></span>Revisar contexto</summary>
+      <summary tabIndex={0} className="disclosure"><span className="disclosure-chevron" aria-hidden="true"><ChevronIcon size={11} strokeWidth={2} /></span>Contexto compartido</summary>
       <pre tabIndex={0} aria-label="Contexto para el nuevo asistente">{prepared?.content ?? context.content}</pre>
     </details>
   </FeatureDialog>;

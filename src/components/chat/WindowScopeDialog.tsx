@@ -30,22 +30,23 @@ export default function WindowScopeDialog({ sessionId, onClose }: { sessionId: s
       setSaving(false);
     }
   };
-  return createPortal(<FeatureDialog title="Ventanas compartidas con este chat" onClose={() => { if (!saving) onClose(); }}
+  return createPortal(<FeatureDialog title="Ventanas compartidas" onClose={() => { if (!saving) onClose(); }}
     className="window-scope-dialog" footer={<>
       <button type="button" className="btn" disabled={saving} onClick={onClose}>Cancelar</button>
       <button type="button" className="btn btn-primary" disabled={!windows || saving} onClick={() => void save()}>Guardar</button>
     </>}>
-    <p>La selección se aplica a la próxima llamada de accesibilidad del agente.</p>
+    <p>El agente podrá leer y controlar estas ventanas en su próxima acción.</p>
     {error && <p role="alert">{error}</p>}
     {!windows && !error && <p role="status">Buscando ventanas abiertas…</p>}
     {windows && <fieldset disabled={saving}>
-      <legend>Acceso por accesibilidad</legend>
+      <legend className="sr-only">Acceso por accesibilidad</legend>
       <label><input type="radio" checked={selected === null} onChange={() => setSelected(null)} /> Todas las ventanas</label>
-      <label><input type="radio" checked={selected !== null} onChange={() => setSelected([])} /> Solo las ventanas seleccionadas</label>
+      <label><input type="radio" checked={selected !== null} onChange={() => setSelected([])} /> Solo las seleccionadas</label>
       {selected !== null && <div className="window-scope-list">
+        {selected.length > 0 && <button type="button" className="btn btn-small btn-ghost" onClick={() => setSelected([])}>Desmarcar todas</button>}
         {windows.length === 0 && <p>No hay ventanas disponibles.</p>}
         {windows.map(window => <label key={window.token}>
-          <input type="checkbox" checked={selected.includes(window.token)}
+          <input type="checkbox" role="switch" checked={selected.includes(window.token)}
             onChange={event => setSelected(event.currentTarget.checked
               ? [...selected, window.token] : selected.filter(token => token !== window.token))} />
           <span>{window.title} <small>{window.app}</small></span>

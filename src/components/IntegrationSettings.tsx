@@ -146,7 +146,7 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
   ];
   return <div className="browser-settings integration-settings">
     <div className="browser-settings-card">
-      <div className="browser-settings-heading"><div><h4>Control de computadora<SettingInfo text="Los agentes capturan la pantalla y manejan ratón y teclado. Experimental en Windows; no controla ventanas elevadas ni pantallas de seguridad. Vale para chats nuevos: cierra los abiertos para retirarles el acceso." /></h4></div><span className={`browser-settings-status${desktop?.available ? " is-ready" : ""}`} role="status">{desktop?.available ? "Escritorio disponible" : desktopError ? "Revisar instalación" : desktop ? "No disponible" : "Comprobando…"}</span></div>
+      <div className="browser-settings-heading"><div><h4>Escritorio<SettingInfo text="Los agentes capturan la pantalla y manejan ratón y teclado. Experimental en Windows; no controla ventanas elevadas ni pantallas de seguridad. Vale para chats nuevos: cierra los abiertos para retirarles el acceso." /></h4></div><span className={`browser-settings-status${desktop?.available ? " is-ready" : ""}`} role="status">{desktop?.available ? "Escritorio disponible" : desktopError ? "Revisar instalación" : desktop ? "No disponible" : "Comprobando…"}</span></div>
       <label className="browser-settings-toggle"><span><strong>Activar en chats nuevos</strong></span><input type="checkbox" role="switch" aria-label="Activar control de computadora para los agentes" checked={desktopEnabled} onChange={event => onDesktopChange(event.currentTarget.checked)} /></label>
       {desktop?.backend === "windows" && <label className="browser-settings-toggle integration-keyboard">
         <span><strong>Modo rápido <SettingInfo text="Observa los cambios mientras ejecuta acciones y devuelve el resultado en cuanto se estabiliza la pantalla. Las capturas intermedias se procesan en este equipo. Mantén Esc para interrumpir una secuencia. Se aplica a chats nuevos." /></strong></span>
@@ -165,10 +165,10 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
           <input type="checkbox" role="switch" aria-label="Ofrecer pantalla compartida en Gemini Live" checked={desktopLive} onChange={event => onDesktopLiveChange(event.currentTarget.checked)} />
         </label>}
       </>}
-      {desktopEnabled && <p className="browser-settings-note">Las capturas solicitadas por el agente y los resultados de lectura se envían a su proveedor.</p>}
+      {desktopEnabled && <p className="browser-settings-note">El proveedor recibe las capturas y lecturas que solicita el agente.</p>}
     </div>
     <div className="browser-settings-card integration-a11y">
-      <div className="browser-settings-heading"><div><h4>Control por accesibilidad <span className="integration-badge">Experimental</span><SettingInfo text={`Los agentes leen los controles de las ventanas y actúan sobre ellos sin mover tu ratón, así puedes seguir trabajando. ${linux ? "En Linux usa AT-SPI." : mac ? "Las ventanas a pantalla completa o en otro escritorio no se ven." : "Un marco naranja muestra dónde actúan."} Si usas esa misma ventana, esperan. Se detiene con «Detener» o Esc.`} /></h4></div>
+      <div className="browser-settings-heading"><div><h4>Accesibilidad <span className="integration-badge">Experimental</span><SettingInfo text={`Los agentes leen los controles de las ventanas y actúan sobre ellos sin mover tu ratón, así puedes seguir trabajando. ${linux ? "En Linux usa AT-SPI." : mac ? "Las ventanas a pantalla completa o en otro escritorio no se ven." : "Un marco naranja muestra dónde actúan."} Si usas esa misma ventana, esperan. Se detiene con «Detener» o Esc.`} /></h4></div>
         <span className={`browser-settings-status${engineReady ? " is-ready" : ""}`} role="status">{engineLabel}</span></div>
       <label className="browser-settings-toggle"><span><strong>Activar en chats nuevos</strong></span><input type="checkbox" role="switch" aria-label="Activar el control por accesibilidad para los agentes" checked={a11yEnabled} onChange={event => onA11yChange(event.currentTarget.checked)} /></label>
       <label className="browser-settings-toggle integration-keyboard"><span><strong>Permitir atajos de teclado <SettingInfo text={linux
@@ -189,17 +189,21 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
         ? "El texto y las capturas solicitadas se envían al proveedor del modelo. Trex tapa los campos que la app identifica como contraseña. Otros datos privados visibles pueden aparecer en la imagen."
         : "El texto que leen los agentes se envía al proveedor del modelo. Trex omite el valor de los campos de contraseña."}</p>}
     </div>
-    <div className="browser-settings-card"><div className="browser-settings-heading"><div><h4>Aplicaciones<SettingInfo text="Las que actives se anuncian a tus agentes al abrir o reiniciar un chat." /></h4></div><button type="button" className="btn btn-small" onClick={() => setRevision(value => value + 1)}>Comprobar</button></div>
+    <details className="integration-more">
+      <summary>Aplicaciones</summary>
+      <div className="browser-settings-card">
+      <div className="browser-settings-heading"><div><h4>Conexiones disponibles<SettingInfo text="Las que actives se anuncian a tus agentes al abrir o reiniciar un chat." /></h4></div><button type="button" className="btn btn-small" onClick={() => setRevision(value => value + 1)}>Comprobar</button></div>
       <div className="integration-apps">{apps.map(app => <div className={`integration-app${integrations[app.id] ? " is-enabled" : ""}`} key={app.id}>
-        <div className="integration-app-title"><strong>{app.name}</strong></div>
+        <div className="integration-app-title"><strong>{app.name}</strong><SettingInfo text={app.description} /></div>
         <label className="integration-app-switch"><input type="checkbox" role="switch" aria-label={`Activar ${app.name} para los agentes`} checked={integrations[app.id]}
           onChange={event => onIntegrationsChange({ ...integrations, [app.id]: event.currentTarget.checked })} /></label>
-        <p>{app.description}</p><div className="integration-app-footer"><span>{status ? app.found ? "Detectado" : "No detectado" : "Comprobando…"}</span><button type="button" className="btn btn-small" onClick={() => guide(app.url)}>Guía</button></div>
+        <div className="integration-app-footer"><span>{status ? app.found ? "Detectado" : "No detectado" : "Comprobando…"}</span><button type="button" className="btn btn-small" onClick={() => guide(app.url)}>Guía</button></div>
       </div>)}</div>
       {integrations.github && status?.githubCli && <div className="browser-settings-foot"><span>GitHub: {github === "connected" ? "conectado" : github === "timeout" ? "sin respuesta" : github ? "sin sesión" : "sin comprobar"}</span><button type="button" className="btn btn-small" disabled={checkingGithub} onClick={() => void checkGithub()}>{checkingGithub ? "Comprobando…" : "Comprobar"}</button></div>}
       {status && <p className="browser-settings-note">Node <RuntimeMark ok={status.node} /> · FFmpeg <RuntimeMark ok={status.ffmpeg} /></p>}
       {error && <p className="browser-settings-error" role="alert">{error}</p>}
     </div>
+    </details>
     <div className="browser-settings-card integration-bridge">
       <div className="browser-settings-heading"><div><h4>Blender en vivo<SettingInfo text="Tus agentes ven y manejan el Blender que tienes abierto, ejecutando Python según su modo de permisos. Instalar el puente lo activa en cada Blender que abras; se pausa desde el indicador «Trex» de su barra de estado. Las capturas de la escena llegan al proveedor del modelo." /></h4></div>
         <span className={`browser-settings-status${summary.tone === "ready" ? " is-ready" : ""}`} role="status">{summary.label}</span></div>

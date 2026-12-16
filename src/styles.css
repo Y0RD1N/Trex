@@ -1895,9 +1895,9 @@ body.dragging-sidebar .sidebar { transition: none; }
   gap: var(--sp-3);
   width: 100%;
   padding: var(--sp-3);
-  border: 1px solid var(--edge-soft);
-  border-radius: var(--radius-xl);
-  background: var(--fill-soft);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -1942,9 +1942,9 @@ body.dragging-sidebar .sidebar { transition: none; }
   max-width: min(560px, 80vw);
   padding: var(--sp-2) var(--sp-3-5) var(--sp-2) var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-3);
+  box-shadow: var(--shadow-2);
   color: var(--text);
   font-size: var(--fs-md);
   line-height: var(--lh-snug);
@@ -1962,10 +1962,10 @@ body.dragging-sidebar .sidebar { transition: none; }
   width: 22px;
   height: 22px;
   border-radius: var(--radius-pill);
-  background: var(--ok-bg);
-  color: var(--ok);
+  background: transparent;
+  color: var(--accent-strong);
 }
-.toast.error .toast-icon { background: var(--danger-bg); color: var(--danger); }
+.toast.error .toast-icon { color: var(--danger-text); }
 .toast-text { min-width: 0; overflow-wrap: anywhere; }
 
 /* --- Visor de imágenes --------------------------------------------------------------

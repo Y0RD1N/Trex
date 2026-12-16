@@ -34,3 +34,9 @@
 .chat-workspace-row p { margin: var(--sp-1) 0 0; }
 .chat-workspace-row button { flex: 0 0 auto; }
 .chat-workspace-target { scroll-margin-block: 2rem; }
+
+.chat-workspace-dialog .chat-workspace-nav .btn { border-color: transparent; background: none; color: var(--text-muted); box-shadow: none; }
+.chat-workspace-dialog .chat-workspace-nav .btn[aria-pressed="true"] { background: var(--selected); color: var(--text); }
+.chat-workspace-list .chat-workspace-row { padding: 12px 4px; border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; border-radius: 0; }
+.chat-workspace-row .btn { color: var(--accent-strong); background: transparent; border: none; box-shadow: none; }
+.chat-workspace-row .btn:hover { background: var(--hover); }

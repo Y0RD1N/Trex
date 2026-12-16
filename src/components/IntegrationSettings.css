@@ -1,5 +1,8 @@
 .integration-apps { display: grid; gap: var(--sp-2-5); }
-.integration-app { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); padding: var(--sp-4); border: 1px solid var(--edge-soft); border-radius: var(--radius-xl); background: var(--bg-surface); }
+.integration-app { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.integration-more > summary { padding: 8px 0; font-size: var(--fs-md); font-weight: var(--fw-medium); cursor: pointer; }
+.integration-more[open] > summary { color: var(--accent-strong); }
+.integration-more .integration-app { background: transparent; }
 .integration-app-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
 .integration-app-title strong { font-size: var(--fs-md); font-weight: 550; }
 .integration-app-state { padding: var(--sp-0-5) var(--sp-1-5); border-radius: var(--radius-xs); background: var(--bg-inset); color: var(--text-dim); font-size: var(--fs-xs); }

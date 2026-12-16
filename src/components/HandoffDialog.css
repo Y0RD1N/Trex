@@ -48,3 +48,11 @@
   .handoff-dialog .modal-footer .feature-hint { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .handoff-profile { transition: none; } }
+
+.handoff-dialog .handoff-source { padding: 4px 0; border: 0; background: transparent; }
+.handoff-dialog .handoff-source-icon { background: transparent; border: 0; box-shadow: none; }
+.handoff-dialog .handoff-profile { border: 1px solid transparent; background: transparent; box-shadow: none; padding: 9px 10px; }
+.handoff-dialog .handoff-profile.selected { background: var(--selected); }
+.handoff-dialog .handoff-profile:not(.unavailable):hover { background: var(--hover); }
+.handoff-dialog .handoff-profile:focus-within { border-color: var(--border-strong); }
+.handoff-dialog .handoff-preview summary { font-size: 13px; color: var(--text); }

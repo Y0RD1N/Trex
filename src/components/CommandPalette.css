@@ -100,3 +100,9 @@
   .command-dialog > .modal-footer { padding-inline: var(--sp-3-5); }
   .command-keyboard { gap: var(--sp-3); font-size: var(--fs-xs); }
 }
+
+.command-dialog .command-group { color: var(--text-muted); text-transform: none; letter-spacing: normal; font: var(--fw-medium) var(--fs-sm) var(--font-ui); }
+.command-dialog .command-icon { border: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
+.command-dialog .command-result { min-height: 44px; border-radius: var(--radius-md); }
+.command-dialog .command-result.selected { background: var(--selected); box-shadow: none; }
+.command-dialog .command-search { border-radius: var(--radius-lg); }

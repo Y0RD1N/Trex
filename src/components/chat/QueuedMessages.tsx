@@ -194,7 +194,7 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
             </div>}
             {directReason && <div id={`${rowId}-direct-help`} className="chat-queue-edit-help">{directReason}</div>}
             {state === "outbox" && !sendingDirect && <div className="chat-queue-dispatch">
-              <div id={`${rowId}-restore-help`} className="chat-queue-edit-help">El proveedor puede haberlo aceptado. Revisa el historial antes de devolverlo a la cola: podría enviarse dos veces.</div>
+              <div id={`${rowId}-restore-help`} className="chat-queue-edit-help">Revisa el historial antes de reenviar. El mensaje podría duplicarse.</div>
               <button type="button" className="chat-queue-action" disabled={disabled} title="Devolver a la cola; existe riesgo de duplicar un mensaje ya aceptado"
                 aria-label={`Devolver a la cola mensaje ${index + 1}`} aria-describedby={`${rowId}-restore-help`}
                 onClick={() => { if (dispatchId) void perform(key, "Devolviendo…", () => onRestoreDirect(dispatchId), () => {

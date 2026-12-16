@@ -127,15 +127,18 @@ export default function AgentTeamToolbar({ team, states, snapshot, starting, bus
             return <div className="agent-team-member" key={member.id}>
               <div className="agent-team-member-title"><AgentIcon kind={member.agent.provider} size={14} /><strong>{member.name}</strong>{permissionBadge(member)}</div>
               <span>{member.id === team.master.id ? "Principal" : TEAM_ROLES[member.role].name} · {member.agent.profileName}</span>
-              <span>{model ? modelName(model) : member.agent.model ?? "Modelo del perfil"}{member.agent.effort ? ` · ${member.agent.effort}` : ""}</span>
-              <span className="team-member-usage">
-                <ContextRing percent={entry?.contextPercent ?? null} />
-                <span className="team-member-tokens" aria-label={`${formatNumber(entry?.usage?.newTokens ?? 0)} tokens nuevos`}>{formatTokens(entry?.usage?.newTokens ?? 0)} tokens</span>
-                {memberBudget?.limit != null && <span className="team-member-budget">de {formatTokens(memberBudget.limit)}</span>}
-                {memberCost && <span className="team-member-cost">{memberCost}</span>}
-                {warn && <span className={`team-quota${quotaLevel(warn.peak)}`} title={quotaText(warn)} aria-label={`Cuenta al ${percentText(warn.peak ?? 0)} de su cuota`}><AlertIcon size={11} />{percentText(warn.peak ?? 0)}</span>}
-              </span>
-              {task && <small className="agent-team-task">{task.status === "queued" ? "En espera" : task.status === "claimed" ? "Preparando" : "Trabajando"}</small>}
+              <details className="team-member-details">
+                <summary>Modelo y consumo</summary>
+                <span>{model ? modelName(model) : member.agent.model ?? "Modelo del perfil"}{member.agent.effort ? ` · ${member.agent.effort}` : ""}</span>
+                <span className="team-member-usage">
+                  <ContextRing percent={entry?.contextPercent ?? null} />
+                  <span className="team-member-tokens" aria-label={`${formatNumber(entry?.usage?.newTokens ?? 0)} tokens nuevos`}>{formatTokens(entry?.usage?.newTokens ?? 0)} tokens</span>
+                  {memberBudget?.limit != null && <span className="team-member-budget">de {formatTokens(memberBudget.limit)}</span>}
+                  {memberCost && <span className="team-member-cost">{memberCost}</span>}
+                </span>
+              </details>
+              {warn && <small className="agent-team-warning"><AlertIcon size={13} />Cuota al {percentText(warn.peak ?? 0)}</small>}
+              {task && <small className="agent-team-task">{task.status !== "queued" && <span className="activity-mark" aria-hidden="true" />}{task.status === "queued" ? "En espera" : task.status === "claimed" ? "Preparando" : "Trabajando"}</small>}
               <div className="agent-team-member-actions"><button type="button" disabled={starting || paused && !member.conversationId} onClick={() => member.id !== team.master.id && onOpen ? onOpen(member) : onLoad(member)}>{paused && !member.conversationId ? "Sin historial" : state?.process === "failed" ? "Reintentar" : member.id !== team.master.id && onOpen ? "Abrir" : "Cargar historial"}</button>
                 {canRecover(member) && <button type="button" disabled={starting} onClick={() => onRecover(member)}>Confirmar revisión de operaciones</button>}</div>
             </div>;

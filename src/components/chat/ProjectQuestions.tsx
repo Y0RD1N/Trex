@@ -90,7 +90,7 @@ export const ProjectQuestions = memo(function ProjectQuestions({ requests, orpha
   };
   const count = open.length + orphans.length;
   const asks = open.some(request => request.kind === "ask"), changes = open.some(request => request.kind === "change");
-  return <ComposerPanel label="Peticiones" title="Peticiones y chats encargados" icon={<FolderIcon size={13} />} count={count}
+  return <ComposerPanel label="Peticiones" title="Peticiones" icon={<FolderIcon size={13} />} count={count}
     attention={orphans.length > 0} live={open.some(request => request.status === "running")}>
     {open.length > 0 && <ul className="project-questions">
       {open.map(request => {
@@ -108,10 +108,13 @@ export const ProjectQuestions = memo(function ProjectQuestions({ requests, orpha
         </li>;
       })}
     </ul>}
-    {asks && <p className="project-questions-note">Las preguntas las contesta un chat de solo lectura en ese proyecto. Trex le pasará la respuesta al agente en cuanto llegue.</p>}
-    {changes && <p className="project-questions-note">Puedes abrir el chat encargado mientras trabaja. Cancelar un encargo en marcha deja de esperar su informe.</p>}
+    {(asks || changes) && <details className="project-requests-help">
+      <summary>Cómo funcionan</summary>
+      {asks && <p className="project-questions-note">Un chat de solo lectura responde y avisa al agente.</p>}
+      {changes && <p className="project-questions-note">Cancelar un encargo en marcha solo detiene la espera del informe.</p>}
+    </details>}
     {orphans.length > 0 && <section className="project-orphans" aria-label="Respuestas sin chat">
-      <p className="project-questions-note">Estas respuestas llegaron cuando el chat que preguntó ya estaba cerrado. Puedes pasárselas a este agente o descartarlas.</p>
+      <p className="project-questions-note">Respuestas de chats cerrados.</p>
       <ul className="project-questions">
         {orphans.map(request => <li key={request.id}>
           <div className="project-question-head">
@@ -159,7 +162,7 @@ function Answer({ answer, at, onOpen, onOpenSession }: AnswerActions & { answer:
     {long && <button type="button" className="btn btn-small btn-ghost project-answer-more" aria-expanded={expanded}
       onClick={() => setExpanded(value => !value)}>{expanded ? "Plegar la respuesta" : "Ver toda la respuesta"}</button>}
     {change && answer.files.length > 0 && <details className="project-change-context">
-      <summary>{answer.files.length === 1 ? "1 archivo editado" : `${answer.files.length} archivos editados`} (medido por trex)</summary>
+      <summary>{answer.files.length === 1 ? "1 archivo editado" : `${answer.files.length} archivos editados`}</summary>
       <ul className="project-answer-files">{answer.files.map(file => <li key={file} title={file}>{file}</li>)}</ul>
       {answer.diffStat && <pre className="project-answer-diff">{answer.diffStat}</pre>}
     </details>}

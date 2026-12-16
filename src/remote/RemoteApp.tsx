@@ -127,13 +127,11 @@ function PairScreen({ reason }: { reason: string | null }) {
     <header className="r-top"><Brand /><span className="r-wordmark">trex</span></header>
     <main className="r-pair">
       <h1>Conecta con tu PC</h1>
-      <p className="r-sub">Tus sesiones siguen en el PC. Desde aquí las ves y las diriges.</p>
-      <ol className="r-steps">
-        <li><span>01</span>En trex, abre Ajustes › Control remoto.</li>
-        <li><span>02</span>Pulsa «Emparejar un móvil» y escanea el código, o escribe sus seis caracteres.</li>
-        <li><span>03</span>Este móvil aparecerá en tu lista de dispositivos.</li>
-      </ol>
-      <div className="r-rule"><span>código de emparejado</span></div>
+      <details className="r-pair-help">
+        <summary>¿Dónde está el código?</summary>
+        <p>En Trex, abre Ajustes › Conexiones › Remoto. Pulsa «Emparejar un móvil» y escanea el QR o escribe los seis caracteres.</p>
+      </details>
+      <div className="r-rule"><span>Código de emparejamiento</span></div>
       <label className="r-code" onClick={event => (event.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus()}>
         {chars.map((char, index) => <span key={index} className={`r-code-cell${index === code.length ? " is-current" : ""}`}>{char.trim()}</span>).flatMap((cell, index) => index === 3 ? [<em key="dash">–</em>, cell] : [cell])}
         <input aria-label="Código de emparejado" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} value={code} maxLength={8}
@@ -145,7 +143,7 @@ function PairScreen({ reason }: { reason: string | null }) {
       <div className="r-addr"><span>servidor</span><span>{location.host}</span></div>
       {error && <p className="r-error" role="alert">{error}</p>}
       <div className="r-cta"><button type="button" className="r-btn is-primary is-large" disabled={code.length < 6 || busy} onClick={() => void submit()}>
-        {busy ? <><Loader />Emparejando…</> : "Emparejar este dispositivo"}</button></div>
+        {busy ? <><Loader />Emparejando…</> : "Vincular dispositivo"}</button></div>
     </main>
   </div>;
 }

@@ -61,12 +61,12 @@
     --info-border: rgb(132 163 200 / .3);
 
     /* Diffs: semánticos e independientes del acento. */
-    --diff-add-text: #8cc59b;
-    --diff-add-bg: rgb(125 181 143 / .12);
-    --diff-add-edge: rgb(140 197 155 / .55);
-    --diff-del-text: #e58a78;
-    --diff-del-bg: rgb(224 103 79 / .12);
-    --diff-del-edge: rgb(229 138 120 / .55);
+    --diff-add-text: #32ff6a;
+    --diff-add-bg: color-mix(in srgb, var(--diff-add-text) 10%, transparent);
+    --diff-add-edge: var(--diff-add-text);
+    --diff-del-text: #ff5c63;
+    --diff-del-bg: color-mix(in srgb, var(--diff-del-text) 10%, transparent);
+    --diff-del-edge: var(--diff-del-text);
 
     /* Elevación: cuatro niveles, sombras cortas y baratas de pintar. */
     --shadow-1: 0 1px 2px rgb(0 0 0 / .32);
@@ -151,12 +151,12 @@
     --info-bg: rgb(52 95 147 / .08);
     --info-border: rgb(52 95 147 / .26);
 
-    --diff-add-text: #26663f;
-    --diff-add-bg: rgb(44 108 69 / .1);
-    --diff-add-edge: rgb(38 102 63 / .45);
-    --diff-del-text: #a3392a;
-    --diff-del-bg: rgb(168 64 44 / .09);
-    --diff-del-edge: rgb(163 57 42 / .45);
+    --diff-add-text: #00752a;
+    --diff-add-bg: color-mix(in srgb, var(--diff-add-text) 7%, transparent);
+    --diff-add-edge: var(--diff-add-text);
+    --diff-del-text: #d30024;
+    --diff-del-bg: color-mix(in srgb, var(--diff-del-text) 7%, transparent);
+    --diff-del-edge: var(--diff-del-text);
 
     --shadow-1: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
     --shadow-2: 0 4px 14px -6px color-mix(in srgb, var(--text) 14%, transparent), 0 1px 2px color-mix(in srgb, var(--text) 5%, transparent);

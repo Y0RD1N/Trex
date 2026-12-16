@@ -3,7 +3,7 @@ import { useTimeFormat } from "../../hooks/useTimeFormat";
 import { useEffect, useId, useState } from "react";
 import { formatDuration } from "../../chatState";
 import { TASK_STATES, type ChatTask } from "../../chatTasks";
-import { CheckIcon, ChevronIcon, DotIcon, ExclamationIcon, ListIcon } from "../Icons";
+import { CheckIcon, ChevronIcon, ExternalIcon, HistoryIcon, ExclamationIcon, ListIcon } from "../Icons";
 import "./TaskPanel.css";
 
 export default function TaskPanel({ tasks, author, paused, onReveal, panelId }: {
@@ -33,35 +33,40 @@ export default function TaskPanel({ tasks, author, paused, onReveal, panelId }: 
     <h2 className="sr-only" id={id}>Tareas</h2>
     {tasks.length > 0 ? <>
       <div className="chat-task-progress">
-        <div className="chat-task-count"><strong>{done} de {tasks.length} completadas</strong><span title={author}>{author}</span></div>
+        <div className="chat-task-count"><strong>{done} / {tasks.length}<span className="sr-only"> completadas</span></strong><span title={author}>{author}</span></div>
         <div className="chat-task-track" aria-hidden="true">{tasks.map(task => <span key={task.id} data-status={task.status} />)}</div>
       </div>
       <ol className="chat-task-list">{tasks.map(task => {
         const expanded = selectedId === task.id;
+        const duration = elapsed(task);
         const status = paused && task.status === "in_progress" ? "En pausa" : TASK_STATES[task.status];
         return <li key={task.id} data-status={task.status}>
           <button type="button" aria-expanded={expanded} aria-current={task.status === "in_progress" ? "step" : undefined}
             onClick={() => setSelected(expanded ? null : task.id)}>
-            <span className="chat-task-mark" aria-hidden="true">{task.status === "in_progress" ? <DotIcon filled size={12} />
+            <span className="chat-task-mark" aria-hidden="true">{task.status === "in_progress" ? paused ? "Ⅱ" : <span className="activity-mark" />
               : task.status === "completed" ? <CheckIcon size={11} /> : ["failed", "uncertain"].includes(task.status) ? <ExclamationIcon size={12} /> : null}</span>
             <span className="chat-task-copy">{task.title}<span className="sr-only"> · {status}</span></span>
+            {duration !== null && <span className="chat-task-duration">{formatDuration(duration)}</span>}
             <ChevronIcon size={12} />
           </button>
           {expanded && <section className="chat-task-detail">
-            <small>{status} · {task.owner}</small>
-            {task.startedAt !== undefined && <p className="chat-task-when">
-              {task.approximate ? "Inicio aprox." : "Inicio"} {clock(task.startedAt)}
-              {task.completedAt !== undefined ? ` · Fin ${clock(task.completedAt)}` : ""}
-              {elapsed(task) !== null ? ` · ${formatDuration(elapsed(task)!)}` : ""}</p>}
+            {(task.owner !== author || task.status === "failed" || task.status === "uncertain") &&
+              <small>{status}{task.owner && task.owner !== author && ` · ${task.owner}`}</small>}
             {task.report && <p>{task.report}</p>}
-            <button type="button" onClick={() => onReveal(task)}>Ver actividad en el chat <ChevronIcon size={12} /></button>
-            {totalMs !== null && <p className="chat-task-total">
-              {allDone ? "Tiempo total" : "Tiempo transcurrido"} {formatDuration(totalMs)}
-              <span>{allDone && ends.length ? formatClockRange(Math.min(...starts), Math.max(...ends), timeFormat) : `Desde ${clock(Math.min(...starts))}`}</span></p>}
+            <div className="chat-task-timing">
+              {task.startedAt !== undefined && <span className="chat-task-when">
+                {task.approximate && "≈ "}{task.completedAt !== undefined
+                  ? formatClockRange(task.startedAt, task.completedAt, timeFormat)
+                  : `Desde ${clock(task.startedAt)}`}</span>}
+              <button type="button" onClick={() => onReveal(task)}>Ver en chat <ExternalIcon size={12} /></button>
+            </div>
           </section>}
         </li>;
       })}</ol>
-    </> : <div className="chat-task-empty"><ListIcon size={24} /><p>Todo el trabajo, paso a paso</p><small>Pide al agente una lista de tareas en este chat. Aquí verás lo que está haciendo y lo que ya terminó, sin cambiar de modo.</small></div>}
-    {paused && <footer><span aria-hidden="true" />Flujo en pausa</footer>}
+    </> : <div className="chat-task-empty"><ListIcon size={21} /><p>Aún no hay tareas en este chat.</p></div>}
+    {(paused || totalMs !== null) && <footer>
+      <HistoryIcon size={14} />{paused ? "Flujo en pausa" : allDone ? "Tiempo total" : "Tiempo transcurrido"}
+      {totalMs !== null && <span className="chat-task-total">{formatDuration(totalMs)}</span>}
+    </footer>}
   </aside>;
 }

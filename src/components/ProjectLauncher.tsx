@@ -123,7 +123,7 @@ export default function ProjectLauncher({ projects, roots, profiles, initialProf
           aria-autocomplete="list"
           aria-describedby={`${id}-agent`}
           aria-activedescendant={visible.length ? `${id}-${index}` : undefined}
-          placeholder="Escribe el nombre del proyecto…"
+          placeholder="Buscar proyecto…"
           spellCheck={false}
           autoComplete="off"
           value={query}
@@ -171,7 +171,7 @@ export default function ProjectLauncher({ projects, roots, profiles, initialProf
       <div id={`${id}-list`} role="listbox" aria-label="Proyectos" className="command-results">
         {!roots.length && !query.trim() && (
           <div className="launcher-setup">
-            <p>Añade la carpeta donde guardas tus proyectos y aparecerán todos aquí, sin añadirlos uno a uno.</p>
+            <p>Elige la carpeta que contiene tus proyectos.</p>
             <button type="button" className="btn btn-small" onClick={addRoot}><FolderPlusIcon size={15} />Añadir carpeta de proyectos</button>
           </div>
         )}
@@ -208,7 +208,7 @@ export default function ProjectLauncher({ projects, roots, profiles, initialProf
           <div className="command-empty">
             <span aria-hidden="true"><SearchIcon size={22} /></span>
             <strong>{query.trim() ? "Ningún proyecto se llama así" : "No hay proyectos todavía"}</strong>
-            <p>{query.trim() ? "Prueba con otra parte del nombre o con las letras en orden: «trx» encuentra «trex»." : "Las carpetas elegidas están vacías."}</p>
+            <p>{query.trim() ? "Prueba con parte del nombre." : "Las carpetas elegidas están vacías."}</p>
           </div>
         )}
       </div>

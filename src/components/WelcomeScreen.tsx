@@ -32,9 +32,7 @@ export default function WelcomeScreen({
       <div className="welcome-inner">
         <BrandMark size={56} className="welcome-mark" />
         <h1 className="welcome-title">Aquí empieza el primer yacimiento.</h1>
-        <p className="welcome-sub">
-          Un proyecto es una carpeta. trex abre en ella sesiones de Claude Code, Codex o un shell, y las guarda numeradas para que nunca pierdas el hilo.
-        </p>
+        <p className="welcome-sub">Elige una carpeta para empezar.</p>
         <ol className="welcome-steps">
           <li>
             <span className="welcome-step-no" aria-hidden="true">1</span>

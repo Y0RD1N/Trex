@@ -55,7 +55,7 @@ import Select, { type SelectOption } from "./Select";
 import { useDictation } from "../hooks/useDictation";
 import type { VoiceDictated } from "../voice";
 import { applyLiveDraft, editLiveDraft, startLiveDraft, type LiveDraft } from "../dictationDraft";
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, CollapseRightIcon, FolderIcon, GaugeIcon, HistoryIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, SparkIcon, StopIcon, TerminalIcon } from "./Icons";
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, CollapseRightIcon, FolderIcon, GaugeIcon, HistoryIcon, InfoIcon, ListIcon, MapIcon, MicIcon, PaperclipIcon, PencilIcon, ProfilesIcon, RotateIcon, SessionsIcon, ShieldIcon, SparkIcon, StopIcon, TerminalIcon } from "./Icons";
 import { AssistantText, Notice, PermissionCard, Thinking, ToolRow, UserMessage } from "./chat/ChatItems";
 import { ModelMenu } from "./chat/ModelMenu";
 import ComposerSettings, { ComposerMoreMenu, type ComposerAction } from "./chat/ComposerSettings";
@@ -83,7 +83,7 @@ import AccountSummary from "./AccountSummary";
 import { onUsagePanelRequest, reportLiveUsage } from "../accountUsageStore";
 import SubagentActivity from "./chat/AgentActivity";
 import ChatWelcome, { type ChatWelcomeContent } from "./chat/ChatWelcome";
-import { activityGroups, chatTasks, type ChatAttribution, type ChatTask } from "../chatTasks";
+import { chatDisplayGroups, chatTasks, type ChatAttribution, type ChatTask } from "../chatTasks";
 import "./ChatView.css";
 import "./chat/MessageActions.css";
 import BackgroundTerminals from "./chat/BackgroundTerminals";
@@ -289,6 +289,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   }, [sessionId, sideTab]);
   const setTasksOpen = (open: boolean): void => setSideTab(tab => open ? "tasks" : tab === "tasks" ? null : tab);
   const gitToggle = useRef<HTMLButtonElement>(null);
+  const [peerHelp, setPeerHelp] = useState(false);
+  const peerHelpButton = useRef<HTMLButtonElement>(null);
   const peersToggle = useRef<HTMLButtonElement>(null);
   const memoryToggle = useRef<HTMLButtonElement>(null);
   const teamToggle = useRef<HTMLButtonElement>(null);
@@ -1564,8 +1566,15 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     const targetIndex = target ? visibleItems.findIndex(item => item.id === target) : -1;
     if (targetIndex >= 0) rendered[targetIndex] = <div key={target} data-workspace-target tabIndex={-1}
       className="chat-workspace-target">{rendered[targetIndex]}</div>;
-    return activityGroups(visibleItems, props.itemLabels).map(group => {
-      if (!group.author) return rendered[group.start];
+    return chatDisplayGroups(visibleItems, props.itemLabels, target).map(group => {
+      if (!group.author) {
+        const count = group.end - group.start;
+        if (count === 1) return rendered[group.start];
+        return <details className="chat-commands" key={`commands-${visibleItems[group.start].id}`}>
+          <summary><TerminalIcon size={15} />{count} comandos completados</summary>
+          {rendered.slice(group.start, group.end)}
+        </details>;
+      }
       const items = visibleItems.slice(group.start, group.end);
       const live = !!group.author.busy && !visibleItems.slice(group.end).some(item => props.itemLabels?.[item.id]?.memberId === group.author!.memberId);
       // Sus permisos y preguntas pendientes se quedan en este hilo: la tarjeta avisa de que hay una.
@@ -1688,9 +1697,12 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         data-tip={sideTip("peers", peers.length === 1 ? "Sesiones · otra sesión en este proyecto" : `Sesiones · ${peers.length} más en este proyecto`)}
         aria-label={peers.length === 1 ? "Sesiones: otra sesión trabaja en este proyecto" : `Sesiones: ${peers.length} sesiones más trabajan en este proyecto`}
         aria-expanded={peersOpen} aria-controls={peersOpen ? `peers-${sessionId}` : undefined}
-        onClick={() => toggleSide("peers")}>
+        onClick={() => { setPeerHelp(false); toggleSide("peers"); }}>
         <SessionsIcon size={18} /><span className="chat-side-label">Sesiones</span><small>{peers.length}</small>
         {!peersOpen && peers.some(peer => peer.working) && <span className="activity-mark" aria-hidden="true" />}</button>}
+      {peersOpen && <button type="button" className="chat-help-toggle tip-below" ref={peerHelpButton}
+        data-tip="Cómo se coordinan" aria-label="Cómo se coordinan" aria-pressed={peerHelp} aria-controls={`peer-help-${sessionId}`}
+        onClick={() => setPeerHelp(open => !open)}><InfoIcon size={15} /></button>}
       {gitAvailable && <button ref={gitToggle} type="button" className="chat-task-toggle chat-git-toggle tip-below" aria-label={branch ? `Git · ${branch}` : "Git"} data-tip={branch ? `Git · ${branch}` : "Git"}
         aria-expanded={gitOpen} aria-controls={gitOpen ? `git-${sessionId}` : undefined}
         onClick={() => toggleSide("git")}>
@@ -1992,6 +2004,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       onKeyDown={event => {
         if (event.key !== "Escape" || event.defaultPrevented || !activeSide) return;
         event.preventDefault();
+        if (peersOpen && peerHelp) { setPeerHelp(false); peerHelpButton.current?.focus(); return; }
         closeSide(sideToggle(activeSide));
       }}>
       {header ? createPortal(<div className="chat-side">{sideTabs}</div>, header) : sideTabs}
@@ -2000,7 +2013,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       {tasksOpen && <TaskPanel panelId={`tasks-${sessionId}`} tasks={tasks} author={props.taskAuthor ?? props.profileName ?? agent.name} paused={props.tasksPaused}
         onReveal={revealTask} />}
       {peersOpen && coordination && <PeerSessions panelId={`peers-${sessionId}`} board={coordination.board} session={coordination.session}
-        project={coordination.project} onClose={() => closeSide(peersToggle)} />}
+        project={coordination.project} helpId={`peer-help-${sessionId}`} showHelp={peerHelp}
+        closeHelp={() => { setPeerHelp(false); peerHelpButton.current?.focus(); }} />}
       {memoryOpen && <MemoryPanel panelId={`memory-${sessionId}`} project={cwd} onClose={() => closeSide(memoryToggle)} />}
       {gitAvailable && <GitPanel key={cwd} panelId={`git-${sessionId}`} cwd={cwd} branch={branch} busy={running || submittingEdit} open={gitOpen} visible={visible && gitOpen}
         pullRequests={pullRequests} projectRoot={props.projectRoot} projectWorktrees={props.projectWorktrees}

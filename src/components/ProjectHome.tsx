@@ -24,7 +24,7 @@ export default function ProjectHome({ project, profiles, defaultProfileId, short
           <span>{project.path}</span>
           <ArrowRightIcon size={12} />
         </button>
-        <p className="home-description">Abre una sesión para empezar a trabajar en este proyecto.</p>
+        <p className="home-description">Elige cómo abrir el proyecto.</p>
         <div className="home-actions">
           {profiles.map(profile => <button key={profile.id} type="button" className={`home-action${profile.id === defaultProfileId ? " primary" : ""}`} onClick={() => onOpen(profile.id)}>
             <AgentIcon kind={profile.provider} size={14} />

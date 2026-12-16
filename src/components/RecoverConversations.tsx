@@ -135,9 +135,7 @@ export default function RecoverConversations({
           />
         </label>
       </div>
-      <p className="feature-hint">
-        El chat se abre donde lo dejaste, con lo que guardó {PROVIDER_NAMES[profile.provider]}.
-      </p>
+      <p className="feature-hint">Historial de {PROVIDER_NAMES[profile.provider]} en este proyecto.</p>
       <div className="conversation-results" aria-busy={loading}>
         {loading ? (
           <p className="feature-empty" role="status">

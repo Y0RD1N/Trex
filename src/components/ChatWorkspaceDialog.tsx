@@ -90,7 +90,7 @@ export default function ChatWorkspaceDialog({ initial, tabs, projects, profiles,
             {request.report && <p>{request.report.slice(0, 220)}</p>}</div>
           {session && <button type="button" className="btn btn-small" onClick={() => open(session.id)}>Ir al chat</button>}
         </div>;
-      }) : <p>Los informes de los encargos aparecen aquí al terminar.</p>}
+      }) : <p>Sin peticiones terminadas.</p>}
     </div> : <>
       {section === "search"
         ? <form className="chat-workspace-search" onSubmit={event => { event.preventDefault(); setSearch(query.trim()); }}>
@@ -104,8 +104,8 @@ export default function ChatWorkspaceDialog({ initial, tabs, projects, profiles,
         </label>}
       <div className="chat-workspace-list" aria-busy={busy}>
         {notice && <p role="alert">{notice}</p>}
-        {busy && <p role="status">{section === "search" ? "Buscando en los historiales locales…" : "Cargando entregables…"}</p>}
-        {!notice && !busy && !matches.length && <p role="status">{section === "files" ? "Todavía no hay entregables para este proyecto."
+        {busy && <p role="status">{section === "search" ? "Buscando en los chats…" : "Cargando entregables…"}</p>}
+        {!notice && !busy && !matches.length && <p role="status">{section === "files" ? "Aún no hay archivos compartidos."
           : search.length < 2 ? "Escribe un texto o una ruta para buscar." : "Sin coincidencias."}</p>}
         {matches.map((entry, index) => <div className="chat-workspace-row" key={`${entry.location.conversationId}:${entry.itemId}:${index}`}>
           <div>

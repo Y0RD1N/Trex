@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { openFolder } from "../../sharedFiles";
 import { formatError } from "../../api";
-import { AlertIcon, CheckIcon, ChevronIcon, CloseIcon, SearchIcon, FolderIcon, GlobeIcon, MemoryIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
+import { AlertIcon, CheckIcon, ChevronIcon, CloseIcon, SearchIcon, FolderIcon, GlobeIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
 import {
   MEMORY_CHANGED, MEMORY_KINDS, memoryApprove, memoryForget, memoryKindLabel, memoryMove, memoryName, memoryOverview, memoryRead,
   memoryRestore, memoryWrite, type MemoryKind, type MemoryOverview, type MemoryScope, type MemorySummary,
@@ -27,6 +27,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scope, setScope] = useState<MemoryScope | "trash">("project");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [bodies, setBodies] = useState<Record<string, string>>({});
@@ -68,7 +69,7 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
     const name = draft.name ?? memoryName(draft.title);
     if (!name) { setError("Pon un título con letras o números."); return; }
     act(() => memoryWrite(project, { scope: draft.scope, name, kind: draft.kind, description: draft.description, body: draft.body, version: draft.version }),
-      () => { setDraft(null); setOpen(`${draft.scope}:${name}`); setBodies(current => ({ ...current, [`${draft.scope}:${name}`]: draft.body })); });
+      () => { setDraft(null); setScope(draft.scope); setQuery(""); setOpen(`${draft.scope}:${name}`); setBodies(current => ({ ...current, [`${draft.scope}:${name}`]: draft.body })); });
   };
 
   const memories = useMemo(() => {
@@ -81,6 +82,9 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   const flagged = memories.filter(entry => entry.flagged);
   const projectEntries = memories.filter(entry => !entry.flagged && entry.scope === "project");
   const globalEntries = memories.filter(entry => !entry.flagged && entry.scope === "global");
+  const trash = (overview?.trash ?? []).filter(entry => normalize(query).split(/\s+/)
+    .every(word => normalize(`${entry.name} ${entry.description}`).includes(word)));
+  const entries = scope === "project" ? projectEntries : globalEntries;
   const enabled = overview?.enabled !== false;
 
   const form = draft && <form className="memory-form" onSubmit={event => { event.preventDefault(); save(); }}>
@@ -105,25 +109,24 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   const item = (entry: MemorySummary) => {
     const k = key(entry), expanded = open === k;
     return <li key={k} className={entry.flagged ? "is-flagged" : undefined}>
-      <button type="button" className="memory-entry" aria-expanded={expanded} onClick={() => toggle(entry)}>
-        {entry.flagged ? <AlertIcon size={15} /> : <MemoryIcon size={16} />}
+      <button type="button" className="memory-entry" disabled={!!draft} aria-expanded={expanded} onClick={() => toggle(entry)}>
+        {entry.flagged && <AlertIcon size={15} />}
         <span className="memory-entry-head">
           <strong title={entry.name}>{entry.projectOverview ?? entry.name.replace(/[-_]+/g, " ")}</strong>
-          <span className="memory-kind">{entry.scope === "project" ? "Proyecto" : "Global"}
-            {entry.projectOverview ? " · Ficha de proyecto" : entry.scope !== entry.kind && ` · ${memoryKindLabel(entry.kind)}`}</span>
+          <span className="memory-kind">{entry.projectOverview ? "Ficha del proyecto" : memoryKindLabel(entry.kind)}
+            {" · "}{new Date(entry.modifiedMs).toLocaleDateString("es", { day: "numeric", month: "short" })}</span>
         </span>
         <ChevronIcon size={12} />
       </button>
       {expanded && (draft?.name === entry.name && draft.scope === entry.scope ? form : <div className="memory-detail">
-        {entry.flagged && <p className="memory-warning"><AlertIcon size={13} />Parece dar órdenes en lugar de recordar algo: está apartado y ningún agente lo ve hasta que lo apruebes.</p>}
-        <strong>{entry.name}</strong>
+        {entry.flagged && <p className="memory-warning"><AlertIcon size={13} />Posibles instrucciones. Los agentes no podrán leerlas hasta que las apruebes.</p>}
         <p className="memory-entry-description">{entry.description}</p>
         <div className="memory-body">{bodies[k] ?? "Cargando…"}</div>
         <p className="memory-meta">{[entry.source ? `Guardado por ${entry.source}` : null, formatDateTime(entry.modifiedMs, timeFormat)].filter(Boolean).join(" · ")}</p>
         <div className="memory-actions">
           {entry.flagged && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryApprove(project, entry))}><CheckIcon size={13} />Aprobar</button>}
           <button type="button" className="btn btn-small" disabled={busy || bodies[k] === undefined} onClick={() => edit(entry)}><PencilIcon size={13} />Editar</button>
-          {!entry.flagged && !entry.projectOverview && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryMove(project, entry), () => setOpen(null))}>
+          {!entry.flagged && !entry.projectOverview && <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryMove(project, entry), () => { setOpen(null); setScope(entry.scope === "project" ? "global" : "project"); })}>
             <GlobeIcon size={13} />{entry.scope === "project" ? "Hacer global" : "Solo este proyecto"}</button>}
           <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryForget(project, entry), () => setOpen(null))}><TrashIcon size={13} />Olvidar</button>
         </div>
@@ -138,9 +141,9 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
   return <aside id={panelId} className="chat-task-panel memory-panel" aria-labelledby={id}>
     <header className="memory-toolbar"><h2 id={id}>Memoria</h2>
       <label className="memory-search-box"><SearchIcon size={15} />
-        <input className="input memory-search" type="search" value={query} placeholder="Buscar en memoria" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} /></label>
-      <button type="button" className="icon-btn tip" data-tip="Nuevo recuerdo" aria-label="Nuevo recuerdo" disabled={busy}
-        onClick={() => { setOpen(null); setDraft(emptyDraft("project")); }}><PlusIcon size={14} /></button>
+        <input className="input memory-search" type="search" disabled={!!draft} value={query} placeholder="Buscar en memoria" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} /></label>
+      <button type="button" className="icon-btn tip" data-tip="Nuevo recuerdo" aria-label="Nuevo recuerdo" disabled={busy || !!draft}
+        onClick={() => { setOpen(null); const target = scope === "global" ? "global" : "project"; setScope(target); setDraft(emptyDraft(target)); }}><PlusIcon size={14} /></button>
       {overview && <button type="button" className="icon-btn tip" aria-label="Abrir carpeta de memoria" data-tip="Abrir carpeta de memoria" disabled={busy}
         onClick={() => void openFolder(overview.projectDir).catch(reason => setError(formatError(reason)))}>
         <FolderIcon size={15} /></button>}
@@ -148,19 +151,24 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
     </header>
     {!enabled && <p className="memory-off">La memoria está desactivada en Configuración → Asistentes → Memoria.</p>}
     {error && <p className="memory-error" role="alert">{error}</p>}
-    <div className="memory-scroll">
+    <div className="memory-scopes" role="group" aria-label="Ámbito de memoria">
+      <button type="button" disabled={!!draft} aria-pressed={scope === "project"} onClick={() => setScope("project")}>Proyecto <small>{projectEntries.length}</small></button>
+      <button type="button" disabled={!!draft} aria-pressed={scope === "global"} onClick={() => setScope("global")}>Global <small>{globalEntries.length}</small></button>
+      <button type="button" disabled={!!draft} aria-pressed={scope === "trash"} onClick={() => setScope("trash")} title="Papelera" aria-label={`Papelera, ${trash.length} recuerdos`}><TrashIcon size={15} />{trash.length > 0 && <small>{trash.length}</small>}</button>
+    </div>
+    <div className="memory-scroll" key={scope}>
       {draft && !draft.name && <section className="memory-section"><h3>Nuevo recuerdo</h3>{form}</section>}
-      {flagged.length > 0 && section("Por revisar", flagged, "")}
-      {(projectEntries.length > 0 || globalEntries.length > 0)
-        ? <ul className="memory-list">{projectEntries.map(item)}{globalEntries.map(item)}</ul>
-        : !flagged.length && overview && <p className="memory-empty">{query ? "Sin coincidencias." : "Aún no hay recuerdos."}</p>}
+      {scope !== "trash" && (entries.length > 0
+        ? <ul className="memory-list">{entries.map(item)}</ul>
+        : overview && <p className="memory-empty">{query ? "Sin coincidencias." : "Sin recuerdos en este ámbito."}</p>)}
+      {flagged.length > 0 && scope !== "trash" && section("Por revisar", flagged, "")}
       {(overview?.problems.length ?? 0) > 0 && <section className="memory-section"><h3>No se pudieron leer<small>{overview!.problems.length}</small></h3>
         <ul className="memory-plain">{overview!.problems.map(problem => <li key={`${problem.scope}:${problem.file}`}><AlertIcon size={13} /><span><strong>{problem.file}</strong> {problem.reason}</span></li>)}</ul></section>}
-      {(overview?.trash.length ?? 0) > 0 && <details className="memory-section memory-trash"><summary>Papelera<small>{overview!.trash.length}</small></summary>
-        <ul className="memory-plain">{overview!.trash.map(entry => <li key={`${entry.scope}:${entry.file}`}>
+      {scope === "trash" && (trash.length ?
+        <ul className="memory-plain">{trash.map(entry => <li key={`${entry.scope}:${entry.file}`}>
           <span><strong>{entry.name}</strong> {entry.description}<small>{formatDateTime(entry.deletedMs, timeFormat)}{entry.scope === "global" ? " · global" : ""}</small></span>
           <button type="button" className="btn btn-small" disabled={busy} onClick={() => act(() => memoryRestore(project, entry))}><RotateIcon size={13} />Recuperar</button>
-        </li>)}</ul></details>}
+        </li>)}</ul> : <p className="memory-empty">{query ? "Sin coincidencias." : "Papelera vacía."}</p>)}
     </div>
   </aside>;
 }

@@ -26,18 +26,7 @@
 .chat-background-state[data-state="completed"] { color: var(--ok); }
 .chat-background-state[data-state="failed"] { color: var(--danger); }
 .chat-background-state[data-state="stopped"] { color: var(--text-dim); }
-.chat-background-state[data-state="running"]::before,
-.chat-background-state[data-state="stopping"]::before {
-  content: "";
-  display: block;
-  width: 11px;
-  height: 11px;
-  background: var(--accent-strong);
-  -webkit-mask: var(--loader-mask);
-  mask: var(--loader-mask);
-  animation: var(--loader-motion);
-}
-.chat-background-state[data-state="stopping"]::before { background: var(--warn); }
+.chat-background-state[data-state="stopping"] .activity-mark { color: var(--warn); }
 
 .chat-background-copy { flex: 1; display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .chat-background-copy > strong { min-width: 0; overflow: hidden; color: var(--text); font: var(--fw-medium) var(--fs-xs)/1.6 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
@@ -83,3 +72,8 @@
 .chat-background-empty, .chat-background-error { margin: 0; padding: var(--sp-2-5) var(--sp-4) var(--sp-3); color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
 .chat-background-error { color: var(--danger-text); }
 @container panel (max-width: 420px) { .chat-background-row { gap: 0; } .chat-background-status { display: none; } }
+
+.chat-background-panel .chat-background-output { border: 0; border-radius: var(--radius-lg); background: var(--code-bg); }
+.chat-background-panel .chat-background-output pre { padding: 12px 14px; line-height: 1.6; }
+.chat-background-list .chat-background-row { border-radius: var(--radius-md); border-color: transparent; }
+.chat-background-list .chat-background-row.is-selected { background: var(--selected); }

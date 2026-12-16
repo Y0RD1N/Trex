@@ -18,11 +18,11 @@ function areaLabel(area: string): string {
 
 export default function WindowActivityDialog({ items, onClose }: { items: readonly ChatItem[]; onClose: () => void }) {
   const windows = a11yWindowHistory(items);
-  return createPortal(<FeatureDialog title="Actividad por ventana" className="window-activity-dialog" onClose={onClose}>
-    {windows.length === 0 ? <p>Todavía no hay actividad de accesibilidad registrada para este chat.</p>
+  return createPortal(<FeatureDialog title="Actividad de acceso" className="window-activity-dialog" onClose={onClose}>
+    {windows.length === 0 ? <p>Aún no hay actividad en este chat.</p>
       : <div className="window-activity-list">
         {windows.map((window, index) => <details key={window.windowId} open={index === 0}>
-          <summary>{window.title || window.app || window.windowId} · {window.windowId}</summary>
+          <summary title={window.windowId}>{window.title || window.app || window.windowId} <small>{window.events.length}</small></summary>
           <ol>
             {window.events.map((event, position) => <li key={position}>
               <div><strong>{operations[event.tool] ?? event.tool}</strong><small>{outcomes[event.outcome]}</small></div>

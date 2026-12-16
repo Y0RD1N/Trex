@@ -78,7 +78,7 @@ export default function AgentWorkflowDialog({ project, profiles, settings, onClo
       </button>
     </>}>
     {onStartTeam && <SetupSwitch team={false} disabled={submitting} onChange={setTeamMode} />}
-    {initialExecutor && <p className="agent-note">Mantén la cuenta de este chat en uno de los dos agentes para continuar la conversación.</p>}
+    {initialExecutor && <p className="agent-note">Para continuar, uno de los agentes debe usar la cuenta del chat.</p>}
     <div className="agent-stack">
       <AgentCard stage={planner} role="planner" profileOptions={plannerOptions} disabled={submitting} />
       <span className="agent-link-arrow" aria-hidden="true"><ArrowDownIcon size={14} /></span>

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { filterCommands, type PaletteCommand } from "../commandPalette";
 import { shortcutLabel } from "../shortcuts";
 import FeatureDialog, { type FeatureDialogMotionProps } from "./FeatureDialog";
-import { ArrowRightIcon, ChevronIcon, CloseIcon, FolderIcon, FolderPlusIcon, GaugeIcon, GridIcon, MapIcon, PanelIcon, ProfilesIcon, RefreshIcon, RotateIcon, SearchIcon, SettingsIcon, SparkIcon, SplitIcon, SunIcon, TerminalIcon } from "./Icons";
+import { ArrowRightIcon, CloseIcon, FolderIcon, FolderPlusIcon, GaugeIcon, GridIcon, MapIcon, PanelIcon, ProfilesIcon, RefreshIcon, RotateIcon, SearchIcon, SettingsIcon, SparkIcon, SplitIcon, SunIcon, TerminalIcon } from "./Icons";
 import "./CommandPalette.css";
 
 const commandIcons = {
@@ -122,7 +122,7 @@ export default function CommandPalette({
         {query && <button type="button" className="command-clear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda"
           onClick={() => { setQuery(""); inputRef.current?.focus({ preventScroll: true }); }}><CloseIcon size={15} /></button>}
       </div>
-      <div className="command-summary" id={`${id}-summary`}>
+      <div className="sr-only" id={`${id}-summary`}>
         <span>{query.trim() ? "Resultados de búsqueda" : "Acceso rápido a tu espacio"}</span>
         <span role="status" aria-live="polite" aria-atomic="true">{filtered.length === 1 ? "1 resultado" : `${filtered.length} resultados`}</span>
       </div>
@@ -149,7 +149,7 @@ export default function CommandPalette({
                 onMouseMove={() => setSelected(position)}
                 onClick={() => execute(command)}
               >
-                {index === position && <span className="row-pointer" aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>}
+
                 <span className="command-icon" aria-hidden="true"><CommandIcon command={command} /></span>
                 <span className="command-label">
                   <strong title={command.label}>{command.label}</strong>
@@ -167,7 +167,7 @@ export default function CommandPalette({
           <div className="command-empty">
             <span aria-hidden="true"><SearchIcon size={22} /></span>
             <strong>No encontramos resultados</strong>
-            <p>Prueba con el nombre de un proyecto, una sesión o una acción.</p>
+            <p>Prueba con otro nombre.</p>
           </div>
         )}
       </div>

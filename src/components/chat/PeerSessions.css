@@ -1,20 +1,19 @@
 /* --- Sesiones del proyecto ---------------------------------------------------------
    Comparte el marco del panel de tareas (.chat-task-panel): cabecera, márgenes y
    tipografía. Aquí solo la lista de sesiones y sus reservas. */
-.peer-sessions > header > div { flex: 1; }
-.peer-count { display: flex; justify-content: space-between; align-items: baseline; }
-.peer-count strong { color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-.peer-list { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 0 var(--sp-2) var(--sp-2); overflow: auto; list-style: none; overscroll-behavior: contain; }
+.peer-sessions { overflow: auto; overscroll-behavior: contain; }
+.peer-list { flex: none; margin: 0; padding: 0 var(--sp-2) var(--sp-2); overflow: auto; list-style: none; overscroll-behavior: contain; }
 .peer-list > li { display: grid; gap: var(--sp-1-5, 6px); padding: var(--sp-2-5) var(--sp-2); border-radius: var(--radius-md); }
-.peer-list > li + li { border-top: 1px solid var(--border-subtle); border-radius: 0; }
+.peer-list > li:has(summary:hover) { background: var(--hover); }
+.peer-list > li > details { min-width: 0; }
 .peer-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .peer-head { list-style: none; }
-summary.peer-head, .peer-hint summary { cursor: pointer; }
+summary.peer-head, .peer-mine summary { cursor: pointer; }
 .peer-head > svg:last-child { flex: none; color: var(--text-dim); }
 .peer-list details[open] > .peer-head > svg:last-child { transform: rotate(90deg); }
 .peer-name { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .peer-list details[open] > :not(summary) { margin-top: var(--sp-2); }
-.peer-head strong { min-width: 0; overflow: hidden; font-weight: var(--fw-medium); text-overflow: ellipsis; white-space: nowrap; }
+.peer-head strong { font-size: 13px; min-width: 0; overflow: hidden; font-weight: var(--fw-medium); text-overflow: ellipsis; white-space: nowrap; }
 .peer-state { flex-shrink: 0; color: var(--text-dim); font-size: var(--fs-xs); }
 .peer-state.is-working { color: var(--accent-strong); }
 .peer-task { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
@@ -27,17 +26,22 @@ summary.peer-head, .peer-hint summary { cursor: pointer; }
   gap: 0 var(--sp-2);
   padding: var(--sp-1-5, 6px) var(--sp-2);
   border-radius: var(--radius-sm);
-  background: var(--bg-inset);
+  background: transparent;
 }
 .peer-claim-name { min-width: 0; overflow: hidden; font-family: var(--font-mono); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .peer-claim-name em { font-style: normal; color: var(--accent-strong); }
 .peer-claims small { grid-column: 1; color: var(--text-dim); font-size: var(--fs-xs); overflow-wrap: anywhere; }
-.peer-claims .btn { grid-column: 2; grid-row: 1 / span 2; }
+.peer-claims .btn { border: none; color: var(--text-muted); background: transparent; grid-column: 2; grid-row: 1 / span 2; }
 
 .peer-mine { flex-shrink: 0; display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border-subtle); }
-.peer-mine h3 { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.peer-mine summary { display: flex; align-items: center; justify-content: space-between; min-height: 30px; list-style: none; color: var(--text-muted); }
+.peer-mine[open] summary svg { transform: rotate(90deg); }
 .peer-error { margin: 0; padding: var(--sp-2) var(--sp-4); color: var(--danger-text); font-size: var(--fs-xs); }
-.peer-hint { flex-shrink: 0; max-height: 35%; overflow: auto; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-4); color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal, 1.5); }
+.peer-hint { margin: 4px 12px 8px; padding: 9px 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-lg); }
+.peer-hint div, .peer-hint p { display: flex; gap: 9px; align-items: center; margin: 0; }
+.peer-hint div { justify-content: space-between; }
+.peer-hint p { color: var(--text-muted); padding: 4px 0; }
+.peer-hint p svg { flex: none; color: var(--accent-strong); }
 
 .peer-paused { flex-shrink: 0; display: grid; gap: var(--sp-2); justify-items: start; margin: 0 var(--sp-4) var(--sp-2); padding: var(--sp-2-5) var(--sp-3); border-radius: var(--radius-md); background: var(--bg-inset); }
 .peer-paused p { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-normal, 1.5); }
@@ -49,10 +53,8 @@ summary.peer-head, .peer-hint summary { cursor: pointer; }
   min-width: 0;
   gap: var(--sp-1);
   margin: var(--sp-5) 0 var(--sp-3);
-  padding: var(--sp-3) var(--sp-4) var(--sp-2-5) calc(var(--sp-4) + var(--sp-6));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  padding: 3px 0 3px 14px;
+  border-inline-start: 2px solid var(--border);
 }
 @media (forced-colors: active) {
   .chat-peer-turn { border-color: CanvasText; }

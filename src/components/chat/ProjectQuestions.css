@@ -60,3 +60,9 @@
 .project-answer-files { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font: var(--fs-xs)/1.5 var(--font-mono); color: var(--text-muted); }
 .project-answer-files li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-answer-diff { margin: 0; padding: var(--sp-2) var(--sp-2-5); overflow-x: auto; border-radius: var(--radius-md); background: var(--bg-inset); color: var(--text-muted); font: var(--fs-xs)/1.5 var(--font-mono); white-space: pre; }
+
+.project-requests-help { margin: 8px 12px; color: var(--text-muted); font-size: var(--fs-sm); }
+.project-requests-help summary { width: fit-content; cursor: pointer; }
+.project-requests-help p { line-height: 1.5; }
+.project-questions > li { border: none; background: transparent; padding: 10px 12px; }
+.project-questions > li + li { border-top: 1px solid var(--border-subtle); }

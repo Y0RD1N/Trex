@@ -154,7 +154,7 @@ export default function VoiceSettings() {
     <div className="browser-settings-card">
       <div className="browser-settings-heading">
         <span className="browser-settings-badge" aria-hidden="true"><MicIcon size={20} /></span>
-        <div><h4>Modo llamada<SettingInfo text="Háblale a trex en voz alta empezando con «oye trex» o «hola trex». El audio se transcribe en este equipo; lo que no llama a trex se descarta al momento." /></h4></div>
+        <div><h4>Modo de llamada<SettingInfo text="Háblale a trex en voz alta empezando con «oye trex» o «hola trex». El audio se transcribe en este equipo; lo que no llama a trex se descarta al momento." /></h4></div>
         <span className={`browser-settings-status${listening ? " is-ready" : ""}`} role="status">{voiceStateLabel(status)}</span>
       </div>
       {!status.supported
@@ -271,7 +271,7 @@ export default function VoiceSettings() {
     </div>}
 
     {status.supported && status.enabled && <div className="browser-settings-card">
-      <div className="browser-settings-heading"><div><h4>Lo último que oyó</h4>{listening && <p>{VOICE_PHASE_LABEL[status.phase]}</p>}</div></div>
+      <div className="browser-settings-heading"><div><h4>Actividad de voz</h4>{listening && <p>{VOICE_PHASE_LABEL[status.phase]}</p>}</div></div>
       {heard.length > 0
         ? <ul className="voice-heard">
           {heard.map(utterance => <li key={utterance.at}>

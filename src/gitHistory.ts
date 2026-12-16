@@ -10,7 +10,7 @@ export type GitCommit = {
 export type GitHistory = { commits: GitCommit[]; hasMore: boolean };
 export const HISTORY_PAGE = 100;
 export const HISTORY_LIMIT = 2000;
-export const HISTORY_ROW_HEIGHT = 55;
+export const HISTORY_ROW_HEIGHT = 44;
 
 export function layoutGitHistory(commits: GitCommit[]) {
   const positions = new Map(commits.map((commit, index) => [commit.sha, index]));

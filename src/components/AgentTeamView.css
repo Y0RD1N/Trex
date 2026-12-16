@@ -54,7 +54,7 @@
 .agent-team-member { display: grid; gap: var(--sp-1); min-width: 0; padding: var(--sp-3) 2px; border-top: 1px solid var(--border); }
 .agent-team-member-title { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .agent-team-member-title > svg, .agent-team-member-title > .agent-icon { flex-shrink: 0; }
-.agent-team-member-title strong { flex: 1; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.agent-team-member-title strong { flex: 1; font-size: 13px; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 /* Permiso del miembro: una insignia neutra (el riesgo lo marca su texto). */
 .agent-team-member-title small {
   max-width: 52%;
@@ -78,7 +78,12 @@
 .agent-team-member-title .agent-team-permission:disabled { opacity: .7; cursor: not-allowed; }
 .agent-team-member > span { color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal); overflow-wrap: anywhere; }
 .agent-team-task { display: inline-flex; align-items: center; gap: var(--sp-1-5); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
-.agent-team-task::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.agent-team-task .activity-mark { width: 14px; height: 14px; }
+.agent-team-warning { display: flex; align-items: center; gap: 6px; color: var(--warn-text); }
+.team-member-details { color: var(--text-muted); font-size: var(--fs-sm); }
+.team-member-details summary { padding: 3px 0; width: fit-content; cursor: pointer; }
+.team-member-details[open] > span { margin-top: 6px; }
+.team-member-details .team-member-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .agent-team-member-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
 .agent-team-member-actions button {
   min-height: var(--hit-min);

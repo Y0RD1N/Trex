@@ -160,7 +160,7 @@ export default function AgentTeamDialog({ project, profiles, settings, onClose, 
         {submitting ? <span className="chat-spinner" /> : <ArrowRightIcon size={15} />}{submitting ? "Guardando…" : "Guardar y abrir chat"}
       </button></>}>
     <SetupSwitch team disabled={submitting} onChange={() => onBack()} />
-    {initialMaster && <p className="agent-note">Mantén la cuenta de este chat en el principal o en un subagente para continuar la conversación.</p>}
+    {initialMaster && <p className="agent-note">Para continuar el chat, conserva su cuenta en el equipo.</p>}
     <MemberEditor draft={master} targets={targets} settings={settings} cwd={project.path} disabled={submitting} leaving={!!motion.leaving} initial={initialMaster}
       onChange={patch => setMaster(previous => ({ ...previous, ...patch }))} onSelection={select} />
     <div className="agent-section-head"><h3>Subagentes</h3>

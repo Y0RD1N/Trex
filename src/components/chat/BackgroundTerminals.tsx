@@ -13,7 +13,7 @@ function StateIcon({ state }: { state: AgentTerminal["state"] }) {
     case "failed": return <CloseIcon size={12} strokeWidth={2} />;
     case "stopped": return <StopIcon size={12} />;
     case "unknown": return <QuestionIcon size={13} />;
-    default: return null;
+    default: return <span className="activity-mark" />;
   }
 }
 
@@ -66,7 +66,7 @@ function BackgroundTerminals({ owners }: { owners: TerminalOwner[] }) {
           <span className="chat-background-status">{STATES[row.entry.state]}</span>
         </button>
         {row.entry.canStop && <button type="button" className="chat-background-stop" title="Detiene solo esta terminal" disabled={row.entry.state !== "running" || stopping.has(row.key)} aria-label={`Detener ${row.entry.command}`} onClick={() => void stop(row)}>{row.entry.state === "running" && !stopping.has(row.key) && <StopIcon size={11} />}{row.entry.state === "stopping" || stopping.has(row.key) ? "Deteniendo…" : "Detener"}</button>}
-      </div>)}</div> : <p className="chat-background-empty">{unknown ? "No se pudo confirmar la lista. Actualiza el proveedor para disponer del control de terminales." : "Los servidores, pruebas y monitores aparecerán aquí cuando el agente los deje en segundo plano."}</p>}
+      </div>)}</div> : <p className="chat-background-empty">{unknown ? "No se pudo confirmar la lista. Actualiza el proveedor para disponer del control de terminales." : "Sin terminales en segundo plano."}</p>}
       {current && <div className="chat-background-output">
         {(current.entry.cwd || current.entry.exitCode != null) && <div className="chat-background-bar">
           <code className="chat-background-cwd" title={current.entry.cwd}>{current.entry.cwd}</code>
@@ -76,7 +76,7 @@ function BackgroundTerminals({ owners }: { owners: TerminalOwner[] }) {
         {current.entry.truncated && <small>Se muestran los últimos 64 KiB de salida.</small>}
         {current.entry.canWrite && current.owner.session.write && <form className="chat-background-input" onSubmit={event => { event.preventDefault(); void sendInput(); }}>
           <span aria-hidden="true"><ChevronIcon size={12} strokeWidth={2} /></span>
-          <input aria-label="Entrada para la terminal seleccionada" placeholder="Escribe una respuesta o un comando…" value={input} maxLength={16_000} disabled={writing} onChange={event => setInput(event.target.value)} />
+          <input aria-label="Entrada para la terminal seleccionada" placeholder="Respuesta o comando…" value={input} maxLength={16_000} disabled={writing} onChange={event => setInput(event.target.value)} />
           <button type="submit" disabled={writing || !input}>{writing ? "Enviando…" : "Enviar"}</button>
         </form>}
       </div>}

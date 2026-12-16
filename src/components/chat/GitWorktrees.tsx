@@ -4,7 +4,7 @@ import { formatError } from "../../api";
 import type { ProjectWorktrees } from "../../hooks/useWorktrees";
 import { projectRequestsStore } from "../../projectRequests";
 import { WORKTREES_CHANGED, worktreeLabel, worktreeList, type ManagedWorktree } from "../../worktrees";
-import { FolderIcon, RefreshIcon } from "../Icons";
+import { ChevronIcon, BranchIcon, FolderIcon, RefreshIcon } from "../Icons";
 
 export default function GitWorktrees({ project, manager, visible, panelId, labelledBy }: {
   project: string; manager: ProjectWorktrees; visible: boolean; panelId: string; labelledBy: string;
@@ -48,19 +48,26 @@ export default function GitWorktrees({ project, manager, visible, panelId, label
     {notice && <p className="git-hint" role="status">{notice}</p>}
     {error && <p className="git-error" role="status">{error}</p>}
     {!error && entries === null && <p className="git-empty" role="status">Consultando espacios…</p>}
-    {entries?.length === 0 && <p className="git-empty">Este proyecto no tiene worktrees administrados.</p>}
+    {entries?.length === 0 && <p className="git-empty">Sin espacios de trabajo en este proyecto.</p>}
     {!!entries?.length && <ul className="git-pr-list" aria-label="Espacios de trabajo Git">
       {entries.map(entry => {
         const title = requests.find(request => request.id === entry.id)?.chatTitle;
         return <li className="git-pr-card" key={entry.id}>
-        <div className="git-pr-card-heading">
-          <span className={`git-pr-state${entry.status === "integrated" ? " open" : ""}`}>{worktreeLabel(entry.status)}</span>
-          <button type="button" className="icon-btn" title="Abrir carpeta" aria-label={`Abrir carpeta de ${entry.branch ?? entry.id}`}
-            onClick={() => void openFolder(entry.path).catch(cause => setError(formatError(cause)))}><FolderIcon size={14} /></button>
-        </div>
-        <strong title={entry.path}>{title || entry.branch || entry.id}</strong>
-        {title && entry.branch && <small className="git-pr-branches">{entry.branch}</small>}
-        {entry.base && <small>Rama principal · {entry.base}</small>}
+          <details>
+            <summary>
+              <BranchIcon size={15} /><strong title={entry.path}>{title || entry.branch || entry.id}</strong>
+              <span className={`git-pr-state${entry.status === "integrated" ? " open" : ""}`}>{worktreeLabel(entry.status)}</span>
+              <ChevronIcon size={13} />
+            </summary>
+            {title && entry.branch && <small className="git-pr-branches">{entry.branch}</small>}
+            <div className="git-pr-card-heading">
+              {entry.base && <small>Base · {entry.base}</small>}
+              <button type="button" aria-label={`Abrir carpeta de ${entry.branch ?? entry.id}`}
+                onClick={() => void openFolder(entry.path).catch(cause => setError(formatError(cause)))}>
+                Abrir carpeta <FolderIcon size={14} />
+              </button>
+            </div>
+          </details>
         </li>;
       })}
     </ul>}

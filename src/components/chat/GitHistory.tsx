@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { RefreshIcon } from "../Icons";
 import { formatError } from "../../api";
 import { HISTORY_LIMIT, HISTORY_PAGE, HISTORY_ROW_HEIGHT, layoutGitHistory, type GitHistory as History } from "../../gitHistory";
 
 const shortDate = new Intl.DateTimeFormat("es", { day: "numeric", month: "short" });
 const fullDate = new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" });
 const colors = [
-  "light-dark(#2556a6, #89b5ff)", "light-dark(#14765e, #68d6b4)",
+  "var(--text-dim)", "light-dark(#14765e, #68d6b4)",
   "light-dark(#793b9e, #e5a8ff)", "light-dark(#845708, #fac779)",
   "light-dark(#a23352, #f898a6)", "light-dark(#146980, #83d5ee)",
 ];
@@ -32,9 +33,22 @@ export default function GitHistory({ cwd, active, revision, id }: {
   const current = commits[positions.get(selected ?? "") ?? 0];
   const pitch = Math.min(18, 72 / Math.max(1, laneCount - 1));
   const width = Math.max(34, 24 + (laneCount - 1) * pitch);
-  const height = commits.length * HISTORY_ROW_HEIGHT;
+  const detail = useRef<HTMLDivElement>(null);
+  const [extra, setExtra] = useState(0);
+  const selectedIndex = positions.get(current?.sha ?? "") ?? 0;
+  // Las referencias y los padres pueden ocupar varias líneas al cambiar el ancho.
+  useLayoutEffect(() => {
+    const element = detail.current?.parentElement;
+    if (!active || !element) return;
+    const measure = () => setExtra(element.offsetHeight - HISTORY_ROW_HEIGHT);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active, current?.sha]);
+  const height = commits.length * HISTORY_ROW_HEIGHT + extra;
   const x = (lane: number) => 12 + lane * pitch;
-  const y = (index: number) => Math.min(height, (index + 0.5) * HISTORY_ROW_HEIGHT);
+  const y = (index: number) => Math.min(height, (index + 0.5) * HISTORY_ROW_HEIGHT + (index > selectedIndex ? extra : 0));
 
   const select = (index: number, focus = false) => {
     const commit = commits[index];
@@ -89,12 +103,9 @@ export default function GitHistory({ cwd, active, revision, id }: {
   };
   return <section id={id} hidden={!active} className="git-history" aria-labelledby={`${id}-title`}>
     <header className="git-history-heading">
-      <h3 id={`${id}-title`}>Gráfico de commits</h3>
-      <button type="button" className="btn btn-small" disabled={loading} onClick={() => setRequest({ ...request })}>Actualizar</button>
-      <div className="git-history-legend" aria-label="Tipos de referencia">
-        <span className="git-history-ref">Rama local</span>
-        <span className="git-history-ref remote">Referencia remota</span>
-      </div>
+      <h3 id={`${id}-title`}>Historial</h3>
+      <button type="button" className="icon-btn" aria-label="Actualizar historial" title="Actualizar historial" disabled={loading}
+        onClick={() => setRequest({ ...request })}><RefreshIcon size={15} /></button>
     </header>
     {error && <div className="git-error git-banner" role="alert">{error}<button type="button" onClick={() => setRequest({ ...request })}>Reintentar</button></div>}
     <div className="git-history-scroll">
@@ -119,24 +130,42 @@ export default function GitHistory({ cwd, active, revision, id }: {
               ? `M${start} ${from} C${start} ${from + bend} ${end} ${from + bend} ${end} ${from + 2 * bend} V${to}`
               : `M${start} ${from} V${to - 2 * bend} C${start} ${to - bend} ${end} ${to - bend} ${end} ${to}`;
             return <path key={`${edge.from}-${edge.sha}`} d={d} fill="none" stroke={color(Math.max(edge.startLane, edge.endLane))}
-              strokeWidth="2" strokeDasharray={edge.to === commits.length ? "3 3" : undefined} />;
+              strokeWidth="1.4" strokeDasharray={edge.to === commits.length ? "3 3" : undefined} />;
           }))}
           {nodes.map((node, index) => {
             const merge = commits[index].parents.length > 1;
             return <g key={commits[index].sha}>
-              <circle cx={x(node.lane)} cy={y(index)} r={merge ? 5 : 3.5} fill={merge ? "var(--bg-inset)" : color(node.lane)} stroke={color(node.lane)} strokeWidth="2" />
+              <circle cx={x(node.lane)} cy={y(index)} r={merge ? 5 : 4} fill={index === selectedIndex ? "var(--accent)" : "var(--bg-surface)"} stroke={index === selectedIndex ? "var(--accent-strong)" : color(node.lane)} strokeWidth="1.5" />
               {merge && <circle cx={x(node.lane)} cy={y(index)} r="1.5" fill={color(node.lane)} />}
             </g>;
           })}
         </svg>
-        {commits.map((commit, index) => <button key={commit.sha} type="button" className="git-history-row" data-commit={commit.sha} title={commit.subject}
-          style={{ height: HISTORY_ROW_HEIGHT }} tabIndex={current.sha === commit.sha ? 0 : -1} aria-pressed={current.sha === commit.sha}
-          onClick={() => select(index)}>
-          <strong>{commit.subject || "Sin asunto"}</strong>
-          <span className="git-history-meta"><code>{commit.sha.slice(0, 7)}</code> · {dateLabel(commit.date, shortDate)}{commit.parents.length > 1 && " · Merge"}</span>
-          {!!commit.refs.length && <span className="git-history-refs">{commit.refs.map(ref => <span key={`${ref.kind}-${ref.name}`}
-            className={`git-history-ref ${ref.kind}`} title={ref.name}>{ref.name}</span>)}</span>}
-        </button>)}
+        {commits.map((commit, index) => <div key={commit.sha}>
+          <button type="button" className="git-history-row" data-commit={commit.sha} title={commit.subject}
+            style={{ minHeight: HISTORY_ROW_HEIGHT, height: index === selectedIndex ? undefined : HISTORY_ROW_HEIGHT }}
+            tabIndex={index === selectedIndex ? 0 : -1} aria-pressed={index === selectedIndex}
+            onClick={() => select(index)}>
+            <strong>{commit.subject || "Sin asunto"}</strong>
+            <span className="git-history-meta">{dateLabel(commit.date, shortDate)}</span>
+          </button>
+          {index === selectedIndex && <div ref={detail} className="git-history-detail" aria-label="Commit seleccionado">
+            <div aria-live="polite">
+              <p><code title={current.sha}>{current.sha.slice(0, 7)}</code> · {current.author} · {dateLabel(current.date, fullDate)}</p>
+              {!!current.refs.length && <div className="git-history-detail-refs" aria-label="Referencias del commit">
+                {current.refs.map(ref => <span key={`${ref.kind}-${ref.name}`} className={`git-history-ref ${ref.kind}`} title={ref.name}>{ref.name}</span>)}
+              </div>}
+            </div>
+            <p className="git-history-parents">
+              {current.parents.length > 1 ? "Padres del merge" : current.parents.length ? "Padre" : "Sin padres en este historial"}
+              {current.parents.map(sha => {
+                const parent = commits[positions.get(sha) ?? -1];
+                return <button type="button" key={sha} disabled={loading && !parent} onClick={() => goToParent(sha)}
+                  aria-label={`Ir al padre ${sha.slice(0, 7)}${parent?.subject ? `: ${parent.subject}` : ""}`}>{sha.slice(0, 7)}</button>;
+              })}
+            </p>
+            {notice && <p role="status">{notice}</p>}
+          </div>}
+        </div>)}
       </div>}
       {history?.hasMore && <div className="git-history-more">{commits.length >= HISTORY_LIMIT
         ? <span>Se muestran hasta {HISTORY_LIMIT} commits.</span>
@@ -144,23 +173,6 @@ export default function GitHistory({ cwd, active, revision, id }: {
           onClick={() => setRequest({ limit: Math.min(commits.length + HISTORY_PAGE, HISTORY_LIMIT) })}>Cargar más commits</button>}</div>}
     </div>
     {history && loading && <p className="git-history-progress" role="status">Actualizando historial…</p>}
-    {current && <footer className="git-history-detail" aria-label="Commit seleccionado">
-      <div aria-live="polite">
-        <strong>{current.subject || "Sin asunto"}</strong>
-        <p><code title={current.sha}>{current.sha.slice(0, 7)}</code> · {current.author} · {dateLabel(current.date, fullDate)}</p>
-        {!!current.refs.length && <div className="git-history-detail-refs" aria-label="Referencias del commit">
-          {current.refs.map(ref => <span key={`${ref.kind}-${ref.name}`} className={`git-history-ref ${ref.kind}`} title={ref.name}>{ref.name}</span>)}
-        </div>}
-      </div>
-      <p className="git-history-parents">
-        {current.parents.length > 1 ? "Padres del merge" : current.parents.length ? "Padre" : "Sin padres en este historial"}
-        {current.parents.map(sha => {
-          const parent = commits[positions.get(sha) ?? -1];
-          return <button type="button" key={sha} disabled={loading && !parent} onClick={() => goToParent(sha)}
-            aria-label={`Ir al padre ${sha.slice(0, 7)}${parent?.subject ? `: ${parent.subject}` : ""}`}>{sha.slice(0, 7)}</button>;
-        })}
-      </p>
-      {notice && <p role="status">{notice}</p>}
-    </footer>}
+
   </section>;
 }

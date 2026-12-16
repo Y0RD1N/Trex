@@ -7,7 +7,7 @@
 import { memo, useEffect, useId, useState } from "react";
 import { coordinationHub, coordinationRelease, peerNoteParts, peersOf, WAKE_LIMIT, type PeerBoard, type PeerClaim } from "../../coordination";
 import AgentIcon from "../AgentIcon";
-import { AlertIcon, ChevronIcon, CloseIcon, ProfilesIcon, SessionsIcon } from "../Icons";
+import { AlertIcon, BellIcon, ChevronIcon, CloseIcon, HistoryIcon, ProfilesIcon, SessionsIcon } from "../Icons";
 import { formatClock, formatDateTime } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
 import type { TabKind } from "../../types";
@@ -17,8 +17,8 @@ import "./PeerSessions.css";
 const PROVIDERS: readonly string[] = ["claude", "codex", "antigravity", "trex"];
 const minutesLeft = (claim: PeerClaim, now: number): string => `${Math.max(1, Math.ceil((claim.expires - now) / 60_000))} min`;
 
-export default function PeerSessions({ board, session, project, onClose, panelId }: {
-  board: PeerBoard | null; session: string; project: string; onClose: () => void; panelId?: string;
+export default function PeerSessions({ board, session, project, showHelp, helpId, closeHelp, panelId }: {
+  board: PeerBoard | null; session: string; project: string; showHelp: boolean; helpId: string; closeHelp: () => void; panelId?: string;
 }) {
   const id = useId();
   const [now, setNow] = useState(() => Date.now());
@@ -48,21 +48,29 @@ export default function PeerSessions({ board, session, project, onClose, panelId
     </li>)}</ul>;
   const mine = claims.filter(claim => claim.session === session);
   return <aside id={panelId} className="chat-task-panel peer-sessions" aria-labelledby={id}>
-    <header><div><h2 id={id}><SessionsIcon size={16} />Sesiones del proyecto</h2>
-      <p className="peer-count"><strong>En este proyecto</strong><span>{peers.length} {peers.length === 1 ? "sesión" : "sesiones"}</span></p></div>
-      <button type="button" className="icon-btn" onClick={onClose} aria-label="Contraer sesiones del proyecto"><CloseIcon size={14} /></button></header>
+    <h2 id={id} className="sr-only">Sesiones del proyecto</h2>
+    <section className="peer-hint" id={helpId} hidden={!showHelp}>
+      <div><strong>Cómo se coordinan</strong>
+        <button type="button" className="icon-btn" aria-label="Cerrar ayuda" onClick={closeHelp}><CloseIcon size={14} /></button>
+      </div>
+      <p><SessionsIcon size={14} />Hasta {WAKE_LIMIT} mensajes seguidos</p>
+      <p><BellIcon size={14} />Aviso si editan el mismo archivo</p>
+      <p><HistoryIcon size={14} />Reservas temporales sin bloqueo</p>
+    </section>
     {paused && <div className="peer-paused" role="status">
-      <p>Los agentes se han escrito {WAKE_LIMIT} veces seguidas sin que intervengas: la conversación está en pausa.</p>
+      <p>Coordinación en pausa tras {WAKE_LIMIT} mensajes seguidos.</p>
       <button type="button" className="btn btn-small" onClick={() => coordinationHub.resetWakes(project)}>Dejar que sigan</button>
     </div>}
     <ul className="peer-list">{peers.map(peer => {
       const reservations = claims.filter(claim => claim.session === peer.id);
+      const [agent, ...title] = peer.label.split(" · ");
       const heading = <>
-        {PROVIDERS.includes(peer.agent) && <AgentIcon kind={peer.agent as TabKind} size={16} activity={peer.working ? "working" : "idle"} />}
-        <span className="peer-name"><strong>{peer.label}</strong>
-          <span className={`peer-state${peer.working ? " is-working" : ""}`}>{peer.working ? "Trabajando" : "En espera"}
+        {PROVIDERS.includes(peer.agent) && <AgentIcon kind={peer.agent as TabKind} size={16} />}
+        <span className="peer-name"><strong title={peer.label}>{title.join(" · ") || peer.label}</strong>
+          <span className={`peer-state${peer.working ? " is-working" : ""}`}>{title.length > 0 && `${agent} · `}{peer.working ? "Trabajando" : "En espera"}
             {reservations.length > 0 && ` · ${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"}`}</span>
         </span>
+        {peer.working && <span className="activity-mark" aria-hidden="true" />}
       </>;
       return <li key={peer.id}>{peer.task || reservations.length
         ? <details><summary className="peer-head">{heading}<ChevronIcon size={12} /></summary>
@@ -71,10 +79,8 @@ export default function PeerSessions({ board, session, project, onClose, panelId
         </details>
         : <div className="peer-head">{heading}</div>}</li>;
     })}</ul>
-    {mine.length > 0 && <section className="peer-mine"><h3>Reservas de esta sesión</h3>{claimList(mine)}</section>}
+    {mine.length > 0 && <details className="peer-mine"><summary>Mis reservas · {mine.length}<ChevronIcon size={13} /></summary>{claimList(mine)}</details>}
     {error && <p className="peer-error" role="alert">{error}</p>}
-    <details className="peer-hint"><summary>Cómo se coordinan</summary><p>Los agentes pueden escribirse para ponerse de acuerdo. El que está libre se despierta para contestar,
-      hasta {WAKE_LIMIT} mensajes seguidos. Si dos sesiones tocan el mismo archivo, trex avisa a las dos. Las reservas no bloquean nada y caducan solas.</p></details>
   </aside>;
 }
 
