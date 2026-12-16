@@ -305,6 +305,16 @@ export const fileInfoNow = (path: string): Promise<FileInfo | undefined> =>
   invoke<FileInfo[]>("file_info", { paths: [path] }).then(list => list[0]);
 
 export const openFile = (path: string): Promise<void> => invoke("open_file", { path });
+
+/** Las carpetas se abren con el mismo comando nativo que los adjuntos.
+ * Revalida el destino, que puede haber cambiado desde que se abrió el panel. */
+export async function openFolder(path: string): Promise<void> {
+  const info = await fileInfoNow(path);
+  if (!info?.exists) throw new Error("La carpeta ya no está disponible.");
+  if (!info.isDir) throw new Error("La ruta ya no corresponde a una carpeta.");
+  await openFile(path);
+}
+
 export const revealFile = (path: string): Promise<void> => invoke("reveal_file", { path });
 export const saveFileCopy = (from: string, to: string): Promise<void> => invoke("save_file_copy", { from, to });
 export const saveFileData = (to: string, data: string): Promise<void> => invoke("save_file_data", { to, data });

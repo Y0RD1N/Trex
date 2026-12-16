@@ -4,7 +4,8 @@
  * lo global, se olvida (a la papelera) y se recupera. La memoria vive en `memory.rs`.
  */
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openFolder } from "../../sharedFiles";
+import { formatError } from "../../api";
 import { AlertIcon, CheckIcon, ChevronIcon, CloseIcon, SearchIcon, FolderIcon, GlobeIcon, MemoryIcon, PencilIcon, PlusIcon, RotateIcon, TrashIcon } from "../Icons";
 import {
   MEMORY_CHANGED, MEMORY_KINDS, memoryApprove, memoryForget, memoryKindLabel, memoryMove, memoryName, memoryOverview, memoryRead,
@@ -140,7 +141,8 @@ export default function MemoryPanel({ project, onClose, panelId }: { project: st
         <input className="input memory-search" type="search" value={query} placeholder="Buscar en memoria" aria-label="Buscar en la memoria" onChange={event => setQuery(event.target.value)} /></label>
       <button type="button" className="icon-btn tip" data-tip="Nuevo recuerdo" aria-label="Nuevo recuerdo" disabled={busy}
         onClick={() => { setOpen(null); setDraft(emptyDraft("project")); }}><PlusIcon size={14} /></button>
-      {overview && <button type="button" className="icon-btn tip" aria-label="Abrir carpeta de memoria" data-tip="Abrir carpeta de memoria" onClick={() => void openPath(overview.projectDir).catch(reason => setError(String(reason)))}>
+      {overview && <button type="button" className="icon-btn tip" aria-label="Abrir carpeta de memoria" data-tip="Abrir carpeta de memoria" disabled={busy}
+        onClick={() => void openFolder(overview.projectDir).catch(reason => setError(formatError(reason)))}>
         <FolderIcon size={15} /></button>}
       <button type="button" className="icon-btn" onClick={onClose} aria-label="Contraer la memoria"><CloseIcon size={14} /></button>
     </header>

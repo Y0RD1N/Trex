@@ -11,7 +11,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openFolder } from "./sharedFiles";
 import { useWorktrees } from "./hooks/useWorktrees";
 import { availableWorktree } from "./worktrees";
 import {
@@ -811,7 +811,7 @@ function AppShell() {
     (projectId: string) => {
       const project = configRef.current?.projects.find((item) => item.id === projectId);
       if (!project) return;
-      void openPath(project.path).catch((error: unknown) => {
+      void openFolder(project.path).catch((error: unknown) => {
         showToast(`No se pudo abrir la carpeta: ${formatError(error)}`);
       });
     },

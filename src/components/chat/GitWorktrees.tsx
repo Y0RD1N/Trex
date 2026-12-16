@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openFolder } from "../../sharedFiles";
 import { formatError } from "../../api";
 import type { ProjectWorktrees } from "../../hooks/useWorktrees";
 import { projectRequestsStore } from "../../projectRequests";
@@ -56,7 +56,7 @@ export default function GitWorktrees({ project, manager, visible, panelId, label
         <div className="git-pr-card-heading">
           <span className={`git-pr-state${entry.status === "integrated" ? " open" : ""}`}>{worktreeLabel(entry.status)}</span>
           <button type="button" className="icon-btn" title="Abrir carpeta" aria-label={`Abrir carpeta de ${entry.branch ?? entry.id}`}
-            onClick={() => void openPath(entry.path).catch(cause => setError(formatError(cause)))}><FolderIcon size={14} /></button>
+            onClick={() => void openFolder(entry.path).catch(cause => setError(formatError(cause)))}><FolderIcon size={14} /></button>
         </div>
         <strong title={entry.path}>{title || entry.branch || entry.id}</strong>
         {title && entry.branch && <small className="git-pr-branches">{entry.branch}</small>}
