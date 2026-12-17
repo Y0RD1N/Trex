@@ -179,6 +179,7 @@ struct Active {
 #[derive(Clone, Default, PartialEq, Eq)]
 struct AccessibilityOptions {
     keyboard: bool,
+    fast: bool,
     window_capture: bool,
     window_scope: Option<PathBuf>,
 }
@@ -778,6 +779,7 @@ impl Server {
                 Some(AccessibilityOptions {
                     keyboard: options.get("keyboard").and_then(Value::as_bool).unwrap_or(false),
                     window_capture: cfg!(windows) && options.get("windowCapture").and_then(Value::as_bool) == Some(true),
+                    fast: cfg!(windows) && options.get("fast").and_then(Value::as_bool) == Some(true),
                     window_scope: optional(&params["accessibility"], "windowScope")?.map(PathBuf::from),
                 })
             }
@@ -944,6 +946,9 @@ impl Server {
         // modo plan de la sesión ya oculta y rechaza lo que no es lectura.
         let accessibility = if let Some(options) = accessibility {
             let mut args: Vec<String> = vec!["a11y-mcp".into(), "--mode".into(), "full".into()];
+            if options.fast {
+                args.push("--fast".into());
+            }
             if options.keyboard {
                 args.push("--keyboard".into());
             }
@@ -1639,6 +1644,16 @@ impl Server {
             provider_options.retries = provider_options
                 .retries
                 .min((settings.limits.max_requests_per_turn - attempted - 1) as usize);
+            let provider_started = std::time::Instant::now();
+            let mut thinking_start = None;
+            let mut thinking_span = None;
+            let mut observe_delta = |delta: &ProviderDelta| {
+                if matches!(delta, ProviderDelta::Thinking(_)) {
+                    let elapsed = provider_started.elapsed();
+                    let start = thinking_start.get_or_insert(elapsed);
+                    if elapsed > *start { thinking_span = Some((elapsed - *start).as_millis()); }
+                }
+            };
             let completion = provider::complete_configured(
                 &self.profile,
                 &model,
@@ -1656,7 +1671,10 @@ impl Server {
             let completed = loop {
                 tokio::select! {
                     result=&mut completion => {
-                        while let Ok(delta)=rx.try_recv(){self.delta(&session,&session_id,message_id,step,delta).await?;}
+                        while let Ok(delta)=rx.try_recv(){
+                            observe_delta(&delta);
+                            self.delta(&session,&session_id,message_id,step,delta).await?;
+                        }
                         match result {
                             Ok(completed)=>break completed,
                             Err(error)=>{
@@ -1682,9 +1700,16 @@ impl Server {
                             }
                         }
                     }
-                    delta=rx.recv(), if channel_open => match delta {Some(delta)=>self.delta(&session,&session_id,message_id,step,delta).await?,None=>channel_open=false},
+                    delta=rx.recv(), if channel_open => match delta {
+                        Some(delta) => {
+                            observe_delta(&delta);
+                            self.delta(&session,&session_id,message_id,step,delta).await?;
+                        }
+                        None => channel_open=false,
+                    },
                 }
             };
+            let provider_ms = provider_started.elapsed().as_millis();
             ensure!(
                 matches!(
                     completed.finish_reason.as_str(),
@@ -1982,10 +2007,12 @@ impl Server {
                         .operation_id
                         .clone()
                         .context("tool operation id missing")?;
+                    let tool_started = std::time::Instant::now();
                     let result = session
                         .tools
                         .execute(&cwd, &mode, &name, &input, &operation_id, cancel.clone())
                         .await;
+                    let tool_ms = tool_started.elapsed().as_millis();
                     let (output, is_error) = match result {
                         Ok(output) => {
                             let output = if name.starts_with("browser_")
@@ -1994,10 +2021,19 @@ impl Server {
                             {
                                 // Una captura (o lo que cambió tras una entrada) que el modelo no recibió no vale para actuar.
                                 let captured = output.get("content").and_then(Value::as_array).is_some_and(|items| items.iter().any(|item| item["type"] == "image"));
-                                let normalized = artifacts::normalize_tool_result(
+                                let mut normalized = artifacts::normalize_tool_result(
                                     output,
                                     json!({"toolName":name,"toolCallId":provider_id,"operationId":operation_id}),
                                 )?;
+                                if name.starts_with("mcp_trex_a11y_a11y_") {
+                                    if let Some(timing) = normalized.pointer_mut("/structuredContent/trexA11yTiming").and_then(Value::as_object_mut) {
+                                        timing.insert("providerMs".into(), json!(provider_ms));
+                                        if let Some(span) = thinking_span {
+                                            timing.insert("thinkingStreamMs".into(), json!(span));
+                                        }
+                                        timing.insert("roundTripMs".into(), json!(tool_ms));
+                                    }
+                                }
                                 if (name == "desktop_screenshot" || captured)
                                     && normalized["artifacts"]
                                         .as_array()

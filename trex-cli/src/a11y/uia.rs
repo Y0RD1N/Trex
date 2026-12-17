@@ -52,10 +52,12 @@ const USER_ACTIVE_MS: u32 = 2_000;
 /// Si la persona está usando la ventana (o el equipo, al abrir una app), se
 /// espera hasta esto a que haga una pausa antes de devolver USER_ACTIVE.
 const PAUSE_WAIT: Duration = Duration::from_millis(4_000);
+const CHROMIUM_WARMUP: Duration = Duration::from_millis(1_200);
 /// Elementos que cambiaron de valor o de estado que se listan tras una acción.
 const CHANGED_LINES: usize = 12;
 /// Textos nuevos (mensajes de la app) que se listan tras una acción.
 const NEW_TEXT_LINES: usize = 8;
+const NO_CHANGE: &str = "\nNo visible change in the window.";
 /// Una muesca de la rueda del ratón, y cuántas forman una «página».
 const WHEEL_NOTCH: i32 = 120;
 const NOTCHES_PER_PAGE: i32 = 5;
@@ -74,8 +76,10 @@ const TREE_PROPERTIES: [UIA_PROPERTY_ID; 25] = [
     UIA_SelectionItemIsSelectedPropertyId, UIA_RangeValueValuePropertyId, UIA_LegacyIAccessibleDefaultActionPropertyId,
 ];
 
-fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
-    const ROLES: [(UIA_CONTROLTYPE_ID, &str); 41] = [
+mod fast;
+mod events;
+
+const ROLES: [(UIA_CONTROLTYPE_ID, &str); 41] = [
         (UIA_ButtonControlTypeId, "button"), (UIA_CalendarControlTypeId, "calendar"), (UIA_CheckBoxControlTypeId, "checkbox"),
         (UIA_ComboBoxControlTypeId, "combobox"), (UIA_EditControlTypeId, "edit"), (UIA_HyperlinkControlTypeId, "hyperlink"),
         (UIA_ImageControlTypeId, "image"), (UIA_ListItemControlTypeId, "listitem"), (UIA_ListControlTypeId, "list"),
@@ -92,6 +96,7 @@ fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
         (UIA_TitleBarControlTypeId, "titlebar"), (UIA_SeparatorControlTypeId, "separator"),
         (UIA_SemanticZoomControlTypeId, "semanticzoom"), (UIA_AppBarControlTypeId, "appbar"),
     ];
+fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
     ROLES.iter().find(|(id, _)| *id == kind).map_or("element", |(_, name)| name)
 }
 
@@ -188,8 +193,7 @@ pub(super) fn takes_text(role: &str) -> bool {
 }
 
 fn describe(element: &IUIAutomationElement) -> Described {
-    let kind = unsafe { element.CachedControlType() }.unwrap_or(UIA_CustomControlTypeId);
-    let role = role(kind);
+    let role = cached_role(element);
     let name = unsafe { element.CachedName() }.map(|name| name.to_string()).unwrap_or_default();
     let password = cached_bool(element, UIA_IsPasswordPropertyId);
     let has = |id| cached_bool(element, id);
@@ -280,6 +284,10 @@ fn describe(element: &IUIAutomationElement) -> Described {
         referenced: !actions.is_empty() || editable || focused || super::collection_role(role),
         node: Node { depth: 0, reference: None, role, name, value: value_text, states, actions },
     }
+}
+
+fn cached_role(element: &IUIAutomationElement) -> &'static str {
+    role(unsafe { element.CachedControlType() }.unwrap_or(UIA_CustomControlTypeId))
 }
 
 fn class_name(window: isize) -> String {
@@ -514,8 +522,11 @@ pub(super) fn change(before: &Signature, after: &Signature) -> Change {
 }
 
 /// Lo que había antes de una acción, para decir después qué cambió.
+#[derive(Clone)]
 struct Before {
     window: isize,
+    fingerprinted: bool,
+    read_time: Duration,
     title: Option<String>,
     /// Por clave (ruta de rol y nombre), el valor y los estados de cada elemento.
     entries: HashMap<String, VecDeque<Signature>>,
@@ -599,6 +610,7 @@ impl WindowInfo {
 }
 
 pub struct UiaEngine {
+    fast: Option<fast::Session>,
     automation: IUIAutomation,
     view: IUIAutomationCondition,
     walker: IUIAutomationTreeWalker,
@@ -622,7 +634,7 @@ pub struct UiaEngine {
     highlighter: Option<Highlighter>,
     highlight_started: bool,
     /// Ventanas de Chromium/Electron a las que ya se pidió el árbol.
-    woken: HashSet<isize>,
+    woken: HashMap<isize, Instant>,
     /// Último atajo enviado por Trex (ticks de inicio y fin), para no tomarlo por la persona.
     own_input: Option<(u32, u32)>,
     /// Dentro de un lote: cada paso no informa cambios (lo hace el lote al final).
@@ -633,6 +645,10 @@ pub struct UiaEngine {
 
 impl UiaEngine {
     pub fn new(keyboard: bool) -> anyhow::Result<Self> {
+        Self::configured(keyboard, false)
+    }
+
+    pub fn configured(keyboard: bool, fast: bool) -> anyhow::Result<Self> {
         unsafe {
             // Coordenadas físicas en todas las pantallas: el resaltado coincide con el elemento.
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -657,8 +673,8 @@ impl UiaEngine {
             places.AddProperty(UIA_BoundingRectanglePropertyId)?;
             tree.SetTreeScope(TreeScope_Subtree)?;
             tree.SetTreeFilter(&view)?;
-            Ok(Self { automation, view, walker, tree, single, places, keeps_focus, refs: HashMap::new(), history: Default::default(), scope: Default::default(), batch_activity: Vec::new(), kept: VecDeque::new(), next: 0, process_names: HashMap::new(),
-                keyboard, locks: Locks::default(), highlighter: None, highlight_started: false, woken: HashSet::new(), own_input: None, quiet: false, acting: 0 })
+            Ok(Self { fast: fast.then(fast::Session::default), automation, view, walker, tree, single, places, keeps_focus, refs: HashMap::new(), history: Default::default(), scope: Default::default(), batch_activity: Vec::new(), kept: VecDeque::new(), next: 0, process_names: HashMap::new(),
+                keyboard, locks: Locks::default(), highlighter: None, highlight_started: false, woken: HashMap::new(), own_input: None, quiet: false, acting: 0 })
         }
     }
 
@@ -829,6 +845,9 @@ impl UiaEngine {
 
     /// Marca en pantalla dónde se va a actuar, si el elemento se ve, y lo dice en la cinta.
     fn mark(&mut self, element: &IUIAutomationElement, label: &str) {
+        if let Some(session) = &mut self.fast {
+            session.revision = session.signal().map_or(0, |signal| signal.revision());
+        }
         crate::aura::window_act(self.acting, Some(label));
         if !self.highlight_started {
             self.highlight_started = true;
@@ -846,7 +865,7 @@ impl UiaEngine {
     /// Chromium y Electron solo construyen su árbol de accesibilidad cuando un
     /// cliente lo pide: se lo pedimos una vez por ventana. true si se acaba de pedir.
     fn wake_chromium(&mut self, window: isize) -> bool {
-        if !self.woken.insert(window) || !class_name(window).starts_with("Chrome_WidgetWin") {
+        if self.woken.contains_key(&window) || !class_name(window).starts_with("Chrome_WidgetWin") {
             return false;
         }
         for host in render_hosts(window) {
@@ -857,6 +876,7 @@ impl UiaEngine {
                 }
             }
         }
+        self.woken.insert(window, Instant::now());
         true
     }
 
@@ -866,16 +886,39 @@ impl UiaEngine {
     }
 
     fn walk_elements(&mut self, root: &IUIAutomationElement, window: isize, interactive_only: bool, max_depth: usize, max_elements: usize, all_nodes: bool) -> Result<Walk, ToolError> {
-        if self.wake_chromium(window) {
-            // Chromium construye el árbol de la página al primer pedido y tarda un
-            // momento: se pide, se espera y se lee de nuevo (solo la primera vez).
-            let _ = unsafe { root.BuildUpdatedCache(&self.tree) };
-            sleep(Duration::from_millis(1_200));
+        let started = Instant::now();
+        let result = self.read_tree(root, window, interactive_only, max_depth, max_elements, all_nodes);
+        self.record_read(started);
+        result
+    }
+
+    fn record_read(&mut self, started: Instant) {
+        if let Some(session) = &mut self.fast {
+            session.metrics.read += started.elapsed();
+            session.metrics.reads += 1;
         }
-        let cached = unsafe { root.BuildUpdatedCache(&self.tree) }.map_err(failure)?;
-        let mut walk = Walk { interactive_only, all_nodes, max_depth, max_elements, entries: Vec::new(), truncated: false, depth_limited: false };
-        walk.children(&cached, 0, 0, "", "");
-        Ok(walk)
+    }
+
+    fn read_tree(&mut self, root: &IUIAutomationElement, window: isize, interactive_only: bool, max_depth: usize, max_elements: usize, all_nodes: bool) -> Result<Walk, ToolError> {
+        let waking = self.wake_chromium(window);
+        let read = || {
+            let cached = unsafe { root.BuildUpdatedCache(&self.tree) }.map_err(failure)?;
+            let mut walk = Walk { interactive_only, all_nodes, max_depth, max_elements, entries: Vec::new(), truncated: false, depth_limited: false, populated_document: false };
+            walk.children(&cached, 0, 0, "", "");
+            Ok(walk)
+        };
+        if waking {
+            let started = self.woken[&window];
+            for delay in [Duration::from_millis(120), CHROMIUM_WARMUP] {
+                if let Ok(walk) = read() {
+                    if walk.populated_document || started.elapsed() >= CHROMIUM_WARMUP {
+                        return Ok(walk);
+                    }
+                }
+                sleep(delay.saturating_sub(started.elapsed()));
+            }
+        }
+        read()
     }
 
     /// Da referencia a lo que tiene acciones y lo convierte en líneas.
@@ -897,8 +940,15 @@ impl UiaEngine {
 
     fn before(&mut self, window: isize) -> Before {
         if self.quiet {
-            return Before { window, title: None, entries: HashMap::new(), texts: HashMap::new(), windows: HashSet::new() };
+            return Before { window, fingerprinted: false, read_time: Duration::ZERO, title: None, entries: HashMap::new(), texts: HashMap::new(), windows: HashSet::new() };
         }
+        self.observe(window);
+        if let Some(mut cached) = self.take_baseline(window) {
+            cached.title = window_facts(window).map(|facts| facts.1);
+            cached.windows = top_windows().into_iter().map(|facts| facts.0).collect();
+            return cached;
+        }
+        let started = Instant::now();
         let mut entries: HashMap<String, VecDeque<Signature>> = HashMap::new();
         let mut texts: HashMap<String, usize> = HashMap::new();
         let walk = unsafe { self.automation.ElementFromHandle(HWND(window as _)) }.ok().and_then(|root| self.walk(&root, window, false, 25, 1_500).ok());
@@ -909,7 +959,7 @@ impl UiaEngine {
                 *texts.entry(name).or_insert(0) += 1;
             }
         }
-        Before { window, title: window_facts(window).map(|facts| facts.1), entries, texts, windows: top_windows().into_iter().map(|facts| facts.0).collect() }
+        Before { window, fingerprinted: false, read_time: started.elapsed(), title: window_facts(window).map(|facts| facts.1), entries, texts, windows: top_windows().into_iter().map(|facts| facts.0).collect() }
     }
 
     /// Ventanas que no estaban, con sus elementos (y referencias). Tras una
@@ -954,12 +1004,34 @@ impl UiaEngine {
         self.changes_except(before, acted.map(std::slice::from_ref).unwrap_or_default())
     }
 
+    fn changes_after_dispatch(&mut self, before: Before, acted: &[IUIAutomationElement]) -> String {
+        if self.quiet {
+            return String::new();
+        }
+        let deadline = Instant::now() + Duration::from_millis(250);
+        if before.read_time <= Duration::from_millis(50) {
+            if let Some((signal, revision)) = self.fast.as_ref().and_then(|session| Some((session.signal()?, session.revision))) {
+                if signal.wait(revision, Duration::from_millis(40)) {
+                    self.fast.as_mut().unwrap().metrics.wakes += 1;
+                }
+                sleep(Duration::from_millis(10));
+            } else {
+                sleep(Duration::from_millis(50));
+            }
+            let report = self.changes_except(before.clone(), acted);
+            if (!report.is_empty() && report != NO_CHANGE) || Instant::now() >= deadline {
+                return report;
+            }
+        }
+        sleep(deadline.saturating_duration_since(Instant::now()));
+        self.changes_except(before, acted)
+    }
+
     /// Como `changes`, sin los elementos sobre los que se actuó (un lote actúa sobre varios).
     fn changes_except(&mut self, before: Before, acted: &[IUIAutomationElement]) -> String {
         if self.quiet {
             return String::new();
         }
-        sleep(Duration::from_millis(250));
         let mut slot = None;
         let mut counter = 0;
         let mut text = String::new();
@@ -968,18 +1040,25 @@ impl UiaEngine {
             if retitled {
                 text.push_str(&format!("\nWindow title is now {}.", quote(&title, 100)));
             }
+            let revision = self.fast.as_mut().and_then(|session| session.begin_read());
+            let started = Instant::now();
             let walk = unsafe { self.automation.ElementFromHandle(HWND(before.window as _)) }
                 .ok()
                 .and_then(|root| self.walk(&root, before.window, false, 25, 1_500).ok());
             if let Some(walk) = walk {
+                if let Some(revision) = revision {
+                    self.remember_baseline(before.window, revision, started, &walk);
+                }
                 let mut remaining = before.entries;
                 let mut texts = before.texts;
+                let cache = self.fast.as_ref().filter(|_| before.fingerprinted);
                 let (mut fresh, mut changed, mut shown) = (Vec::new(), Vec::new(), Vec::new());
                 let mut new_texts: Vec<String> = Vec::new();
                 for entry in walk.entries {
                     if !entry.referenced {
                         if let Some(name) = static_text(&entry.node) {
-                            match texts.get_mut(&name) {
+                            let key = cache.map(|session| session.fingerprint(&name));
+                            match texts.get_mut(key.as_ref().unwrap_or(&name)) {
                                 Some(count) if *count > 0 => *count -= 1,
                                 _ if !new_texts.contains(&name) => new_texts.push(name),
                                 _ => {}
@@ -987,9 +1066,10 @@ impl UiaEngine {
                         }
                         continue;
                     }
-                    match remaining.get_mut(&entry.key).and_then(VecDeque::pop_front) {
+                    let key = cache.map(|session| session.fingerprint(&entry.key));
+                    match remaining.get_mut(key.as_ref().unwrap_or(&entry.key)).and_then(VecDeque::pop_front) {
                         None => fresh.push(entry),
-                        Some(old) => match change(&old, &Signature::of(&entry.node)) {
+                        Some(old) => match change(&old, &cache.map_or_else(|| Signature::of(&entry.node), |session| session.signature(&entry.node))) {
                             Change::Changed => changed.push(entry),
                             Change::Shown => shown.push(entry),
                             Change::Same => {}
@@ -1015,7 +1095,7 @@ impl UiaEngine {
                     }
                 }
                 if quiet {
-                    text.push_str("\nNo visible change in the window.");
+                    text.push_str(NO_CHANGE);
                 }
                 if gone > 0 {
                     text.push_str(&format!("\n{gone} elements disappeared."));
@@ -1189,12 +1269,16 @@ impl UiaEngine {
         let started = Instant::now();
         let mut walk = self.walk(&root, window, interactive_only, max_depth, max_elements)?;
         // Chromium/Electron recién despertado tarda un momento en construir su árbol.
-        if walk.entries.len() <= 3 && class_name(window).starts_with("Chrome_WidgetWin") {
+        if walk.entries.len() <= 3 && !walk.truncated && !walk.depth_limited && !walk.populated_document
+            && !args["root"].is_string() && self.woken.contains_key(&window) {
             sleep(Duration::from_millis(700));
             walk = self.walk(&root, window, interactive_only, max_depth, max_elements)?;
         }
         let id = self.begin_snapshot();
         let (count, truncated) = (walk.entries.len(), walk.truncated);
+        if !args["root"].is_string() {
+            self.learn_structure(window, &walk);
+        }
         let lines = self.render(walk.entries, window, id, 0, &mut 0);
         let mut text = format!("{header} · snapshot s{id} · {count} elements · {} ms", started.elapsed().as_millis());
         if truncated {
@@ -1331,7 +1415,8 @@ impl UiaEngine {
         if let Some(problem) = super::batch_problem(args, "full", self.keyboard) {
             return Err(ToolError::new("INVALID_ARGS", problem));
         }
-        let steps = args["steps"].as_array().unwrap();
+        let mut steps = args["steps"].as_array().unwrap().clone();
+        self.prepare_direct_steps(&mut steps, args["guard_window"].as_str())?;
         let guarded = args["guard_window"].as_str().map(|id| self.resolve_window(&serde_json::json!({"window_id": id}))).transpose()?;
         let identity = guarded.as_ref().map(|info| window_identity(info.hwnd).map(|(token, _, _)| token)
             .ok_or_else(|| ToolError::new("WINDOW_CHANGED", "Cannot confirm the guarded window identity."))).transpose()?;
@@ -1349,7 +1434,7 @@ impl UiaEngine {
         self.quiet = true;
         let mut activity = Vec::<super::Activity>::new();
         let mut last_action = None::<usize>;
-        let (done, failure) = super::execute_batch(steps, guarded.is_some(), cancel, |event| match event {
+        let (done, failure) = super::execute_batch(&steps, guarded.is_some(), cancel, |event| match event {
             super::BatchEvent::Guard(step) => self.check_guard_window(guarded.as_ref().unwrap(), identity.as_deref().unwrap(), step),
             super::BatchEvent::Check(check, after) => {
                 let result = self.wait(check, cancel);
@@ -1361,17 +1446,26 @@ impl UiaEngine {
             super::BatchEvent::Step(tool, step) => {
                 last_action = None;
                 let target = self.activity_target(tool, step);
-                let result = self.call(tool, step, cancel);
+                let result = self.execute_step(tool, step, cancel);
                 if let Some(target) = target {
                     last_action = Some(activity.len());
                     activity.push(super::Activity::new(tool, target, step, result.as_deref().ok()));
+                }
+                if self.fast.is_some() && matches!(tool, "click" | "expand")
+                    && result.as_ref().is_ok_and(|text| text.lines().next().is_some_and(|head| head.contains("still handling"))) {
+                    return Err(ToolError::new("PENDING", "Action sent but still pending. Inspect the window; do not repeat it."));
                 }
                 result
             }
         });
         self.quiet = false;
         self.batch_activity = activity;
-        let report = seen.map(|seen| self.changes_except(seen, &acted)).unwrap_or_default();
+        let pending = guarded.is_none() && steps.iter().take(done.len()).rev()
+            .filter_map(|step| step["tool"].as_str()).find(|tool| !super::READ_TOOLS.contains(tool))
+            .is_some_and(|tool| matches!(tool, "click" | "expand" | "press"));
+        let report = seen.map(|seen| {
+            if pending { self.changes_after_dispatch(seen, &acted) } else { self.changes_except(seen, &acted) }
+        }).unwrap_or_default();
         let completed = if done.is_empty() { "none".to_owned() } else { format!("\n{}", done.join("\n")) };
         match failure {
             None => Ok(format!("Batch completed ({} steps):{completed}{report}", steps.len())),
@@ -1380,25 +1474,38 @@ impl UiaEngine {
     }
 
     /// Elementos de una ventana que coinciden con un rol y/o un nombre.
-    fn matches(&mut self, args: &Value) -> Result<(WindowInfo, Vec<(IUIAutomationElement, Described)>), ToolError> {
+    fn matches(&mut self, args: &Value) -> Result<(WindowInfo, Vec<IUIAutomationElement>), ToolError> {
+        let started = Instant::now();
+        let results = self.matching_elements(args);
+        self.record_read(started);
+        results
+    }
+
+    fn matching_elements(&mut self, args: &Value) -> Result<(WindowInfo, Vec<IUIAutomationElement>), ToolError> {
+        let role = args["role"].as_str().map(str::to_lowercase).filter(|text| !text.is_empty());
+        let name = args["name"].as_str().map(str::to_lowercase).filter(|text| !text.is_empty());
+        if role.is_none() && name.is_none() {
+            return Err(ToolError::new("INVALID_ARGS", "Pass role and/or name."));
+        }
         let info = self.resolve_window(args)?;
         if self.wake_chromium(info.hwnd) {
             sleep(Duration::from_millis(500));
         }
-        let role = args["role"].as_str().map(str::to_lowercase).filter(|text| !text.is_empty());
-        let name = args["name"].as_str().map(str::to_lowercase).filter(|text| !text.is_empty());
-        let list = unsafe { self.element(&info)?.FindAllBuildCache(TreeScope_Descendants, &self.view, &self.single) }.map_err(failure)?;
+        let filter = self.learned_filter(&info, role.as_deref()).unwrap_or_else(|| self.view.clone());
+        let list = unsafe { self.element(&info)?.FindAllBuildCache(TreeScope_Descendants, &filter, &self.single) }.map_err(failure)?;
         let mut found = Vec::new();
         for index in 0..unsafe { list.Length() }.unwrap_or(0) {
             let Ok(element) = (unsafe { list.GetElement(index) }) else { continue };
-            let described = describe(&element);
-            if role.as_ref().is_some_and(|role| described.node.role != role) {
+            if role.as_ref().is_some_and(|role| cached_role(&element) != role) {
                 continue;
             }
-            if name.as_ref().is_some_and(|name| !described.node.name.to_lowercase().contains(name)) {
-                continue;
+            if let Some(name) = &name {
+                let candidate = unsafe { element.CachedName() }.map(|name| name.to_string()).unwrap_or_default();
+                if !candidate.to_lowercase().contains(name) {
+                    continue;
+                }
             }
-            found.push((element, described));
+            found.push(element);
         }
         Ok((info, found))
     }
@@ -1435,15 +1542,17 @@ impl UiaEngine {
         if let Some(locator) = self.history.get(args)?.cloned() {
             return self.recover_ref(locator);
         }
-        if args["role"].as_str().unwrap_or("").is_empty() && args["name"].as_str().unwrap_or("").is_empty() {
-            return Err(ToolError::new("INVALID_ARGS", "Pass role and/or name."));
-        }
-        let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
         let (info, found) = self.matches(args)?;
+        self.render_matches(args, info, found)
+    }
+
+    fn render_matches(&mut self, args: &Value, info: WindowInfo, found: Vec<IUIAutomationElement>) -> ToolResult {
+        let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
         let total = found.len();
         let id = self.begin_snapshot();
         let mut lines = Vec::new();
-        for (index, (element, mut described)) in found.into_iter().take(limit).enumerate() {
+        for (index, element) in found.into_iter().take(limit).enumerate() {
+            let mut described = describe(&element);
             let reference = format!("@s{id}:e{}", index + 1);
             described.node.reference = Some(reference.clone());
             lines.push(format_node(&described.node));
@@ -1524,7 +1633,10 @@ impl UiaEngine {
                 Err(error) => return Err(error),
             };
             let mut replacement = None;
-            let outcome = condition.wait(args, cancel, || {
+            let signal = target.as_ref().and_then(|target| self.observe(target.window));
+            let mut revision = signal.as_ref().map_or(0, |signal| signal.revision());
+            let mut wakes = 0;
+            let outcome = condition.wait_with(args, cancel, || {
                 if let Some(current) = &target {
                     match self.wait_node(current, condition) {
                         Ok(node) => return Ok(Some(node)),
@@ -1544,7 +1656,18 @@ impl UiaEngine {
                     Err(error) if error.code == "STALE_REF" => Ok(None),
                     Err(error) => Err(error),
                 }
+            }, |delay| {
+                if let Some(signal) = &signal {
+                    if signal.wait(revision, delay) {
+                        wakes += 1;
+                        sleep(Duration::from_millis(5).min(delay));
+                    }
+                    revision = signal.revision();
+                } else {
+                    sleep(delay);
+                }
             })?;
+            if let Some(session) = &mut self.fast { session.metrics.wakes += wakes; }
             if let (Some((path, node)), Some(target)) = (replacement, target) {
                 let id = self.begin_snapshot();
                 let fresh = format!("@s{id}:e1");
@@ -1571,9 +1694,15 @@ impl UiaEngine {
             return Err(ToolError::new("INVALID_ARGS", "Pass ms, or a window (window_id/app) with optional role/name."));
         }
         let deadline = Instant::now() + timeout;
+        let mut interval = Duration::from_millis(50);
         loop {
+            let signal = if self.fast.is_some() {
+                self.resolve_window(args).ok().and_then(|info| self.observe(info.hwnd))
+            } else { None };
+            let revision = signal.as_ref().map_or(0, |signal| signal.revision());
             let present = if element {
                 match self.matches(args) {
+                    Ok((info, found)) if !gone && !found.is_empty() => return self.render_matches(args, info, found),
                     Ok((_, found)) => !found.is_empty(),
                     Err(error) if error.code == "NOT_FOUND" => false,
                     Err(error) => return Err(error),
@@ -1586,7 +1715,7 @@ impl UiaEngine {
                 }
             };
             if present != gone {
-                return if element && !gone { self.find(args) } else { Ok(if gone { "It is gone.".into() } else { "The window is open.".into() }) };
+                return Ok(if gone { "It is gone.".into() } else { "The window is open.".into() });
             }
             if Instant::now() >= deadline {
                 return Err(ToolError::new("TIMEOUT", format!("Still {} after {} ms.", if gone { "present" } else { "absent" }, timeout.as_millis())));
@@ -1594,7 +1723,14 @@ impl UiaEngine {
             if cancel.load(Ordering::SeqCst) {
                 return Err(ToolError::new("CANCELLED", "Cancelled."));
             }
-            sleep(Duration::from_millis(300));
+            let delay = interval.min(deadline.saturating_duration_since(Instant::now()));
+            if let Some(signal) = signal {
+                if signal.wait(revision, delay) {
+                    self.fast.as_mut().unwrap().metrics.wakes += 1;
+                    sleep(Duration::from_millis(5).min(delay));
+                }
+            } else { sleep(delay); }
+            interval = (interval * 2).min(Duration::from_millis(300));
         }
     }
 
@@ -1603,7 +1739,8 @@ impl UiaEngine {
             let window = self.resolve_window(args)?;
             let walk = self.walk_elements(&self.element(&window)?, window.hwnd, false, 12, 300, true)?;
             let label = format!("Diagnostic for window w{:X} {} ({})", window.hwnd, quote(&window.title, 100), window.app);
-            return Ok(super::window_diagnostics(label, walk.entries.into_iter().map(|entry| entry.node), walk.truncated || walk.depth_limited));
+            let hints = self.hints(&window);
+            return Ok(super::window_diagnostics(label, walk.entries.into_iter().map(|entry| entry.node), walk.truncated || walk.depth_limited) + &hints);
         }
         Ok(format!(
             "engine: trex (Windows UI Automation)\nactions keep the user's focus: {}\nkeyboard shortcuts: {}\nuser last input: {} ms ago\nforeground window: w{:X}\nlive refs: {}",
@@ -1622,13 +1759,16 @@ impl UiaEngine {
         let hidden = !self.on_screen(&target.element, target.window);
         let seen = self.before(target.window);
         self.mark(&target.element, "clic");
-        let head = match bounded(&target.element, activate)? {
+        let sent = Instant::now();
+        let outcome = bounded(&target.element, activate);
+        if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+        let head = match outcome? {
             Outcome::Done(method) => format!("Clicked ({method})."),
             Outcome::Unsupported => return Err(ToolError::new("NOT_ACTIONABLE", "The element cannot be activated semantically.")),
             Outcome::Pending => "Clicked; the application is still handling it (for example, a modal dialog opened).".into(),
         };
-        let mut changes = self.changes(seen, Some(&target.element));
-        if hidden && changes.contains("No visible change in the window.") {
+        let mut changes = self.changes_after_dispatch(seen, std::slice::from_ref(&target.element));
+        if hidden && changes == NO_CHANGE {
             changes.push_str("\nThe element is off screen (hidden or scrolled away) and the app did not react; many apps ignore hidden controls. \
 Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         }
@@ -1641,12 +1781,15 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         let started = Instant::now();
         let seen = self.before(target.window);
         self.mark(&target.element, "menú contextual");
-        let head = match bounded(&target.element, context_menu)? {
+        let sent = Instant::now();
+        let outcome = bounded(&target.element, context_menu);
+        if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+        let head = match outcome? {
             Outcome::Done(_) => "Context menu opened.".to_owned(),
             Outcome::Unsupported => return Err(ToolError::new("NOT_SUPPORTED", "This element has no context menu (needs Windows 8.1 or later).")),
             Outcome::Pending => "Context menu requested; the application is still handling it.".into(),
         };
-        let changes = self.changes(seen, Some(&target.element));
+        let changes = self.changes_after_dispatch(seen, std::slice::from_ref(&target.element));
         Ok(format!("{head}{}{changes}", self.settle_focus(front, target.window, started)))
     }
 
@@ -1693,7 +1836,7 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         sleep(Duration::from_millis(150));
         let back = previous != window && self.restore_focus(previous);
         let note = if back { " The window came to the front for a moment; the focus went back to the user's window." } else { " The window is now in front." };
-        Ok(format!("Pressed {} in w{window:X}.{note}{}", combo.label, self.changes(seen, None)))
+        Ok(format!("Pressed {} in w{window:X}.{note}{}", combo.label, self.changes_after_dispatch(seen, &[])))
     }
 
     /// set_value, type y clear: escribe con el patrón Value y comprueba que se conserva.
@@ -1740,10 +1883,28 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         let before = self.guard(target.window)?;
         let seen = self.before(target.window);
         self.mark(&target.element, "escribe");
+        let native = self.fast.as_ref().and_then(|session| {
+            let hwnd = unsafe { element.CurrentNativeWindowHandle() }.ok()?.0 as isize;
+            if !class_name(hwnd).eq_ignore_ascii_case("edit") { return None; }
+            Some((session.signal()?, hwnd, session.revision))
+        });
+        let sent = Instant::now();
         unsafe { pattern.SetValue(&BSTR::from(expected.as_str())) }.map_err(failure)?;
+        if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
         // Releer un poco después: algunos controles aceptan el valor y luego lo descartan.
-        sleep(Duration::from_millis(150));
+        let verify = Instant::now();
+        let notified = native.is_some_and(|(signal, hwnd, revision)| signal.value_changed(hwnd, revision, Duration::from_millis(45)));
+        if notified {
+            self.fast.as_mut().unwrap().metrics.wakes += 1;
+            sleep(Duration::from_millis(35));
+        }
+        if !notified || !unsafe { pattern.CurrentValue() }.is_ok_and(|value| value.to_string() == expected) {
+            sleep(Duration::from_millis(150).saturating_sub(verify.elapsed()));
+        } else {
+            sleep(Duration::from_millis(15));
+        }
         let actual = unsafe { pattern.CurrentValue() }.map_err(failure)?.to_string();
+        if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
         let normalize = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
         if normalize(&actual) == normalize(&expected) {
             let note = Self::focus_note(before, target.window);
@@ -1771,14 +1932,33 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         let before = self.guard(target.window)?;
         let seen = self.before(target.window);
         self.mark(&target.element, "marca");
-        unsafe { pattern.Toggle() }.map_err(failure)?;
-        sleep(Duration::from_millis(100));
-        let mut after = unsafe { pattern.CurrentToggleState() }.map_err(failure)?;
+        let mut advance = |previous| -> Result<ToggleState, ToolError> {
+            let signal = self.fast.as_ref().and_then(|session| session.signal());
+            let revision = signal.as_ref().map_or(0, |signal| signal.revision());
+            let sent = Instant::now();
+            unsafe { pattern.Toggle() }.map_err(failure)?;
+            if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+            let verify = Instant::now();
+            let deadline = Instant::now() + Duration::from_millis(100);
+            if let Some(signal) = signal {
+                if signal.wait(revision, Duration::from_millis(20)) {
+                    self.fast.as_mut().unwrap().metrics.wakes += 1;
+                }
+            } else { sleep(Duration::from_millis(20)); }
+            if let Ok(state) = unsafe { pattern.CurrentToggleState() } {
+                if state != previous && state != ToggleState_Indeterminate {
+                    if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
+                    return Ok(state);
+                }
+            }
+            sleep(deadline.saturating_duration_since(Instant::now()));
+            if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
+            unsafe { pattern.CurrentToggleState() }.map_err(failure)
+        };
+        let mut after = advance(current)?;
         // Una casilla de tres estados puede necesitar una segunda vuelta.
         if wanted.is_some_and(|wanted| after != wanted) && after == ToggleState_Indeterminate {
-            unsafe { pattern.Toggle() }.map_err(failure)?;
-            sleep(Duration::from_millis(100));
-            after = unsafe { pattern.CurrentToggleState() }.map_err(failure)?;
+            after = advance(after)?;
         }
         let ok = match wanted { Some(wanted) => after == wanted, None => after != current };
         if ok {
@@ -1797,11 +1977,16 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         let started = Instant::now();
         let seen = self.before(target.window);
         self.mark(&target.element, if expand { "despliega" } else { "pliega" });
-        if let Outcome::Pending = bounded(&target.element, if expand { open_element } else { close_element })? {
-            return Ok(format!("Requested; the application is still handling it.{}", self.changes(seen, Some(&target.element))));
+        let sent = Instant::now();
+        let outcome = bounded(&target.element, if expand { open_element } else { close_element });
+        if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+        if let Outcome::Pending = outcome? {
+            return Ok(format!("Requested; the application is still handling it.{}", self.changes_after_dispatch(seen, std::slice::from_ref(&target.element))));
         }
+        let verify = Instant::now();
         sleep(Duration::from_millis(100));
         let state = unsafe { pattern.CurrentExpandCollapseState() }.map_err(failure)?;
+        if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
         let done = if expand { state == ExpandCollapseState_Expanded || state == ExpandCollapseState_PartiallyExpanded } else { state == ExpandCollapseState_Collapsed };
         if done {
             let changes = self.changes(seen, Some(&target.element));
@@ -1820,9 +2005,14 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         let Some(wanted) = args["value"].as_str().map(str::to_owned) else {
             let pattern = pattern::<IUIAutomationSelectionItemPattern>(&element, UIA_SelectionItemPatternId)
                 .ok_or_else(|| ToolError::new("NOT_SELECTABLE", "The element is not a selectable item; pass value to pick an option inside it."))?;
+            let sent = Instant::now();
             unsafe { pattern.Select() }.map_err(failure)?;
+            if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+            let verify = Instant::now();
             sleep(Duration::from_millis(150));
-            return if unsafe { pattern.CurrentIsSelected() }.map(|value| value.as_bool()).unwrap_or(false) {
+            let selected = unsafe { pattern.CurrentIsSelected() }.map(|value| value.as_bool()).unwrap_or(false);
+            if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
+            return if selected {
                 let note = Self::focus_note(before, target.window);
                 Ok(format!("Selected (verified).{note}{}", self.changes(seen, Some(&element))))
             } else {
@@ -1884,9 +2074,13 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
         };
         let pattern = pattern::<IUIAutomationSelectionItemPattern>(&item, UIA_SelectionItemPatternId)
             .ok_or_else(|| ToolError::new("NOT_SELECTABLE", "The option cannot be selected."))?;
+        let sent = Instant::now();
         let result = unsafe { pattern.Select() }.map_err(failure);
+        if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+        let verify = Instant::now();
         sleep(Duration::from_millis(150));
         let selected = unsafe { pattern.CurrentIsSelected() }.map(|value| value.as_bool()).unwrap_or(false);
+        if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
         close(&expanded);
         result?;
         let name = unsafe { item.CurrentName() }.map(|name| name.to_string()).unwrap_or(wanted);
@@ -1961,7 +2155,8 @@ Bring it into view with a11y_scroll_to (or a11y_scroll) and click it again.");
             // Chromium actualiza la posición un poco después: se relee durante un momento.
             let deadline = Instant::now() + Duration::from_millis(700);
             let mut end = position(&pattern);
-            while (end - start).abs() < 0.01 && Instant::now() < deadline {
+            let at_edge = if forward { start == 100.0 } else { start == 0.0 };
+            while !at_edge && (end - start).abs() < 0.01 && Instant::now() < deadline {
                 sleep(Duration::from_millis(100));
                 end = position(&pattern);
             }
@@ -2012,8 +2207,12 @@ Nothing new came into view.");
         let started = Instant::now();
         let seen = self.before(target.window);
         let head = if let Some(pattern) = pattern::<IUIAutomationScrollItemPattern>(&element, UIA_ScrollItemPatternId) {
+            let sent = Instant::now();
             unsafe { pattern.ScrollIntoView() }.map_err(failure)?;
+            if let Some(session) = &mut self.fast { session.metrics.action += sent.elapsed(); }
+            let verify = Instant::now();
             sleep(Duration::from_millis(150));
+            if let Some(session) = &mut self.fast { session.metrics.verify += verify.elapsed(); }
             if self.on_screen(&element, target.window) { "Scrolled into view (verified).".to_owned() } else { "Scroll requested; the element still is not inside the window.".to_owned() }
         } else if self.on_screen(&element, target.window) {
             "Already in view.".to_owned()
@@ -2183,6 +2382,7 @@ struct Walk {
     entries: Vec<Entry>,
     truncated: bool,
     depth_limited: bool,
+    populated_document: bool,
 }
 impl Walk {
     fn children(&mut self, parent: &IUIAutomationElement, depth: usize, indent: usize, path: &str, locator_parent: &str) {
@@ -2206,6 +2406,9 @@ impl Walk {
             return;
         }
         let role = described.node.role;
+        if role == "document" && !self.populated_document {
+            self.populated_document = unsafe { element.GetCachedChildren().and_then(|children| children.Length()) }.is_ok_and(|count| count > 0);
+        }
         // El nombre de un contenedor o de un documento (a menudo el título de la
         // ventana o de la página, que cambia solo) no forma parte de las claves.
         let key = if titled(role) { format!("{path}/{role}") } else { format!("{path}/{role}:{}", described.node.name) };
@@ -2344,9 +2547,17 @@ impl Engine for UiaEngine {
             self.resolve_window(args).ok()?
         };
         if args["window_id"].as_str().is_some_and(|id| !id.eq_ignore_ascii_case(&format!("w{:X}", info.hwnd))) { return None; }
-        Some(super::ActivityTarget::new(info.hwnd, &info.title, &info.app, reference, super::control_label(locator.as_ref())))
+        let control = super::control_label(locator.as_ref()).or_else(|| {
+            if self.fast.is_some() && super::DIRECT_ACTIONS.contains(&tool) { args["name"].as_str() } else { None }
+        });
+        Some(super::ActivityTarget::new(info.hwnd, &info.title, &info.app, reference, control))
     }
-    fn set_scope(&mut self, scope: super::WindowScope) { self.scope = scope; }
+    fn set_scope(&mut self, scope: super::WindowScope) {
+        if self.scope.0 != scope.0 && self.fast.is_some() {
+            self.fast = Some(Default::default());
+        }
+        self.scope = scope;
+    }
 
     fn screenshot(&mut self, args: &Value, cancel: &AtomicBool) -> Result<(String, Vec<u8>), ToolError> {
         let Some(id) = args["window_id"].as_str().filter(|id| !id.is_empty()) else {
@@ -2380,7 +2591,9 @@ impl Engine for UiaEngine {
             // Chrome and Electron can initially omit web controls until their
             // accessibility provider has had time to populate its tree.
             let _ = unsafe { root.BuildUpdatedCache(&self.places) };
-            sleep(Duration::from_millis(1_200));
+        }
+        if let Some(woken) = self.woken.get(&window.hwnd) {
+            sleep(CHROMIUM_WARMUP.saturating_sub(woken.elapsed()));
         }
         let masks = password_masks(&self.automation, &root, bounds)?;
         crate::aura::window_look(window.hwnd);
@@ -2414,7 +2627,31 @@ impl Engine for UiaEngine {
         ), frame.png))
     }
 
+    fn timing(&self) -> Option<Value> {
+        self.fast.as_ref().map(|session| session.last.clone())
+    }
+
     fn call(&mut self, tool: &str, args: &Value, cancel: &AtomicBool) -> ToolResult {
+        if let Some(session) = &mut self.fast {
+            session.metrics = Default::default();
+        }
+        let started = Instant::now();
+        let mut result = self.execute_step(tool, args, cancel);
+        if let Some(session) = &mut self.fast {
+            if tool == "status" {
+                if let Ok(text) = &mut result {
+                    text.push_str(&format!("\nFast mode · events: {} · last operation: {}", session.signal().is_some(), session.last));
+                }
+            } else {
+                session.last = session.metrics.report(started.elapsed());
+            }
+        }
+        result
+    }
+}
+
+impl UiaEngine {
+    fn dispatch(&mut self, tool: &str, args: &Value, cancel: &AtomicBool) -> ToolResult {
         match tool {
             "list_windows" => self.list_windows(args),
             "snapshot" => self.snapshot(args),

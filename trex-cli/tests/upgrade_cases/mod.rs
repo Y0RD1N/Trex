@@ -519,6 +519,30 @@ fn accessibility_sessions_publish_reads_in_plan_and_accept_old_settings() {
 }
 
 #[test]
+#[cfg(windows)]
+fn fast_accessibility_reports_native_timings_without_enabling_shortcuts() {
+    let fixture = Fixture::new();
+    let mut agent = Agent::spawn_command(command(fixture.home.path()), "TREX1");
+    let started = agent.rpc("session/start", json!({"cwd":fixture.workspace.path(),"mode":"ask","accessibility":{"fast":true}}));
+    assert_eq!(started["accessibilityEnabled"], true);
+    agent.turn(started["sessionId"].as_str().unwrap(), "timing", "Wait briefly.");
+    let request = fixture.api.chat();
+    let tools = request.body["tools"].as_array().unwrap();
+    let find = |suffix: &str| tools.iter().map(|tool| &tool["function"])
+        .find(|function| function["name"].as_str().unwrap().contains(suffix));
+    assert!(find("a11y_press").is_none());
+    assert!(find("a11y_click").unwrap()["parameters"]["properties"]["role"].is_object());
+    let wait = find("a11y_wait").unwrap()["name"].as_str().unwrap().to_owned();
+    request.completion(calls(vec![tool("native-wait", &wait, json!({"ms":10}))]), "tool_calls");
+    let result = agent.event("tool/result", "timing");
+    let timing = &result["params"]["output"]["structuredContent"]["trexA11yTiming"];
+    assert!(timing["engineMs"].as_f64().unwrap() >= 9.0, "{result}");
+    assert!(timing["providerMs"].is_number() && timing["roundTripMs"].is_number(), "{result}");
+    fixture.api.chat().final_text("Done");
+    agent.completed("timing", "completed");
+}
+
+#[test]
 fn the_builtin_accessibility_engine_needs_no_external_tool() {
     let f = Fixture::new();
     let mut agent = Agent::spawn_command(command(f.home.path()), "TREX1");

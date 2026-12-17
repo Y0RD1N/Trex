@@ -25,7 +25,7 @@ const guides = {
 };
 
 /** Availability is a file probe only; it never launches or configures an integration. */
-export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, desktopFast, onDesktopFastChange, desktopAssist, onDesktopAssistChange, desktopLive, onDesktopLiveChange, a11yEnabled, onA11yChange, a11yKeyboard, onA11yKeyboardChange, a11yWindowCapture, onA11yWindowCaptureChange, integrations, onIntegrationsChange }: {
+export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChange, desktopFast, onDesktopFastChange, desktopAssist, onDesktopAssistChange, desktopLive, onDesktopLiveChange, a11yEnabled, onA11yChange, a11yFast, onA11yFastChange, a11yKeyboard, onA11yKeyboardChange, a11yWindowCapture, onA11yWindowCaptureChange, integrations, onIntegrationsChange }: {
   cwd?: string;
   desktopEnabled: boolean;
   onDesktopChange: (enabled: boolean) => void;
@@ -36,6 +36,8 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
   desktopLive: boolean;
   onDesktopLiveChange: (enabled: boolean) => void;
   a11yEnabled: boolean;
+  a11yFast: boolean;
+  onA11yFastChange: (enabled: boolean) => void;
   onA11yChange: (enabled: boolean) => void;
   a11yKeyboard: boolean;
   onA11yKeyboardChange: (enabled: boolean) => void;
@@ -175,6 +177,10 @@ export default function IntegrationSettings({ cwd, desktopEnabled, onDesktopChan
         ? "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando y solo en la ventana activa; la primera vez el escritorio te pide permiso."
         : mac ? "Para lo que no tiene botón (⌘S, F5…). Si el atajo está en un menú de la app, usa el menú sin tocar el teclado. Si no, y solo si no estás tecleando, trae la ventana al frente un instante, pulsa y te devuelve el foco."
         : "Para lo que no tiene botón ni menú (Ctrl+S, F5…). Solo si no estás tecleando: trae la ventana al frente un instante, pulsa y te devuelve el foco."} /></strong></span><input type="checkbox" role="switch" aria-label="Permitir atajos de teclado en el control por accesibilidad" checked={a11yKeyboard} onChange={event => onA11yKeyboardChange(event.currentTarget.checked)} /></label>
+      {a11y?.fast && <label className="browser-settings-toggle">
+        <span><strong>Modo rápido <SettingInfo text="Desactivado por defecto. En chats nuevos permite buscar y actuar en una llamada, agrupar pasos y aprovechar los eventos de Windows. Recuerda la estructura de cada aplicación solo durante la sesión. Abre una acción del chat para ver los tiempos." /></strong></span>
+        <input type="checkbox" role="switch" aria-label="Modo rápido de accesibilidad" disabled={!a11yEnabled} checked={a11yFast} onChange={event => onA11yFastChange(event.currentTarget.checked)} />
+      </label>}
       {a11y?.windowCapture && <label className="browser-settings-toggle">
         <span><strong>Permitir capturas de ventanas <SettingInfo text="Los agentes pueden pedir una imagen de una ventana concreta, sin cambiar el foco. Se aplica al abrir o reiniciar un chat con accesibilidad activa." /></strong></span>
         <input type="checkbox" role="switch" aria-label="Permitir capturas de ventanas" disabled={!a11yEnabled} checked={a11yWindowCapture} onChange={event => onA11yWindowCaptureChange(event.currentTarget.checked)} />

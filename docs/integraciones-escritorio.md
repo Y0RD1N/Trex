@@ -339,6 +339,83 @@ ventanas nuevos, y que la ventana en primer plano no cambia. Además se probó a
 mano con una app WinForms (diálogo modal, atajo Enter) y con un formulario en
 Chrome.
 
+#### Latencia del motor en Windows
+
+Las acciones que ya comprobaron el resultado no añaden otra pausa de 250 ms
+antes del informe. Tras un clic, si leer la ventana costó como máximo 50 ms,
+Trex busca cambios a los 50 ms. Si no ve ninguno, vuelve a leer al cumplirse
+los 250 ms, sin repetir el clic. Para árboles costosos espera directamente
+hasta los 250 ms. Los lotes con `guard_window` mantienen la espera de seguridad
+entre acciones para detectar diálogos. Para una respuesta que puede tardar más,
+usa la condición `after` del paso o `a11y_wait` en vez de una pausa fija.
+
+Al abrir el árbol de Chromium/Electron, Trex puede aprovechar la primera
+lectura si el documento ya tiene hijos. Las capturas siguen respetando
+el tiempo de inicialización y las comprobaciones de campos de contraseña.
+
+#### Modo rápido opcional
+
+En Windows, **Ajustes → Integraciones → Accesibilidad → Modo rápido** se
+ofrece si `a11y-doctor --json` anuncia `fast:true`. Está apagado por defecto.
+Para probarlo, activa también Accesibilidad y abre un chat nuevo. La opción
+añade `--fast` a `a11y-mcp`; no amplía permisos ni cambia el modo de planificación.
+
+En `click`, `toggle`, `set_value`, `expand`, `select` y `scroll_to` se puede sustituir
+`ref_id` por `window_id`, `role` y `name` exactos. Una coincidencia única, habilitada
+y no protegida se verifica en vivo. Si no es única, inspecciona la ventana y usa una
+referencia. En un lote de hasta 12 pasos con selectores se exige `guard_window`:
+cada paso hereda esa ventana y busca el control cuando le toca. Ejemplo de
+argumentos de `a11y_batch` (sustituye el identificador y los nombres):
+
+```json
+{
+  "guard_window": "w123",
+  "steps": [
+    {"tool":"toggle", "role":"checkbox", "name":"Recordar", "state":"on"},
+    {"tool":"click", "role":"button", "name":"Agregar",
+     "after":{"window_id":"w123","role":"button","name":"Nuevo"}},
+    {"tool":"click", "role":"button", "name":"Nuevo"}
+  ]
+}
+```
+
+Las condiciones de presencia siguen la semántica de `wait` (subcadena);
+la acción posterior exige coincidencia exacta. No encadenes navegación,
+decisiones ni acciones de resultado incierto. No se reintentan clics.
+
+- Windows avisa de cambios en la ventana observada mediante WinEvent. Los
+  avisos despiertan esperas, no prueban el resultado. Sin aviso se vuelve a
+  consultar; las escrituras en EDIT nativo se releen dos veces en la vía rápida.
+- Para comparar cambios, se reutiliza hasta 800 ms la última lectura completa
+  de la misma ventana. Si cambia un único campo, casilla o deslizador nativo,
+  se actualiza su firma. Ante cambios estructurales, lecturas parciales,
+  dudas de identidad o sin observador, se reconstruye la base. El informe
+  posterior y los selectores siempre consultan el árbol actual.
+- El perfil de estructura guarda en memoria hasta 32 combinaciones de aplicación
+  y clase, con roles y rutas de roles, nunca nombres ni valores de campos.
+  Permite filtrar por rol en UI Automation. El cambio de selección de ventanas
+  descarta perfiles y caché. `a11y_status({window_id})` incluye rutas frecuentes.
+- `a11y_status({})` muestra la última medición. El detalle de una acción del
+  chat muestra el tiempo del motor y las fases medidas: lectura, envío,
+  verificación y resto (incluye guardas y operaciones sin desglose).
+  La cola MCP se mide aparte. En Trex CLI nativo también se estima el tiempo
+  fuera del motor en la llamada y se muestra la duración del paso del proveedor
+  (incluye red, compartida por todas las llamadas del paso). Si llegan varios
+  fragmentos de razonamiento se mide el intervalo entre el primero y el último;
+  no representa el cómputo interno del modelo. No se suman esos tiempos.
+
+Desde la raíz del proyecto, compara ambos modos en la ventana Win32 de prueba:
+
+~~~powershell
+cargo test --manifest-path trex-cli/Cargo.toml --locked --lib a11y::uia::tests::benchmark_ -- --ignored --nocapture --test-threads=1
+~~~
+
+Se descarta la primera vuelta. Se informa la mediana de cinco muestras por
+operación consecutiva y siete por formulario con ventana nueva. El formulario
+supone conocidos la ventana y los nombres en modo rápido. Los bytes son solo
+el texto del motor, no el sobre MCP ni sus metadatos. Los tiempos no incluyen
+el transporte, el modelo ni la carga de otras aplicaciones.
+
 ### Motor de Trex (macOS)
 
 Mismo catálogo, mismas respuestas y mismas reglas que en Windows, con la API de

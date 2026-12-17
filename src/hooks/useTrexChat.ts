@@ -189,10 +189,11 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       // Trex CLI starts the engine itself; the app only says whether shortcuts are allowed.
       const keyboard = a11yConfig && accessibilityKeyboard(a11yConfig);
       const windowCapture = accessibilityWindowCapture(a11yConfig?.args);
+      const fast = a11yConfig?.args.includes("--fast") === true;
       const scopeIndex = a11yConfig?.args.indexOf("--window-scope") ?? -1;
       const windowScope = scopeIndex >= 0 ? a11yConfig?.args[scopeIndex + 1] : undefined;
-      const accessibility = !a11yConfig ? false : keyboard || windowCapture || windowScope
-        ? { ...(keyboard ? { keyboard: true } : {}), ...(windowCapture ? { windowCapture: true } : {}),
+      const accessibility = !a11yConfig ? false : keyboard || windowCapture || windowScope || fast
+        ? { ...(fast ? { fast: true } : {}), ...(keyboard ? { keyboard: true } : {}), ...(windowCapture ? { windowCapture: true } : {}),
           ...(windowScope ? { windowScope } : {}) } : true;
       assertStartup(procId);
       // Without it the chat works as before; a failure is only a notice.

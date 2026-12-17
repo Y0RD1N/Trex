@@ -24,10 +24,15 @@ pub fn known_engine(engine: &str) -> Result<()> {
 /// Disponibilidad para Ajustes: no abre aplicaciones ni lee la pantalla.
 pub fn doctor() -> Value {
     let reason = if crate::a11y::available() { crate::a11y::unavailable_reason() } else { Some("unsupportedPlatform") };
-    json!({"available": reason.is_none(), "engine": "trex", "platform": std::env::consts::OS, "reason": reason, "windowCapture": cfg!(windows), "windowScope": reason.is_none()})
+    json!({"available": reason.is_none(), "engine": "trex", "platform": std::env::consts::OS, "reason": reason, "windowCapture": cfg!(windows), "fast": cfg!(windows), "windowScope": reason.is_none()})
 }
 
 pub fn serve(mode: &str, keyboard: bool, screenshot: bool, scope: Option<std::path::PathBuf>) -> Result<()> {
+    serve_configured(mode, keyboard, screenshot, false, scope)
+}
+
+pub fn serve_configured(mode: &str, keyboard: bool, screenshot: bool, fast: bool, scope: Option<std::path::PathBuf>) -> Result<()> {
+    ensure!(!fast || cfg!(windows), "fast accessibility requires Windows");
     ensure!(matches!(mode, "plan" | "full"), "accessibility MCP mode must be plan or full");
     ensure!(crate::a11y::available(), "the accessibility engine is not available on this system");
     // Sin bus de accesibilidad (Linux sin escritorio) o sin el permiso de
@@ -35,7 +40,7 @@ pub fn serve(mode: &str, keyboard: bool, screenshot: bool, scope: Option<std::pa
     if let Some(reason) = crate::a11y::unavailable_reason() {
         anyhow::bail!("the accessibility engine cannot run here ({reason})");
     }
-    crate::a11y::serve(mode, keyboard, screenshot, scope)
+    crate::a11y::serve(mode, keyboard, screenshot, fast, scope)
 }
 
 #[cfg(test)]

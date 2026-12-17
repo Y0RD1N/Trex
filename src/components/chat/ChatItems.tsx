@@ -272,7 +272,10 @@ export const ToolRow = memo(function ToolRow({ item, cwd, expanded = false, onIm
       <StatusMark status={item.status} />
       <span className="chat-tool-chevron" aria-hidden="true"><ChevronIcon size={13} /></span>
     </button>
-    {open && <div className="chat-tool-detail">{toolDetail(item, cwd)}</div>}
+    {open && <div className="chat-tool-detail">
+      {events?.[0]?.timing && <div className="chat-tool-path">{events[0].timing}</div>}
+      {toolDetail(item, cwd)}
+    </div>}
     {!!item.artifacts?.length && <div className="chat-browser-artifacts">{item.artifacts.map(artifact => <ToolArtifact key={artifact.id} artifact={artifact} />)}</div>}
   </div>;
 }, (previous, next) => previous.item === next.item && previous.cwd === next.cwd && previous.expanded === next.expanded

@@ -83,6 +83,7 @@ pub trait Engine {
     }
 
     fn set_scope(&mut self, _scope: WindowScope) {}
+    fn timing(&self) -> Option<Value> { None }
     fn activity_target(&mut self, _tool: &str, _args: &Value) -> Option<ActivityTarget> { None }
     fn take_batch_activity(&mut self) -> Vec<Activity> { Vec::new() }
 }
@@ -425,10 +426,20 @@ fn definition(tool: &str) -> (&'static str, Value, Vec<&'static str>) {
 
 /// Herramientas publicadas en este modo, con el prefijo `a11y_`.
 pub fn tools(mode: &str, keyboard: bool) -> Vec<Value> {
-    tools_with_capture(mode, keyboard, false)
+    tools_with_capture(mode, keyboard, false, false)
 }
 
-fn tools_with_capture(mode: &str, keyboard: bool, screenshot: bool) -> Vec<Value> {
+const DIRECT_ACTIONS: [&str; 6] = ["click", "toggle", "set_value", "expand", "select", "scroll_to"];
+
+fn direct_properties() -> Value {
+    json!({
+        "window_id": {"type":"string","description":"Exact window ID; required with role and name instead of ref_id."},
+        "role": {"type":"string","description":"Exact accessible role."},
+        "name": {"type":"string","description":"Exact accessible name, case sensitive; must be unique for this role."}
+    })
+}
+
+fn tools_with_capture(mode: &str, keyboard: bool, screenshot: bool, fast: bool) -> Vec<Value> {
     READ_TOOLS
         .iter()
         .chain(ACTION_TOOLS.iter())
@@ -436,7 +447,20 @@ fn tools_with_capture(mode: &str, keyboard: bool, screenshot: bool) -> Vec<Value
         .filter(|tool| allowed(tool, mode, keyboard))
         .chain(screenshot.then_some(&SCREENSHOT_TOOL))
         .map(|tool| {
-            let (description, schema, _) = definition(tool);
+            let (description, mut schema, mut required) = definition(tool);
+            let mut description = description.to_owned();
+            if fast && DIRECT_ACTIONS.contains(tool) {
+                required.retain(|key| *key != "ref_id");
+                schema["required"] = json!(required);
+                schema["properties"] = with(schema["properties"].take(), direct_properties());
+                description.push_str(" Use either ref_id or window_id + role + name (unique live match).");
+            } else if fast && *tool == "batch" {
+                let props = &mut schema["properties"]["steps"]["items"]["properties"];
+                *props = with(props.take(), direct_properties());
+                description.push_str(" With guard_window, use role + name instead of ref_id for click, toggle, set_value, expand, select or scroll_to. Resolved just before each step; use before/after for delayed UI. Never guess or retry uncertain actions.");
+            } else if fast && *tool == "status" {
+                description.push_str(" Shows performance counters and the latest timing breakdown; with window_id also shows learned role paths.");
+            }
             let read_only = READ_TOOLS.contains(tool) || *tool == SCREENSHOT_TOOL;
             json!({"name": format!("{}{tool}", crate::a11y_mcp::PREFIX), "description": description, "inputSchema": schema,
                 "annotations": {"readOnlyHint": read_only, "destructiveHint": !read_only, "idempotentHint": false, "openWorldHint": true}})
@@ -778,7 +802,12 @@ impl<'a> WaitFor<'a> {
         Ok(Some(condition))
     }
 
-    fn wait(self, args: &Value, cancel: &AtomicBool, mut read: impl FnMut() -> Result<Option<Node>, ToolError>) -> ToolResult {
+    #[cfg(any(test, not(windows)))]
+    fn wait(self, args: &Value, cancel: &AtomicBool, read: impl FnMut() -> Result<Option<Node>, ToolError>) -> ToolResult {
+        self.wait_with(args, cancel, read, std::thread::sleep)
+    }
+
+    fn wait_with(self, args: &Value, cancel: &AtomicBool, mut read: impl FnMut() -> Result<Option<Node>, ToolError>, mut pause: impl FnMut(Duration)) -> ToolResult {
         let timeout = Duration::from_millis(args["timeout_ms"].as_u64().unwrap_or(5_000).min(15_000));
         let deadline = Instant::now() + timeout;
         let mut baseline = None;
@@ -806,7 +835,7 @@ impl<'a> WaitFor<'a> {
             if Instant::now() >= deadline {
                 return Err(ToolError::new("TIMEOUT", "The control did not reach the requested condition."));
             }
-            std::thread::sleep(Duration::from_millis(200).min(deadline.saturating_duration_since(Instant::now())));
+            pause(Duration::from_millis(200).min(deadline.saturating_duration_since(Instant::now())));
         }
     }
 }
@@ -866,7 +895,7 @@ where
     E: Engine,
     F: FnOnce() -> Result<E> + Send + 'static,
 {
-    serve_with_grace(factory, mode, keyboard, false, None, input, output, SHUTDOWN_GRACE)
+    serve_with_grace(factory, mode, keyboard, false, false, None, input, output, SHUTDOWN_GRACE)
 }
 
 /// Lo que espera el servidor, al cerrarse la entrada, a que el hilo del motor termine lo pendiente.
@@ -874,7 +903,7 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 
 /// `serve_with` con la espera de cierre explícita. Solo dura tanto como haga falta: sale en cuanto
 /// el hilo del motor termina; las pruebas la alargan para que una máquina saturada no les pierda respuestas.
-fn serve_with_grace<E, F>(factory: F, mode: &str, keyboard: bool, screenshot: bool, scope_file: Option<PathBuf>, input: impl BufRead, output: impl Write + Send + 'static, grace: Duration) -> Result<()>
+fn serve_with_grace<E, F>(factory: F, mode: &str, keyboard: bool, screenshot: bool, fast: bool, scope_file: Option<PathBuf>, input: impl BufRead, output: impl Write + Send + 'static, grace: Duration) -> Result<()>
 where
     E: Engine,
     F: FnOnce() -> Result<E> + Send + 'static,
@@ -883,12 +912,14 @@ where
     let flight = Arc::new(Mutex::new(Flight::default()));
     let cancel = Arc::new(AtomicBool::new(false));
     let shareable = scope_file.is_some();
-    let (jobs, receiver) = mpsc::channel::<(Value, String, Value)>();
+    let (jobs, receiver) = mpsc::channel::<(Value, String, Value, Instant)>();
     let worker = {
         let (output, flight, cancel) = (output.clone(), flight.clone(), cancel.clone());
         std::thread::spawn(move || {
             let mut engine = factory().map_err(|error| error.to_string());
-            for (id, tool, args) in receiver {
+            for (id, tool, args, received) in receiver {
+                let queued = received.elapsed();
+                let mut timing = None;
                 let key = id.to_string();
                 {
                     let mut flight = flight.lock().unwrap();
@@ -917,6 +948,7 @@ where
                             })
                         } else {
                             let result = engine.call(&tool, &args, &cancel);
+                            if fast && tool != "status" { timing = engine.timing(); }
                             if tool == "batch" {
                                 activity = engine.take_batch_activity();
                             } else if let Some(target) = target {
@@ -939,8 +971,12 @@ where
                     Ok(content) => json!({"content": content, "isError": false}),
                     Err(error) => json!({"content": [{"type": "text", "text": clip_result(format!("{}: {}", error.code, error.message))}], "isError": true}),
                 };
-                if !activity.is_empty() {
-                    let metadata = json!({"trexA11yActivity": activity});
+                if !activity.is_empty() || timing.is_some() {
+                    let mut metadata = json!({"trexA11yActivity": activity});
+                    if let Some(mut timing) = timing {
+                        timing["queueMs"] = json!(queued.as_millis());
+                        metadata["trexA11yTiming"] = timing;
+                    }
                     // Some clients only keep text/image blocks in their chat history.
                     if let Some(content) = result["content"].as_array_mut() {
                         content.push(json!({"type":"text", "text": metadata.to_string()}));
@@ -979,6 +1015,9 @@ where
                 let asked = message["params"]["protocolVersion"].as_str().unwrap_or("");
                 let protocol = if PROTOCOLS.contains(&asked) { asked } else { "2025-06-18" };
                 let mut guidance = instructions(mode, keyboard);
+                if fast && mode == "full" {
+                    guidance.insert_str(0, "For known controls, prefer one guarded a11y_batch with exact role + name per step over repeated snapshots. Only combine intended steps; stop for decisions, navigation or dialogs. Use fresh refs for ambiguous controls. ");
+                }
                 if screenshot {
                     guidance.push_str(" Use the accessibility tree and action results for routine work. Use a11y_screenshot only when visual information is needed to complete the task and the tree or action result cannot answer the question. Capture the smallest useful area. Use accessibility refs for actions.");
                 }
@@ -991,7 +1030,7 @@ where
                     "instructions": guidance}))
             }
             "ping" => reply(json!({})),
-            "tools/list" => reply(json!({"tools": tools_with_capture(mode, keyboard, screenshot)})),
+            "tools/list" => reply(json!({"tools": tools_with_capture(mode, keyboard, screenshot, fast)})),
             "tools/call" => {
                 let name = message["params"]["name"].as_str().unwrap_or("");
                 match name.strip_prefix(crate::a11y_mcp::PREFIX).filter(|tool| allowed(tool, mode, keyboard) || (screenshot && *tool == SCREENSHOT_TOOL)) {
@@ -1002,7 +1041,7 @@ where
                         if let Some(problem) = (tool == "batch").then(|| batch_problem(&args, mode, keyboard)).flatten() {
                             reply(json!({"content": [{"type": "text", "text": format!("INVALID_ARGS: {problem}")}], "isError": true}))
                         } else {
-                            let _ = jobs.send((id.clone(), tool.to_owned(), args));
+                            let _ = jobs.send((id.clone(), tool.to_owned(), args, Instant::now()));
                             continue;
                         }
                     }
@@ -1061,22 +1100,22 @@ pub fn macos_engine(keyboard: bool) -> Result<impl Engine> {
     ax::AxEngine::new(keyboard)
 }
 
-pub fn serve(mode: &str, keyboard: bool, _screenshot: bool, _scope: Option<PathBuf>) -> Result<()> {
+pub fn serve(mode: &str, keyboard: bool, _screenshot: bool, _fast: bool, _scope: Option<PathBuf>) -> Result<()> {
     anyhow::ensure!(matches!(mode, "plan" | "full"), "accessibility MCP mode must be plan or full");
     #[cfg(windows)]
     {
         let stdin = std::io::stdin();
-        serve_with_grace(move || uia::UiaEngine::new(keyboard), mode, keyboard, _screenshot, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
+        serve_with_grace(move || uia::UiaEngine::configured(keyboard, _fast), mode, keyboard, _screenshot, _fast, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
     }
     #[cfg(target_os = "linux")]
     {
         let stdin = std::io::stdin();
-        serve_with_grace(move || atspi::AtspiEngine::new(keyboard), mode, keyboard, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
+        serve_with_grace(move || atspi::AtspiEngine::new(keyboard), mode, keyboard, false, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
     }
     #[cfg(target_os = "macos")]
     {
         let stdin = std::io::stdin();
-        serve_with_grace(move || ax::AxEngine::new(keyboard), mode, keyboard, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
+        serve_with_grace(move || ax::AxEngine::new(keyboard), mode, keyboard, false, false, _scope, stdin.lock(), std::io::stdout(), SHUTDOWN_GRACE)
     }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     anyhow::bail!("the Trex accessibility engine is not available on this system")
@@ -1132,7 +1171,7 @@ mod tests {
         let engine_calls = calls.clone();
         // The server stops waiting for its engine thread after a grace period; a CI runner that freezes
         // for seconds must not make it give up before the replies of the requests above are written.
-        serve_with_grace(move || Ok(Echo(engine_calls)), mode, keyboard, false, None, input.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
+        serve_with_grace(move || Ok(Echo(engine_calls)), mode, keyboard, false, false, None, input.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
         let text = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
         let mut replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
         replies.sort_by_key(|reply| reply["id"].to_string());
@@ -1156,6 +1195,15 @@ mod tests {
         assert_eq!(replies.len(), requests.len());
         assert!(replies.iter().all(|reply| reply["result"]["isError"] == false));
         assert_eq!(calls.last().unwrap(), "toggle");
+    }
+
+    #[test]
+    fn direct_actions_are_opt_in_and_never_available_in_plan() {
+        let action = |fast| tools_with_capture("full", false, false, fast).into_iter().find(|tool| tool["name"] == "a11y_set_value").unwrap();
+        assert_eq!(action(false)["inputSchema"]["required"], json!(["ref_id","value"]));
+        assert_eq!(action(true)["inputSchema"]["required"], json!(["value"]));
+        assert_eq!(action(true)["inputSchema"]["properties"]["role"]["type"], "string");
+        assert!(tools_with_capture("plan", false, false, true).iter().all(|tool| tool["annotations"]["readOnlyHint"] == true));
     }
 
     #[test]
@@ -1215,7 +1263,7 @@ mod tests {
         assert_eq!(off[1]["error"]["code"], -32602);
         let input = requests.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
         let output = Shared::default();
-        serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, None, input.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
+        serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, false, None, input.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
         let output = output.0.lock().unwrap();
         let mut messages = std::str::from_utf8(&output).unwrap().lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
         let tools = messages.next().unwrap();
@@ -1236,7 +1284,7 @@ mod tests {
             "name": "a11y_screenshot", "arguments": {"window_id": "wA1", "ref_id": "@s1:e1"}
         }}).to_string();
         let output = Shared::default();
-        serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, None, request.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
+        serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, false, None, request.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
         let line = output.0.lock().unwrap();
         let result = &serde_json::from_slice::<Value>(&line).unwrap()["result"];
         assert_eq!(result["content"][1]["data"], "AQID");

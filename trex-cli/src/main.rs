@@ -158,6 +158,8 @@ enum Command {
         /// Allow a11y_screenshot for individual windows on Windows.
         #[arg(long)]
         window_capture: bool,
+        #[arg(long)]
+        fast: bool,
         /// Live window-sharing settings for this chat, set by the Trex app.
         #[arg(long)]
         window_scope: Option<std::path::PathBuf>,
@@ -711,11 +713,11 @@ async fn run() -> Result<()> {
         }
         Command::AppsMcp { mode, cwd, apps } => trex_agent::apps_mcp::serve(&mode, cwd, &trex_agent::apps_mcp::App::parse_list(&apps)?).await?,
         Command::DesktopDoctor { json: _ } => print_json(&trex_agent::desktop::doctor().await?)?,
-        Command::A11yMcp { mode, engine: _, keyboard, window_capture, window_scope, accent } => {
+        Command::A11yMcp { mode, engine: _, keyboard, window_capture, window_scope, fast, accent } => {
             if let Some(hex) = accent.as_deref() {
                 trex_agent::aura::set_accent(hex);
             }
-            tokio::task::spawn_blocking(move || trex_agent::a11y_mcp::serve(&mode, keyboard, window_capture, window_scope)).await??
+            tokio::task::spawn_blocking(move || trex_agent::a11y_mcp::serve_configured(&mode, keyboard, window_capture, fast, window_scope)).await??
         }
         Command::A11yDoctor { json: _ } => print_json(&tokio::task::spawn_blocking(trex_agent::a11y_mcp::doctor).await?)?,
         Command::A11yWindows => print_json(&tokio::task::spawn_blocking(trex_agent::a11y::window_inventory).await??)?,

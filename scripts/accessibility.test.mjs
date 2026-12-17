@@ -33,6 +33,13 @@ test("the app expects exactly the tools the engine publishes", async () => {
 
 test("accessibility control is opt-in and announced only when the gateway is attached", () => {
   assert.equal(normalizeConfig({}).settings.a11yEnabled, false);
+  assert.equal(normalizeConfig({}).settings.a11yFast, false);
+  assert.equal(normalizeConfig({ settings: { a11yFast: "true" } }).settings.a11yFast, false);
+  assert.equal(normalizeConfig({ settings: { a11yFast: true } }).settings.a11yFast, true);
+  for (const provider of ["codex", "antigravity"]) {
+    assert.doesNotMatch(integrations.integrationInstructions(provider, integrations.integrationContext({}, { a11y: true })), /targets resolve live/);
+    assert.match(integrations.integrationInstructions(provider, integrations.integrationContext({}, { a11y: true, a11yFast: true })), /targets resolve live/);
+  }
   assert.equal(normalizeConfig({ settings: { a11yEnabled: true } }).settings.a11yEnabled, true);
   assert.equal(normalizeConfig({ settings: { a11yEnabled: "yes" } }).settings.a11yEnabled, false);
   assert.equal(normalizeConfig({}).settings.a11yWindowCapture, false);
@@ -135,6 +142,18 @@ test("keyboard shortcuts travel with the gateway only when allowed", async () =>
   assert.equal(normalizeConfig({ settings: { a11yKeyboard: true } }).settings.a11yKeyboard, true);
   assert.equal(accessibility.accessibilityKeyboard({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full", "--keyboard"] }), true);
   assert.equal(accessibility.accessibilityKeyboard({ command: "trex-agent", args: ["a11y-mcp", "--mode", "full"] }), false);
+});
+
+test("fast accessibility displays numeric timings once per batch without retaining arbitrary fields", async () => {
+  const chat = await load("chatState");
+  const metadata = { trexA11yTiming: { engineMs: 42, roundTripMs: 48, providerMs: 230, readMs: 10, actionMs: "private", reuse: 1 },
+    trexA11yActivity: ["toggle", "click"].map(tool => ({ tool, window_id: "w20", outcome: "done" })) };
+  for (const input of [{ structuredContent: metadata }, [{ type: "text", text: JSON.stringify(metadata) }]]) {
+    const { events } = chat.a11yResult("mcp__trex_a11y__a11y_batch", input);
+    assert.match(events[0].timing, /Motor 42 ms.*lectura 10 ms.*≈6 ms.*230 ms.*reutilizaciones: 1/);
+    assert.doesNotMatch(events[0].timing, /private/);
+    assert.equal(events[1].timing, undefined);
+  }
 });
 
 test("window activity keeps the actual capture region and groups actions without input values", async () => {

@@ -43,7 +43,7 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
   const controller = useRef<AbortController | null>(null);
   const choices = useRef({ model: options.model, effort: options.effort, mode: options.mode });
   /** What this ACP session has: accessibility, the connected apps and the installed applications. */
-  const tools = useRef<{ available: Partial<Record<"github" | "blender" | "hyperframes", boolean>> | null; a11y?: boolean; apps?: readonly AppId[] }>({ available: null });
+  const tools = useRef<{ available: Partial<Record<"github" | "blender" | "hyperframes", boolean>> | null; a11y?: boolean; a11yFast?: boolean; apps?: readonly AppId[] }>({ available: null });
   /** The <trex_context> stays in the session's history: it is sent again only for a new/reloaded session or new content. */
   const contextSent = useRef<{ session: string; text: string } | null>(null);
   /** Texto de los mensajes del usuario que repite un historial recuperado: si ya
@@ -154,7 +154,7 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       // Antigravity has no read-only planner mode here (it refuses to start as one), so the server is bound to full, like the desktop's.
       const wanted = appsWanted(current.integrations, available);
       const apps = wanted.length ? await appsServer("full", current.cwd, wanted, message => notice("warn", message)) : null;
-      tools.current = { available, a11y: !!a11y, apps: apps ? wanted : [] };
+      tools.current = { available, a11y: !!a11y, a11yFast: a11y?.args.includes("--fast"), apps: apps ? wanted : [] };
       const tasks = await messageQueueMcpConfig(messageQueueId(current.queueId ?? current.sessionId), true,
         { session: current.queueId ?? current.sessionId, project: current.cwd, requests: current.projectRequests === true });
       // Memoria de Trex: el resumen viaja en el contexto de la sesión (sin ella, el chat sigue igual).

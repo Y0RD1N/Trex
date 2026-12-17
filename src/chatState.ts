@@ -48,6 +48,7 @@ export type Question = {
 export type QuestionChoice = { question: string; selected: string[]; other: string };
 export type Json = Record<string, unknown>;
 export type A11yEvent = {
+  timing?: string;
   windowId: string;
   title: string;
   app: string;
@@ -556,8 +557,11 @@ export function a11yResult(name: string, raw: unknown): { content: unknown; even
   const envelope = parse(raw);
   const blocks = Array.isArray(raw) ? raw : Array.isArray(envelope?.content) ? envelope.content : null;
   const last = record(blocks?.[blocks.length - 1]);
-  const trailing = last?.type === "text" ? parse(last.text)?.trexA11yActivity : undefined;
-  const metadata = record(envelope?.structuredContent)?.trexA11yActivity ?? trailing;
+  const footer = last?.type === "text" ? parse(last.text) : null;
+  const trailing = footer?.trexA11yActivity;
+  const structured = record(envelope?.structuredContent);
+  const metadata = structured?.trexA11yActivity ?? trailing;
+  const timing = accessibilityTiming(record(structured?.trexA11yTiming ?? footer?.trexA11yTiming));
   const events = list(metadata).slice(0, 12).flatMap(value => {
     const event = record(value);
     if (!event || !/^w[0-9a-f]+$/i.test(text(event.window_id)) || !/^[a-z_]+$/.test(text(event.tool))) return [];
@@ -567,8 +571,33 @@ export function a11yResult(name: string, raw: unknown): { content: unknown; even
     return [{ windowId: label("window_id"), title: label("title"), app: label("app"), tool: label("tool"),
       reference: label("reference"), control: label("control"), outcome, area: label("area") } satisfies A11yEvent];
   });
+  if (events.length && timing) Object.assign(events[0], { timing });
   return { content: Array.isArray(trailing) ? blocks?.slice(0, -1) : blocks ?? raw,
     ...(events.length ? { events, text: typeof envelope?.text === "string" ? envelope.text : undefined } : {}) };
+}
+
+function accessibilityTiming(data: Json | null): string | null {
+  const metric = (key: string) => {
+    const value = data?.[key];
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+  };
+  const engine = metric("engineMs");
+  if (engine === undefined) return null;
+  const parts = [`Motor ${engine} ms`];
+  for (const [key, label] of [["readMs", "lectura"], ["actionMs", "acción"], ["verifyMs", "verificación"], ["otherMs", "otros"], ["queueMs", "cola MCP"]]) {
+    const value = metric(key);
+    if (value) parts.push(`${label} ${value} ms`);
+  }
+  const roundTrip = metric("roundTripMs"), provider = metric("providerMs");
+  if (roundTrip !== undefined) parts.push(`MCP fuera del motor ≈${Math.max(0, Math.round(roundTrip - engine - (metric("queueMs") ?? 0)))} ms`);
+  if (provider !== undefined) parts.push(`proveedor (paso completo) ${provider} ms`);
+  const thinking = metric("thinkingStreamMs");
+  if (thinking !== undefined) parts.push(`intervalo de razonamiento recibido ${thinking} ms`);
+  for (const [key, label] of [["reads", "lecturas"], ["reuse", "reutilizaciones"], ["partial", "parciales"], ["hints", "atajos por rol"], ["wakes", "avisos de Windows"]]) {
+    const value = metric(key);
+    if (value) parts.push(`${label}: ${value}`);
+  }
+  return parts.join(" · ");
 }
 
 /** Si la respuesta de una acción del control por accesibilidad confirma que se comprobó. */

@@ -86,6 +86,7 @@ export type Settings = {
   desktopLive: boolean;
   /** Control por accesibilidad (experimental). */
   a11yEnabled: boolean;
+  a11yFast: boolean;
   /** Atajos de teclado reales (Ctrl+S…): traen la ventana al frente un instante. */
   a11yKeyboard: boolean;
   /** Compartir capturas de ventanas concretas con el modelo (Windows). */

@@ -71,7 +71,12 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   computadora, unas esquinas en los bordes de la pantalla indican que trex la
   está controlando. Usa el motor propio de Trex (Windows, Linux y macOS), que no
   requiere instalar nada, también con Chrome y Electron. Es una integración independiente del control
-  de computadora: tú eliges cuál activar en Ajustes → Integraciones. Detalles en
+  de computadora: tú eliges cuál activar en Ajustes → Integraciones.
+  En Windows, **Accesibilidad → Modo rápido** viene apagado por defecto y
+  se aplica en chats nuevos con una CLI compatible. Permite agrupar acciones
+  por nombre y rol, aprovechar avisos de Windows y recordar la estructura de
+  cada aplicación durante la sesión. Despliega una acción para ver sus tiempos.
+  No habilita atajos ni capturas. Detalles en
   [integraciones de escritorio](integraciones-escritorio.md#control-por-accesibilidad-experimental).
 - **Avisos del escritorio**: notificaciones cuando un asistente termina,
   necesita atención o encuentra un error; por defecto, con TREX en segundo plano.

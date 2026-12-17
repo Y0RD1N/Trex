@@ -527,11 +527,15 @@ they do not revoke the agent's general shell permissions.
   `notProviderBill:true`. Reservations persist even when a provider omits usage.
   It is not a guaranteed financial limit or a provider bill.
 - `unavailableMcpServers`: optional startup diagnostics for configured servers.
-- `session/start.accessibility: true | {keyboard}` (experimental, immutable for a
+- `session/start.accessibility: true | {keyboard?, fast?, windowCapture?, windowScope?}` (experimental, immutable for a
   live session): the CLI starts its own `a11y-mcp` server with the built-in
   engine (Windows, Linux and macOS) and exposes its `a11y_*` tools as the `trex_a11y` MCP server.
   Older values (`"trex"`, `"agent-desktop"`, `{engine, keyboard}`) are still
-  accepted and use the same engine. `keyboard:true` adds `--keyboard`, which
+  accepted and use the same engine. On Windows, `fast:true` opts into live
+  role/name targets, guarded dynamic batches, event-driven waits, session-local
+  structure hints and incremental change baselines. `structuredContent.trexA11yTiming`
+  contains per-call timings in milliseconds and counters, not control values.
+  `keyboard:true` adds `--keyboard`, which
   publishes `a11y_press` (real shortcuts) in full mode; without it no tool uses
   the keyboard. Plan mode keeps only the read-only tools; actions need approval
   outside full mode. The result includes `accessibilityEnabled` (false and

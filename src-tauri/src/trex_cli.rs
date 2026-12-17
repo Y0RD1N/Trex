@@ -951,6 +951,9 @@ pub async fn trex_a11y_mcp_config(app: tauri::AppHandle, mode: String, session_i
     let binary = installed_cli_path()?;
     let command = binary.to_str().ok_or("La ruta del agente no es UTF-8 válida.")?;
     let mut args = vec!["a11y-mcp".to_owned(), "--mode".into(), fixed_mode.into()];
+    if settings.a11y_fast && status["fast"] == true {
+        args.push("--fast".into());
+    }
     // Atajos de teclado solo con el permiso de Ajustes (y nunca al planificar: el motor lo impide).
     if settings.a11y_keyboard {
         args.push("--keyboard".into());

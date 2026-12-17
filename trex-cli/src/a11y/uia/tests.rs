@@ -290,6 +290,192 @@ fn reference(snapshot: &str, role: &str, name: &str) -> String {
 }
 
 #[test]
+fn fast_mode_reuses_only_clean_or_revalidated_baselines() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::configured(false, true).unwrap();
+    let id = format!("w{:X}", window.hwnd);
+    let snapshot = engine.run("snapshot", &json!({"window_id":id})).unwrap();
+    let edit = reference(&snapshot, "edit", "[");
+    let checkbox = reference(&snapshot, "checkbox", "Recordar");
+    let found = engine.run("find", &json!({"window_id":id,"role":"checkbox"})).unwrap();
+    assert!(found.contains("Recordar"));
+    assert_eq!(engine.fast.as_ref().unwrap().metrics.hints, 1);
+    let status = engine.run("status", &json!({"window_id":id})).unwrap();
+    assert!(status.contains("Recent role paths"));
+    let signal = engine.observe(window.hwnd).unwrap();
+    let revision = signal.revision();
+    engine.run("set_value", &json!({"ref_id":edit,"value":"transient"})).unwrap();
+    assert!(signal.wait(revision, Duration::from_millis(300)));
+    let info = engine.resolve_window(&json!({"window_id":id})).unwrap();
+    assert!(!engine.hints(&info).contains("transient"));
+    let report = engine.run("toggle", &json!({"ref_id":checkbox})).unwrap();
+    assert!(!report.contains("transient") && !report.contains("elements disappeared"), "{report}");
+    assert_eq!(engine.fast.as_ref().unwrap().metrics.reused, 1);
+    let revision = signal.revision();
+    let handle = unsafe { GetDlgItem(Some(HWND(window.hwnd as _)), 103) }.unwrap();
+    unsafe { NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, handle, OBJID_CLIENT.0, 0) };
+    assert!(signal.wait(revision, Duration::from_millis(300)));
+    assert!(engine.take_baseline(window.hwnd).is_some());
+    assert_eq!(engine.fast.as_ref().unwrap().metrics.patches, 1);
+    engine.run("toggle", &json!({"ref_id":checkbox})).unwrap();
+    let revision = signal.revision();
+    unsafe { NotifyWinEvent(EVENT_OBJECT_REORDER, handle, OBJID_CLIENT.0, 0) };
+    assert!(signal.wait(revision, Duration::from_millis(300)));
+    assert!(engine.take_baseline(window.hwnd).is_none());
+    engine.set_scope(super::super::WindowScope(Some(HashSet::new())));
+    assert!(engine.fast.as_ref().unwrap().signal().is_none());
+}
+
+#[test]
+fn direct_steps_resolve_live_and_stop_on_ambiguity() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let id = format!("w{:X}", window.hwnd);
+    let check = json!({"window_id": id, "role":"checkbox","name":"Recordar","state":"on"});
+    let mut engine = UiaEngine::new(false).unwrap();
+    assert_eq!(engine.run("toggle", &check).unwrap_err().code, "INVALID_ARGS");
+    engine.fast = Some(Default::default());
+    assert_eq!(engine.run("toggle", &json!({"ref_id":"@bad","role":"checkbox","name":"Recordar","window_id":id})).unwrap_err().code, "INVALID_ARGS");
+    assert_eq!(engine.run("click", &json!({"role":"button","name":"Agreg","window_id":id})).unwrap_err().code, "NOT_FOUND");
+    let steps = json!([{"tool":"click","role":"button","name":"Agregar"},{"tool":"click","role":"button","name":"Nuevo"}]);
+    assert_eq!(engine.run("batch", &json!({"steps":steps})).unwrap_err().code, "INVALID_ARGS");
+    assert!(engine.run("toggle", &check).unwrap().contains("verified"));
+    let args = json!({"guard_window":id,"steps":steps});
+    assert!(engine.run("batch", &args).unwrap().starts_with("Batch completed (2 steps)"));
+    let error = engine.run("batch", &args).unwrap_err();
+    assert_eq!(error.code, "AMBIGUOUS");
+    assert!(error.message.contains("step 2"));
+    assert!(!engine.refs.contains_key("@direct"));
+    engine.set_scope(super::super::WindowScope(Some(HashSet::new())));
+    assert_eq!(engine.run("toggle", &check).unwrap_err().code, "WINDOW_SCOPE");
+}
+
+#[test]
+#[ignore = "manual comparison of equivalent form workflows"]
+fn benchmark_form_workflow() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for fast in [false, true] {
+        benchmark_form(fast);
+    }
+}
+
+fn benchmark_form(fast: bool) {
+    let mut samples = Vec::new();
+    for round in 0..8 {
+        let window = TestWindow::open();
+        let mut engine = UiaEngine::configured(false, fast).unwrap();
+        let id = format!("w{:X}", window.hwnd);
+        let mut calls = 0;
+        let mut bytes = 0;
+        let mut run = |tool: &str, args: Value| {
+            let result = engine.run(tool, &args).unwrap();
+            calls += 1;
+            bytes += result.len();
+            result
+        };
+        let started = Instant::now();
+        if fast {
+            let report = run("batch", json!({"guard_window": id, "steps": [
+                {"tool":"toggle","role":"checkbox","name":"Recordar","state":"on"},
+                {"tool":"click","role":"button","name":"Agregar"},
+                {"tool":"click","role":"button","name":"Nuevo"}
+            ]}));
+            assert!(report.contains("Batch completed (3 steps)"));
+        } else {
+            let snapshot = run("snapshot", json!({"window_id": id}));
+            let check = reference(&snapshot, "checkbox", "Recordar");
+            let add = reference(&snapshot, "button", "Agregar");
+            let report = run("batch", json!({"guard_window": id, "steps": [
+                {"tool":"toggle","ref_id":check,"state":"on"},
+                {"tool":"click","ref_id":add}
+            ]}));
+            let new_button = reference(&report, "button", "Nuevo");
+            run("batch", json!({"guard_window":id,"steps":[{"tool":"click","ref_id":new_button}]}));
+        }
+        let elapsed = started.elapsed();
+        assert!(engine.run("wait", &json!({"window_id":id,"name":"Nuevo","role":"button","timeout_ms":0})).is_ok());
+        if round > 0 {
+            samples.push((elapsed, calls, bytes));
+        }
+    }
+    samples.sort_unstable();
+    println!("fast={fast} median (elapsed, calls, result bytes): {:?}", samples[samples.len()/2]);
+}
+
+#[test]
+#[ignore = "manual latency benchmark on an interactive Windows desktop"]
+fn benchmark_uia_latency() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for fast in [false, true] {
+        benchmark_actions(fast);
+    }
+}
+
+fn benchmark_actions(fast: bool) {
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::configured(false, fast).unwrap();
+    println!("fast={fast}");
+    let id = format!("w{:X}", window.hwnd);
+    let mut samples = std::collections::BTreeMap::<&str, Vec<Duration>>::new();
+    for round in 0..6 {
+        let mut measure = |label, tool: &str, args: Value| {
+            let started = Instant::now();
+            let result = engine.run(tool, &args).unwrap();
+            if round > 0 {
+                samples.entry(label).or_default().push(started.elapsed());
+            }
+            result
+        };
+        let snapshot = measure("snapshot", "snapshot", json!({"window_id": id}));
+        let edit = reference(&snapshot, "edit", "[");
+        let check = reference(&snapshot, "checkbox", "Recordar");
+        let button = reference(&snapshot, "button", "Aceptar");
+        measure("find", "find", json!({"window_id": id, "role": "checkbox"}));
+        measure("click", "click", json!({"ref_id": button}));
+        measure("set_value", "set_value", json!({"ref_id": edit, "value": round.to_string()}));
+        measure("toggle", "toggle", json!({"ref_id": check}));
+        let steps = json!([
+            {"tool": "set_value", "ref_id": edit, "value": "lote"},
+            {"tool": "toggle", "ref_id": check}
+        ]);
+        measure("batch", "batch", json!({"steps": steps}));
+        measure("guarded batch", "batch", json!({"guard_window": id, "steps": steps}));
+        if fast && round == 5 { println!("guarded: {}", engine.timing().unwrap()); }
+    }
+    for round in 0..6 {
+        let snapshot = engine.run("snapshot", &json!({"window_id": id})).unwrap();
+        let add = reference(&snapshot, "button", "Agregar");
+        let started = Instant::now();
+        let report = engine.run("click", &json!({"ref_id": add})).unwrap();
+        assert!(report.contains("button \"Nuevo\""), "{report}");
+        if round > 0 {
+            samples.entry("click (new control)").or_default().push(started.elapsed());
+        }
+    }
+    for (label, mut times) in samples {
+        times.sort_unstable();
+        println!("{label}: median {:.1} ms ({times:.1?})", times[times.len() / 2].as_secs_f64() * 1000.0);
+    }
+}
+
+#[test]
+fn wait_returns_live_matches_and_respects_the_limit() {
+    let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = TestWindow::open();
+    let mut engine = UiaEngine::new(false).unwrap();
+    let id = format!("w{:X}", window.hwnd);
+    let args = json!({"window_id": id, "role": "LISTITEM", "name": "fIlA", "limit": 1, "timeout_ms": 0});
+    let result = engine.run("wait", &args).unwrap();
+    assert!(result.contains("30 matches, first 1"), "{result}");
+    let first = reference(&result, "listitem", "Fila 01");
+    assert_eq!(engine.run("get", &json!({"ref_id": first, "property": "name"})).unwrap(), "Fila 01");
+    let absent = json!({"window_id": id, "name": "missing", "timeout_ms": 0});
+    assert_eq!(engine.run("wait", &absent).unwrap_err().code, "TIMEOUT");
+    assert_eq!(engine.run("wait", &json!({"window_id": id, "name": "", "timeout_ms": 0})).unwrap_err().code, "INVALID_ARGS");
+}
+
+#[test]
 fn wait_follows_a_recreated_control_and_stops_on_ambiguity() {
     let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let window = TestWindow::open();
@@ -397,6 +583,7 @@ fn recover_wait_paginate_and_share_only_the_selected_windows() {
 #[test]
 fn reads_and_operates_a_real_window_without_taking_its_focus() {
     let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    CLICKS.store(0, Ordering::SeqCst);
     let window = TestWindow::open();
     let mut engine = UiaEngine::new(false).unwrap();
     let id = format!("w{:X}", window.hwnd);

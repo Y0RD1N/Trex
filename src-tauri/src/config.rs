@@ -94,6 +94,7 @@ pub struct Settings {
     pub desktop_live: bool,
     /// Control por accesibilidad (experimental, desactivado por defecto).
     pub a11y_enabled: bool,
+    pub a11y_fast: bool,
     /// Atajos de teclado reales en el control por accesibilidad (desactivado por defecto).
     pub a11y_keyboard: bool,
     /// Compartir capturas de ventanas concretas con el modelo (Windows).
@@ -156,6 +157,7 @@ impl Default for Settings {
             desktop_assist: false,
             desktop_live: false,
             a11y_enabled: false,
+            a11y_fast: false,
             a11y_keyboard: false,
             a11y_window_capture: false,
             // Vacío indica al frontend que debe migrar la instalación anterior.
@@ -229,6 +231,7 @@ mod settings_tests {
         assert!(legacy.settings.a11y_enabled);
         assert!(serde_json::to_value(legacy).unwrap()["settings"].get("a11yEngine").is_none());
         assert!(!old.settings.a11y_keyboard, "keyboard shortcuts need explicit permission");
+        assert!(!old.settings.a11y_fast);
         assert!(!old.settings.a11y_window_capture, "window capture needs explicit permission");
         for enabled in [false, true] {
             let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"a11yEnabled":enabled}})).unwrap();

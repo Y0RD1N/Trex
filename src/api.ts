@@ -96,7 +96,7 @@ export const githubConnectionStatus = (): Promise<GitHubConnectionStatus> => inv
 export type DesktopStatus = { available: boolean; backend: string; coordinateSpace: string; reason: string | null; monitors: { id: number; name: string; primary: boolean; x: number; y: number; width: number; height: number; scaleFactor: number }[] };
 export const desktopStatus = (): Promise<DesktopStatus> => invoke("trex_desktop_status");
 /** Motor propio del control por accesibilidad (experimental). No abre ni lee aplicaciones. */
-export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; windowCapture?: boolean; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | "a11yPermissionMissing" | null };
+export type A11yStatus = { available: boolean; engine: "trex"; platform?: string; fast?: boolean; windowCapture?: boolean; reason: "unsupportedPlatform" | "sessionBusUnavailable" | "a11yBusUnavailable" | "a11yPermissionMissing" | null };
 export const a11yStatus = (): Promise<A11yStatus> => invoke("trex_a11y_status");
 /** macOS: pide el permiso de Accesibilidad y abre Ajustes del Sistema donde se concede. */
 export const a11yRequestPermission = (): Promise<void> => invoke("trex_a11y_request_permission");
@@ -251,6 +251,7 @@ export const DEFAULT_SETTINGS: Settings = {
   desktopAssist: false,
   desktopLive: false,
   a11yEnabled: false,
+  a11yFast: false,
   a11yKeyboard: false,
   a11yWindowCapture: false,
   profiles: initialProfiles({ claudeCommand: "claude", claudeArgs: "", launchMode: "arg" }),
@@ -502,6 +503,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     desktopAssist: asBool(settingsRaw.desktopAssist, false),
     desktopLive: asBool(settingsRaw.desktopLive, false),
     a11yEnabled: asBool(settingsRaw.a11yEnabled, false),
+    a11yFast: settingsRaw.a11yFast === true,
     a11yKeyboard: asBool(settingsRaw.a11yKeyboard, false),
     a11yWindowCapture: asBool(settingsRaw.a11yWindowCapture, false),
     profiles: [],

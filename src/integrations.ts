@@ -13,12 +13,12 @@ export function normalizeIntegrations(raw: unknown): ApplicationIntegrations {
     hyperframes: typeof value.hyperframes === "boolean" ? value.hyperframes : true };
 }
 /** `available` holds the detected installations (absent or null when unknown). */
-export type IntegrationContext = { applications?: ApplicationIntegrations; available?: Partial<ApplicationIntegrations> | null; desktop?: boolean; desktopFast?: boolean; desktopAssist?: boolean; a11y?: boolean; apps?: readonly AppId[]; worktreeRoot?: string };
+export type IntegrationContext = { applications?: ApplicationIntegrations; available?: Partial<ApplicationIntegrations> | null; desktop?: boolean; desktopFast?: boolean; desktopAssist?: boolean; a11y?: boolean; a11yFast?: boolean; apps?: readonly AppId[]; worktreeRoot?: string };
 /** `session.a11y` y `session.apps`: las pasarelas realmente conectadas a esta sesión, no la preferencia. */
 export function integrationContext(options: { integrations?: ApplicationIntegrations; desktopEnabled?: boolean; desktopFast?: boolean; desktopAssist?: boolean; worktreeRoot?: string },
-  session: { available?: Partial<ApplicationIntegrations> | null; a11y?: boolean; apps?: readonly AppId[] } = {}): IntegrationContext {
+  session: { available?: Partial<ApplicationIntegrations> | null; a11y?: boolean; a11yFast?: boolean; apps?: readonly AppId[] } = {}): IntegrationContext {
   return { applications: normalizeIntegrations(options.integrations), available: session.available ?? null,
-    desktop: options.desktopEnabled === true, ...(session.a11y ? { a11y: true } : {}),
+    desktop: options.desktopEnabled === true, ...(session.a11y ? { a11y: true, a11yFast: session.a11yFast === true } : {}),
     ...(options.desktopEnabled && options.desktopFast ? { desktopFast: true, ...(options.desktopAssist ? {desktopAssist:true} : {}) } : {}),
     ...(session.apps?.length ? { apps: session.apps } : {}),
     ...(options.worktreeRoot?.trim() ? { worktreeRoot: options.worktreeRoot.trim() } : {}) };
@@ -141,6 +141,8 @@ export function integrationInstructions(provider: AgentProvider, context: Integr
   if (context.a11y) parts.push(serverGuides
     ? `Accessibility control (experimental): ${native ? "the advertised mcp_trex_a11y_* tools" : "the trex_a11y MCP tools (a11y_*)"} operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.${provider === "claude" ? ` If these tools are deferred, load the ones you need in a single ToolSearch call (${A11Y_DEFERRED_QUERY}) instead of one at a time.` : ""}`
     : "Accessibility control (experimental): the connected trex_a11y MCP tools (a11y_*) operate apps through the accessibility tree without moving the user's mouse or keyboard: list windows, snapshot one app, act on a fresh @ref; each action reports what changed (new elements with refs, changed values), and a11y_scroll reaches content beyond the window. Use the tree and action results for routine work. If a11y_screenshot is available, use it only when visual information is needed to complete the task and the tree or action result cannot answer the question. Capture the smallest useful area of the selected window. For browser tabs, use tab capture when available. Line breaks show as ⏎. Never use the clipboard, shell commands or files as a workaround to put text into an app, and do not repeat secrets read from the screen.");
+  if (context.a11y && context.a11yFast && !serverGuides) parts.push(
+    "When actions are allowed and labels are known, use window_id + exact role and name instead of ref_id. Group intended steps in one a11y_batch with guard_window; targets resolve live. Stop at uncertainty, navigation, dialogs or decisions; inspect ambiguous matches, never retry uncertain actions.");
   if (context.desktop && context.a11y) parts.push("Computer control and accessibility control are separate integrations: use the one the user asks for; if they do not say, pick the one that fits the task and say which you used.");
   return parts.join(" ");
 }

@@ -130,12 +130,16 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
   const inboxConfigRef = useRef<Json>({});
   const availableRef = useRef<IntegrationContext["available"]>(null);
   const a11yAttached = (): boolean => inboxConfigRef.current[`mcp_servers.${A11Y_SERVER}.enabled`] === true;
+  const a11yFast = () => {
+    const args = inboxConfigRef.current[`mcp_servers.${A11Y_SERVER}.args`];
+    return Array.isArray(args) && args.includes("--fast") && !args.includes("plan");
+  };
   const appsAttached = (): boolean => inboxConfigRef.current[`mcp_servers.${APPS_SERVER}.enabled`] === true;
   /** Las aplicaciones con las que arrancó el servidor de este hilo, leídas de sus argumentos. */
   const attachedApps = () => appsAttached() ? appsFromArgs(inboxConfigRef.current[`mcp_servers.${APPS_SERVER}.args`]) : [];
   // La memoria de Trex se carga al arrancar el proceso (ver más abajo) y entra igual en cada hilo.
   const chatInstructions = () => [CHAT_INSTRUCTIONS, integrationInstructions("codex",
-    integrationContext(callbacks.current, { available: availableRef.current, a11y: a11yAttached(), apps: attachedApps() })),
+    integrationContext(callbacks.current, { available: availableRef.current, a11y: a11yAttached(), a11yFast: a11yFast(), apps: attachedApps() })),
     memoryInstructions(loadedMemory(cwd))].filter(Boolean).join(" ");
   const isCurrentRef = useRef<(id: string) => boolean>(() => false);
 
