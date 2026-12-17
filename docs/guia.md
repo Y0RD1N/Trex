@@ -78,6 +78,11 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   cada aplicación durante la sesión. Despliega una acción para ver sus tiempos.
   No habilita atajos ni capturas. Detalles en
   [integraciones de escritorio](integraciones-escritorio.md#control-por-accesibilidad-experimental).
+- **Control de computadora, modo rápido (Windows)**: tras cada clic o texto, trex
+  espera a que la pantalla termine de cambiar y devuelve el resultado, también si
+  se abrió otra ventana, para que el asistente no tenga que volver a mirar. Viene
+  apagado; se activa en Ajustes → Integraciones → Control de computadora. Cómo
+  funciona y cuánto tarda, en [control rápido del escritorio](desktop-speed.md).
 - **Avisos del escritorio**: notificaciones cuando un asistente termina,
   necesita atención o encuentra un error; por defecto, con TREX en segundo plano.
 - **Al salir de Claude** vuelves al prompt del shell en la misma pestaña.

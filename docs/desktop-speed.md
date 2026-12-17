@@ -32,7 +32,9 @@ Un ejemplo de lote en una aplicación de prueba con un campo llamado «Buscar» 
 
 - La captura inicial lee directamente la región solicitada en Windows. Se conserva la escala de coordenadas de la captura y se usa Catmull-Rom acelerado con instrucciones vectoriales cuando el equipo lo permite.
 - Durante un arrastre o un lote con captura automática, un hilo observa la región en paralelo. Conserva la muestra anterior para comparar y descarta el resto. La muestra que se entrega debe haberse iniciado después de la última entrada. Una acción simple hace el muestreo en el mismo hilo al terminar.
-- La comparación descarta filas idénticas. Se considera visible un cambio cuando al menos tres píxeles varían más de 32 niveles en algún canal RGB. Se espera a que la imagen permanezca estable durante al menos 24 ms. Si todavía no hay cambios, se dan al programa al menos 160 ms para dibujar. Cuando siguen las animaciones, se toma la última muestra desde los 280 ms y se indica `stable: false`. Estos umbrales se evalúan al muestrear. La captura, la codificación y el transporte añaden tiempo.
+- La comparación descarta filas idénticas. Un píxel cuenta cuando varía más de 32 niveles en algún canal RGB. La pantalla se da por asentada tras 120 ms sin cambios apreciables, acumulados desde el último cambio. Un indicador de carga o un cursor de texto (hasta 288 píxeles de pantalla) no reinicia esa cuenta, y se informa de su posición en `moving`. Si no hay cambios apreciables, se dan al programa 240 ms para dibujar. Con animaciones grandes se entrega la última muestra a los 800 ms con `stable: false`.
+- Si la entrada abre o activa otra ventana, el resultado trae la pantalla nueva y `foregroundChanged: true`. Un lote que se detiene porque cambió la ventana activa o porque no encontró un control también devuelve la pantalla, con `stopped` y `step`. Si la persona pulsa Esc o mueve el ratón, se detiene sin capturar.
+- El texto del resultado se repite en `structuredContent.message`, porque algunos clientes solo muestran al modelo la parte estructurada.
 - Los lotes mantienen el límite de diez acciones. Entre entradas se esperan 16 ms, o 40 ms si se hace clic antes de usar el teclado. Mantén Esc para interrumpir la secuencia. También se comprueban la ventana en primer plano y el desplazamiento del cursor entre entradas.
 - Se detiene el muestreo al terminar o cancelar la operación. No hay grabación entre llamadas. Las muestras intermedias se procesan en memoria local. El proveedor sigue recibiendo la imagen o el recorte final según la configuración de captura.
 
@@ -40,9 +42,24 @@ Un ejemplo de lote en una aplicación de prueba con un campo llamado «Buscar» 
 
 Usa `desktop_actions` para acciones previsibles en la misma ventana. Divide la secuencia cuando haya que interpretar un resultado, esperar una navegación o comprobar un diálogo. Si la pantalla aún cambia, vuelve a observarla antes de actuar. Tras una interrupción, comprueba cuántas entradas se enviaron y evita repetirlas.
 
-Omite `settleMs` para usar la espera adaptativa. Especificar un valor conserva la espera manual. `capture: "none"` omite la captura posterior. Con espera adaptativa, `frames` cuenta las muestras, `observationMs` mide desde el aviso de fin de entrada hasta la última muestra validada, y `stable` indica si se observó estabilidad. Una aplicación puede seguir cargando después de una imagen estable.
+Omite `settleMs` para usar la espera adaptativa. En modo rápido, un valor es el máximo que se espera: la respuesta llega antes si la pantalla cambió y lleva quieta un tercio de ese tiempo, con un mínimo de 120 ms. Sin cambios apreciables se espera todo lo pedido. Tras abrir una página, termina el lote con `waitFor` y el nombre de un control de la pantalla esperada. `capture: "none"` omite la captura posterior. Con espera adaptativa, `frames` cuenta las muestras, `observationMs` mide desde el aviso de fin de entrada hasta la última muestra validada, y `stable` indica si se observó estabilidad. Una aplicación puede seguir cargando después de una imagen estable.
+
+## Prueba con una tarea real, 17 de diciembre de 2026
+
+La misma petición (abrir Gmail en Brave y listar los correos sin leer) con Claude Fable 5.2, tres veces con cada versión en modo rápido con percepción local. Medianas, desde la primera llamada de escritorio hasta la última.
+
+| Medida | Antes | Ahora |
+|---|---:|---:|
+| Duración de la tarea en pantalla | 18,3 s | 12,9 s |
+| Llamadas a la herramienta | 10 | 5 |
+| Capturas pedidas justo después de una entrada | 3 | 0 |
+| Tiempo dentro de la herramienta | 5,9 s | 5,7 s |
+
+Son pocas muestras y el modelo no sigue siempre los mismos pasos. Una de las tres pruebas de la versión anterior empezó con Trex delante y necesitó activar Brave. Sin ella, las otras dos tardaron 15,3 y 18,3 s, frente a 12,0, 12,9 y 15,3 s de la nueva.
 
 ## Resultados locales del 14 de diciembre de 2026
+
+Estas cifras son anteriores al cambio de la espera adaptativa del 17 de diciembre.
 
 Después de añadir la captura por GPU se repitió el benchmark MCP con once muestras por modo y la primera captura de calentamiento descartada. El monitor mostraba un escritorio prácticamente estático. Son tiempos de ida y vuelta al mismo equipo para leer la última imagen disponible, sin OCR, consulta al modelo ni clics. No son tasas de producción de imágenes nuevas.
 

@@ -50,7 +50,7 @@ fn measure(fast: bool) -> Result<()> {
         };
         let start = Instant::now();
         let (_, image, _) = if fast {
-            let stream = fast::Stream::start(&observation, &cancel, false)?;
+            let stream = fast::Stream::start(&observation, fast::Wait::new(None), &cancel, false)?;
             fast_after(
                 stream,
                 &observation,
@@ -74,15 +74,15 @@ fn measure(fast: bool) -> Result<()> {
         if fast && timings.len() == 1 {
             // Real worker, no real inputs. Verify a fresh frame after the batch,
             // cancellation and early shutdown while a grab is in progress.
-            let stream = fast::Stream::start(&observation, &cancel, true)?;
+            let stream = fast::Stream::start(&observation, fast::Wait::new(None), &cancel, true)?;
             std::thread::sleep(Duration::from_millis(70));
             let sample = stream.finish(&observation, &cancel)?;
             ensure!(sample.frames >= 2 && sample.elapsed >= Duration::from_millis(24));
             let stop = CancellationToken::new();
-            let pending = fast::Stream::start(&observation, &stop, true)?;
+            let pending = fast::Stream::start(&observation, fast::Wait::new(None), &stop, true)?;
             stop.cancel();
             ensure!(pending.finish(&observation, &stop).is_err());
-            drop(fast::Stream::start(&observation, &cancel, true)?);
+            drop(fast::Stream::start(&observation, fast::Wait::new(None), &cancel, true)?);
         }
     }
     for (index, label) in ["initial PNG", "after change"].iter().enumerate() {

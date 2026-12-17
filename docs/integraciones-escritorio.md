@@ -134,8 +134,10 @@ independientes: las instrucciones no presentan ninguno como preferido.
 
 El [modo rápido de Windows](desktop-speed.md), opcional en Ajustes, detecta
 cuándo se estabiliza la imagen y observa la región durante los lotes y arrastres.
-Solo entrega al agente el resultado final. Se puede fijar la espera manualmente
-con `settleMs` en ambos modos.
+Solo entrega al agente el resultado final. Distingue un cambio de contenido de un
+indicador de carga, y si una entrada abre o activa otra ventana devuelve la
+pantalla nueva. `settleMs` fija la espera en el modo normal. En el rápido es un
+máximo: la respuesta llega antes si la pantalla ya cambió y está quieta.
 
 En el modo normal se esperan 350 ms por defecto tras cada llamada con entrada
 y se vuelve a capturar la misma zona a la misma escala. La
