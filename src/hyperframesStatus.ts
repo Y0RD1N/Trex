@@ -1,5 +1,5 @@
 /**
- * HyperFrames en Ajustes → Integraciones: qué hay instalado, si falta algo para renderizar y el
+ * HyperFrames en Ajustes → Aplicaciones: qué hay instalado, si falta algo para renderizar y el
  * estado de las skills que HyperFrames instala para los agentes. `trex-agent hyperframes status`
  * lo calcula; aquí solo se traduce a lo que muestra la pantalla. Trex nunca instala ni actualiza
  * HyperFrames: solo informa y, con un botón explícito, instala sus skills.

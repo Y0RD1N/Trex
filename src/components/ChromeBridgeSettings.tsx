@@ -113,7 +113,7 @@ function BrowserBridge() {
       <span className={`browser-settings-status${status.connected ? " is-ready" : ""}`} role="status">{state}</span>
     </div>
     <label className="browser-settings-toggle"><span><strong>Los agentes pueden usar tu navegador</strong></span>
-      <input type="checkbox" role="switch" aria-label="Los agentes pueden usar tu navegador" checked={status.enabled} disabled={busy}
+      <input className="settings-switch" type="checkbox" role="switch" aria-label="Los agentes pueden usar tu navegador" checked={status.enabled} disabled={busy}
         onChange={event => void run(() => browserBridgeConfigure({ enabled: event.currentTarget.checked, port: status.port }))} /></label>
     {status.enabled && status.error && <p className="browser-settings-error" role="alert">{status.error}</p>}
 

@@ -41,6 +41,8 @@ export function useShortcuts(
           event.target.closest("[data-shortcut-recorder]"))
       )
         return;
+      // El buscador de Ajustes atiende la combinación en su propio diálogo.
+      if (o.settingsOpen && matchesShortcut(event, "Ctrl+K")) return;
       const bindings = o.bindings ?? DEFAULT_SHORTCUTS;
       const action = SHORTCUT_ACTIONS.find((item) =>
         !o.inactive?.includes(item.id) &&

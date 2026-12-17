@@ -1,5 +1,5 @@
 import ChromeBridgeSettings from "./ChromeBridgeSettings";
-import IntegrationSettings from "./IntegrationSettings";
+import IntegrationSettings, { ApplicationSettings } from "./IntegrationSettings";
 import RemoteSettings from "./RemoteSettings";
 import VoiceSettings from "./VoiceSettings";
 /** Ajustes por tema, con cambios en borrador y opciones técnicas desplegables. */
@@ -13,7 +13,7 @@ import { useDialog } from "./DialogProvider";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { addLauncherRoot, MAX_LAUNCHER_ROOTS, type ProjectLauncherSettings } from "../projectLauncher";
 import { shortcutLabel } from "../shortcuts";
-import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, FolderIcon, TrashIcon, GearIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayoutIcon, MicIcon, MinusIcon, MoonIcon, PlusIcon, ProfilesIcon, SunIcon, SystemIcon, TerminalIcon } from "./Icons";
+import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, FolderIcon, TrashIcon, SettingsIcon, GridIcon, PhoneIcon, GlobeIcon, InfoIcon, KeyboardIcon, MicIcon, MinusIcon, MoonIcon, PlusIcon, ProfilesIcon, SunIcon, SystemIcon, TerminalIcon } from "./Icons";
 import Select from "./Select";
 import LauncherProfiles from "./LauncherProfiles";
 import AutoCompactSettings from "./AutoCompactSettings";
@@ -24,7 +24,7 @@ import { applyDesign, normalizeDesign } from "../visualDesign";
 import { syncWindowMaterial } from "../windowMaterial";
 import { profilesError } from "../profiles";
 import { parseShortcut } from "../paste";
-import { bindingError } from "../shortcuts";
+import { bindingError, matchesShortcut } from "../shortcuts";
 import ShortcutSettings from "./ShortcutSettings";
 import NotificationsSettings from "./NotificationsSettings";
 import MemorySettings from "./MemorySettings";
@@ -33,6 +33,9 @@ import BrandMark from "./BrandMark";
 import SettingInfo from "./SettingInfo";
 import type { CliUpdates } from "../hooks/useCliUpdates";
 import type { CliId } from "../cliUpdates";
+import SettingsSearch, { useSettingTarget } from "./SettingsSearch";
+import { ABOUT, GROUPS, SECTIONS, SECTION_NAMES, groupOf, type SectionId, type SettingResult } from "../settingsNavigation";
+import TonePicker from "./TonePicker";
 import "./SettingsPanel.css";
 import { formatClock } from "../timeFormat";
 import { IS_WINDOWS } from "../platform";
@@ -54,38 +57,11 @@ type Props = {
   onUpdateCli: (id: CliId) => void;
 };
 
-// Las páginas de ajustes. En la lista lateral no aparecen sueltas: van agrupadas (GROUPS).
-const SECTIONS = [
-  { id: "appearance", label: "Apariencia" },
-  { id: "sessions", label: "Inicio" },
-  { id: "notifications", label: "Avisos" },
-  { id: "terminal", label: "Texto" },
-  { id: "cursor", label: "Cursor" },
-  { id: "profiles", label: "Asistentes" },
-  { id: "memory", label: "Memoria" },
-  { id: "projects", label: "Proyectos" },
-  { id: "voice", label: "Voz" },
-  { id: "browser", label: "Navegador" },
-  { id: "integrations", label: "Integraciones" },
-  { id: "remote", label: "Remoto" },
-  { id: "shortcuts", label: "Atajos" },
-  { id: "about", label: "Acerca de trex" },
-] as const;
-type SectionId = typeof SECTIONS[number]["id"];
-
-/** Lo que se ve en la lista lateral: seis apartados; los que reúnen varias páginas las muestran como pestañas. */
-const GROUPS: { id: string; label: string; icon: ReactNode; pages: SectionId[] }[] = [
-  { id: "general", label: "General", icon: <LayoutIcon size={16} />, pages: ["appearance", "sessions", "notifications"] },
-  { id: "terminal", label: "Terminal", icon: <TerminalIcon size={16} />, pages: ["terminal", "cursor"] },
-  { id: "profiles", label: "Asistentes", icon: <ProfilesIcon />, pages: ["profiles", "memory"] },
-  { id: "projects", label: "Proyectos", icon: <FolderIcon size={16} />, pages: ["projects"] },
-  { id: "voice", label: "Voz", icon: <MicIcon size={16} />, pages: ["voice"] },
-  { id: "connections", label: "Conexiones", icon: <GlobeIcon size={16} />, pages: ["browser", "integrations", "remote"] },
-  { id: "shortcuts", label: "Atajos", icon: <KeyboardIcon size={16} />, pages: ["shortcuts"] },
-];
-/** «Acerca de» no está en la lista: se abre desde la versión, al pie. */
-const ABOUT = { id: "about", label: "Acerca de trex", icon: <InfoIcon size={16} />, pages: ["about"] as SectionId[] };
-const groupOf = (section: SectionId) => GROUPS.find(group => group.pages.includes(section)) ?? ABOUT;
+const icons: Partial<Record<SectionId, ReactNode>> = {
+  appearance: <SettingsIcon />, terminal: <TerminalIcon />, shortcuts: <KeyboardIcon />, profiles: <ProfilesIcon />,
+  projects: <FolderIcon />, voice: <MicIcon />, integrations: <SystemIcon />, browser: <GlobeIcon />,
+  apps: <GridIcon />, remote: <PhoneIcon />, about: <InfoIcon />,
+};
 
 export default function SettingsPanel({ entering, leaving, surfaceRef, settings, cwd, appInfo, claudeInfo, codexInfo, initialSection = "appearance", onSave, onClose, onRedetect, cliUpdates, onUpdateCli }: Props) {
   const interfaceZoom = useSyncExternalStore(onInterfaceZoomChange, getInterfaceZoom);
@@ -95,6 +71,9 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [section, setSection] = useState<SectionId>(initialSection);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [result, setResult] = useState<SettingResult | null>(null);
   const [terminalAdvanced, setTerminalAdvanced] = useState(false);
   const [scrollbackText, setScrollbackText] = useState(String(settings.scrollback));
   const [copied, setCopied] = useState(false);
@@ -171,9 +150,16 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
   const shellOptions = appInfo?.shellOptions.length ? appInfo.shellOptions : [{ id: "default", label: "Shell del sistema", available: true, program: "" }];
 
   useLayoutEffect(() => {
-    const content = modalRef.current?.querySelector(".settings-content");
-    if (content) content.scrollTop = 0;
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    setResult(current => current?.page === section ? current : null);
   }, [section]);
+  useSettingTarget(contentRef, result?.page === section ? result : null);
+
+  const selectResult = (entry: SettingResult) => {
+    if (entry.target === "font" || entry.target === "history") setTerminalAdvanced(true);
+    setSection(entry.page);
+    setResult({ ...entry });
+  };
 
   const requestClose = useCallback((trigger: HTMLElement | null = closeButtonRef.current) => {
     if (leaving || closePending.current || profileBusyRef.current) return;
@@ -193,7 +179,12 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
   useEffect(() => {
     if (leaving) return;
     const onKey = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === "Escape" && !document.querySelector('[role="alertdialog"]')) {
+      if (event.defaultPrevented || event.isComposing || document.querySelector('[role="alertdialog"]')) return;
+      if (matchesShortcut(event, "Ctrl+K") && !(event.target instanceof Element && event.target.closest("[data-shortcut-recorder]"))) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (event.key === "Escape") {
         event.preventDefault();
         requestClose();
       }
@@ -225,7 +216,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
 
   const trapFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== "Tab") return;
-    const items = Array.from(modalRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), [tabindex="0"]') ?? [])
+    const items = Array.from(modalRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]') ?? [])
       .filter(item => !item.closest("[inert]") && item.getClientRects().length > 0);
     const first = items[0], last = items[items.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -241,9 +232,22 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
     else return;
     event.preventDefault();
     setSection(GROUPS[next].pages[0]);
-    document.getElementById(`${id}-tab-${GROUPS[next].id}`)?.focus();
+    document.getElementById(`${id}-tab-${GROUPS[next].pages[0]}`)?.focus();
   };
   const group = groupOf(section);
+
+  const switchTab = (page: SectionId) => {
+    setSection(page);
+    requestAnimationFrame(() => {
+      const active = ".settings-page:not([hidden]) .settings-subtabs [aria-pressed=true]";
+      contentRef.current?.querySelector<HTMLButtonElement>(active)?.focus({ preventScroll: true });
+    });
+  };
+
+  // Mantener una sola instancia de voz mientras cambiamos sus pestañas conserva el
+  // progreso de las descargas y evita duplicar las suscripciones de Tauri.
+  const voicePage = group.pages[0] === "voice" ? section : "voice";
+  const panels = SECTIONS.filter(item => item.group.pages[0] !== "voice" || item.id === voicePage);
 
   const reviewHistory = (): void => {
     setSection("terminal");
@@ -270,90 +274,115 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
 
         <div className="settings-layout">
           <div className="settings-sidebar">
-            <div className="settings-sidebar-heading"><span aria-hidden="true"><GearIcon size={19} /></span><h2 id={`${id}-title`}>Ajustes</h2></div>
-            {compact ? <Select className="settings-section-select" aria-label="Sección de ajustes" align="start" value={group.id}
-              options={[...GROUPS, ABOUT].map(item => ({ value: item.id, label: item.label, icon: item.icon }))}
-              onChange={value => setSection(([...GROUPS, ABOUT].find(item => item.id === value) ?? GROUPS[0]).pages[0])} />
+            <div className="settings-sidebar-heading"><SettingsIcon size={21} /><h2 id={`${id}-title`}>Ajustes</h2></div>
+            <SettingsSearch inputRef={searchRef} onPick={selectResult} />
+            {compact ? <Select className="settings-section-select" aria-label="Sección de ajustes" align="start" value={group.pages[0]}
+              options={[...GROUPS, ABOUT].map((item, index) => ({
+                value: item.pages[0], label: item.label, icon: icons[item.pages[0]],
+                group: item.category !== GROUPS[index - 1]?.category ? item.category : undefined,
+              }))}
+              onChange={value => setSection(([...GROUPS, ABOUT].find(item => item.pages[0] === value) ?? GROUPS[0]).pages[0])} />
             : <nav className="settings-nav" role="tablist" aria-label="Secciones de ajustes" aria-orientation="vertical">
-              {GROUPS.map((item, index) => (
-                <button key={item.id} type="button" role="tab" id={`${id}-tab-${item.id}`} aria-selected={group.id === item.id}
-                  aria-controls={`${id}-panel-${group.id === item.id ? section : item.pages[0]}`} tabIndex={group.id === item.id || (group === ABOUT && index === 0) ? 0 : -1}
-                  className={`settings-nav-item${group.id === item.id ? " active" : ""}`}
-                  onClick={() => { if (group.id !== item.id) setSection(item.pages[0]); }} onKeyDown={event => navigate(event, index)}>
-                  <span aria-hidden="true">{item.icon}</span>{item.label}
-                </button>
-              ))}
+              {GROUPS.map((item, index) => {
+                const primary = item.pages[0];
+                return <div role="presentation" key={primary}>
+                  {item.category !== GROUPS[index - 1]?.category && <div className="settings-category">{item.category}</div>}
+                  <button type="button" role="tab" id={`${id}-tab-${primary}`} aria-selected={group === item}
+                    aria-controls={`${id}-panel-${group === item ? section : primary}`} tabIndex={group === item || (group === ABOUT && index === 0) ? 0 : -1}
+                    className={`settings-nav-item${group === item ? " active" : ""}`}
+                    onClick={() => { if (group !== item) setSection(primary); }} onKeyDown={event => navigate(event, index)}>
+                    <span aria-hidden="true">{icons[primary]}</span>{item.label}
+                  </button>
+                </div>;
+              })}
             </nav>}
-            <button type="button" className={`settings-sidebar-version${section === "about" ? " active" : ""}`} aria-label="Acerca de trex" onClick={() => setSection("about")}>trex {appInfo?.version ?? ""}</button>
+            {!compact && <button type="button" aria-label="Acerca de trex" className={`settings-sidebar-version${section === "about" ? " active" : ""}`} onClick={() => setSection("about")}>
+              <InfoIcon size={16} />Acerca de trex <span>{appInfo?.version}</span>
+            </button>}
           </div>
 
-          <div className="settings-content">
-            {SECTIONS.map(item => <section key={item.id} hidden={section !== item.id} className={`settings-page settings-page-${item.id}${item.id === "terminal" || item.id === "cursor" ? " settings-terminal-page" : ""}`} role="tabpanel" tabIndex={0} id={`${id}-panel-${item.id}`} aria-label={`${groupOf(item.id).label}${groupOf(item.id).pages.length > 1 ? `: ${item.label}` : ""}`}>
+          <div className="settings-content" ref={contentRef}>
+            {panels.map(item => <section
+              key={item.group.pages[0] === "voice" ? "voice" : item.id} hidden={section !== item.id}
+              className={`settings-page settings-page-${item.id}${item.id === "terminal" || item.id === "cursor" ? " settings-terminal-page" : ""}`}
+              role="tabpanel" tabIndex={0} id={`${id}-panel-${item.id}`} aria-label={item.group.pages.length > 1 ? `${item.group.label}, ${item.label}` : item.label}>
               <div className="settings-page-heading">
-                <h3>{groupOf(item.id).label}</h3>
-                {groupOf(item.id).pages.length > 1 && <div className="settings-subtabs" role="group" aria-label={`Páginas de ${groupOf(item.id).label}`}>
-                  {groupOf(item.id).pages.map(page => <button key={page} type="button" aria-pressed={page === item.id} onClick={() => setSection(page)}>
-                    {SECTIONS.find(entry => entry.id === page)?.label}</button>)}
+                {item.group.category === "Conexiones" && <span className="settings-crumb"><GlobeIcon size={15} />Conexiones</span>}
+                <h3>{item.group.label}</h3>
+                {item.group.pages.length > 1 && <div className="settings-subtabs" role="group" aria-label={`Páginas de ${item.group.label}`}>
+                  {item.group.pages.map(page => <button key={page} type="button" aria-pressed={page === item.id}
+                    onClick={() => switchTab(page)}>
+                    {SECTION_NAMES[page]}</button>)}
                 </div>}
               </div>
 
               {item.id === "appearance" && <>
-                <div className="settings-block">
-                  <h4 id={`${id}-theme`}>Tema</h4>
-                  <AppearanceControl value={normalizeAppearance(draft.appearance)} labelledBy={`${id}-theme`} onChange={appearance => patch({ appearance })} />
+                <div className="settings-surface">
+                  <div className="settings-block setting-inline" data-setting="theme">
+                    <h4 id={`${id}-theme`}>Tema</h4>
+                    <AppearanceControl value={normalizeAppearance(draft.appearance)} labelledBy={`${id}-theme`} onChange={appearance => patch({ appearance })} />
+                  </div>
+                  <div className="settings-block setting-inline" data-setting="accent">
+                    <h4 id={`${id}-accent`}>Color de acento<SettingInfo text="Colorea la bienvenida del chat, los controles y el cursor del terminal. Si se confunde con el fondo, trex lo aclara u oscurece lo justo para que se lea." /></h4>
+                    <AccentPicker value={draft.theme} labelledBy={`${id}-accent`} onChange={theme => patch({ theme })} />
+                  </div>
+                  <TonePicker settings={draft} onChange={patch} />
                 </div>
-                <ChatGreetingPicker value={draft.chatWelcome} onChange={chatWelcome => patch({ chatWelcome })} />
-                <div className="settings-block">
-                  <h4 id={`${id}-accent`}>Color de acento<SettingInfo text="Colorea la bienvenida del chat, los controles y el cursor del terminal. Si se confunde con el fondo, trex lo aclara u oscurece lo justo para que se lea." /></h4>
-                  <AccentPicker value={draft.theme} labelledBy={`${id}-accent`} onChange={theme => patch({ theme })} />
-                </div>
-                <WorkspaceAppearance settings={draft} onChange={patch} />
-                <div className="settings-block">
-                  <SettingField label="Zoom de la interfaz" hint="También puedes usar Ctrl + rueda del ratón.">
-                    <Select aria-label="Zoom de la interfaz" value={String(interfaceZoom)} onChange={value => setInterfaceZoom(Number(value))}
-                      options={INTERFACE_ZOOM_LEVELS.map(level => ({ value: String(level), label: `${level} %` }))} />
-                  </SettingField>
-                </div>
-                <div className="settings-block">
-                  <SettingField label="Formato de hora">
-                    <Select aria-label="Formato de hora" value={draft.timeFormat} onChange={value => patch({ timeFormat: value === "12h" ? "12h" : "24h" })}
-                      options={[{ value: "24h", label: "24 horas · 17:40" }, { value: "12h", label: "12 horas · 05:40 p. m." }]} />
-                  </SettingField>
+                <h4 className="settings-section-heading">Interfaz</h4>
+                <div className="settings-surface">
+                  <ChatGreetingPicker value={draft.chatWelcome} onChange={chatWelcome => patch({ chatWelcome })} />
+                  <div className="settings-block">
+                    <SettingField target="zoom" label="Zoom de la interfaz" info="También puedes usar Ctrl + rueda del ratón.">
+                      <Select aria-label="Zoom de la interfaz" value={String(interfaceZoom)} onChange={value => setInterfaceZoom(Number(value))}
+                        options={INTERFACE_ZOOM_LEVELS.map(level => ({ value: String(level), label: `${level} %` }))} />
+                    </SettingField>
+                  </div>
+                  <div className="settings-block">
+                    <SettingField target="clock" label="Formato de hora">
+                      <Select aria-label="Formato de hora" value={draft.timeFormat} onChange={value => patch({ timeFormat: value === "12h" ? "12h" : "24h" })}
+                        options={[{ value: "24h", label: "24 horas · 17:40" }, { value: "12h", label: "12 horas · 05:40 p. m." }]} />
+                    </SettingField>
+                  </div>
                 </div>
               </>}
+
+              {(item.id === "window" || item.id === "palette") && <WorkspaceAppearance page={item.id} settings={draft} onChange={patch} />}
 
               {item.id === "terminal" && <>
                 <div className="settings-terminal-preview" aria-label="Vista previa del terminal" style={{ fontSize: draft.fontSize, fontFamily: draft.fontFamily.trim() || DEFAULT_FONT_FAMILY }}>
                   <span><span className="settings-prompt">❯</span> Tu próximo proyecto empieza aquí.</span>
                   <span className="settings-preview-muted">Un espacio para crear, a tu ritmo.</span>
                 </div>
-                <SettingField label="Tamaño del texto" labelId={`${id}-font-size`}>
-                  <div className="settings-stepper" role="group" aria-labelledby={`${id}-font-size`}>
-                    <button type="button" aria-label="Reducir tamaño del texto" disabled={draft.fontSize <= 10} onClick={() => patch({ fontSize: Math.max(10, draft.fontSize - 1) })}><MinusIcon size={14} /></button>
-                    <output aria-live="polite">{draft.fontSize}<span>px</span></output>
-                    <button type="button" aria-label="Aumentar tamaño del texto" disabled={draft.fontSize >= 24} onClick={() => patch({ fontSize: Math.min(24, draft.fontSize + 1) })}><PlusIcon size={14} /></button>
-                  </div>
-                </SettingField>
-                <SettingField label="Shell" controlId={`${id}-shell`}>
-                  <Select id={`${id}-shell`} value={draft.shell} onChange={shell => patch({ shell })} options={[
+                <div className="settings-surface">
+                  <SettingField target="size" label="Tamaño del texto" labelId={`${id}-font-size`}>
+                    <div className="settings-stepper" role="group" aria-labelledby={`${id}-font-size`}>
+                      <button type="button" aria-label="Reducir tamaño del texto" disabled={draft.fontSize <= 10} onClick={() => patch({ fontSize: Math.max(10, draft.fontSize - 1) })}><MinusIcon size={14} /></button>
+                      <output aria-live="polite">{draft.fontSize}<span>px</span></output>
+                      <button type="button" aria-label="Aumentar tamaño del texto" disabled={draft.fontSize >= 24} onClick={() => patch({ fontSize: Math.min(24, draft.fontSize + 1) })}><PlusIcon size={14} /></button>
+                    </div>
+                  </SettingField>
+                  <SettingField target="shell" label="Shell" controlId={`${id}-shell`}>
+                    <Select id={`${id}-shell`} value={draft.shell} onChange={shell => patch({ shell })} options={[
                     ...(!shellOptions.some(option => option.id === draft.shell) ? [{ value: draft.shell, label: `${draft.shell} (actual)` }] : []),
                     ...shellOptions.map(option => ({ value: option.id, label: option.label, disabled: !option.available, description: option.available ? undefined : "No disponible" })),
                   ]} />
-                </SettingField>
-                <div className="settings-toggles">
+                  </SettingField>
+                  <Advanced title="Avanzado" open={terminalAdvanced} onToggle={() => setTerminalAdvanced(previous => !previous)}>
+                    <SettingField target="font" label="Fuente" hint="vacío: la de trex" controlId={`${id}-font-family`} stacked>
+                      <input id={`${id}-font-family`} className="input settings-mono" value={draft.fontFamily} spellCheck={false} placeholder="Fuente predeterminada de trex" onChange={event => patch({ fontFamily: event.currentTarget.value })} />
+                    </SettingField>
+                    <SettingField target="history" label="Historial" hint="líneas, de 200 a 200.000" controlId={`${id}-history`} stacked>
+                      <input ref={historyRef} id={`${id}-history`} className="input" type="number" min={200} max={200000} step={1} value={scrollbackText}
+                        aria-invalid={!validHistory} aria-describedby={`${id}-history-hint`}
+                        onChange={event => { const text = event.currentTarget.value; setScrollbackText(text); if (text.trim()) patch({ scrollback: Number(text) }); }} />
+                    </SettingField>
+                  </Advanced>
+                </div>
+                <h4 className="settings-section-heading">Portapapeles</h4>
+                <div className="settings-toggles settings-surface" data-setting="clipboard">
                   <SettingToggle label="Copiar al seleccionar" checked={draft.copyOnSelect} onChange={copyOnSelect => patch({ copyOnSelect })} />
                   <SettingToggle label="Revisar capturas antes de pegarlas" checked={draft.imagePastePreview} onChange={imagePastePreview => patch({ imagePastePreview })} />
                 </div>
-                <Advanced title="Avanzado" open={terminalAdvanced} onToggle={() => setTerminalAdvanced(previous => !previous)}>
-                  <SettingField label="Fuente" hint="vacío: la de trex" controlId={`${id}-font-family`} stacked>
-                    <input id={`${id}-font-family`} className="input settings-mono" value={draft.fontFamily} spellCheck={false} placeholder="Fuente predeterminada de trex" onChange={event => patch({ fontFamily: event.currentTarget.value })} />
-                  </SettingField>
-                  <SettingField label="Historial" hint="líneas, de 200 a 200.000" controlId={`${id}-history`} stacked>
-                    <input ref={historyRef} id={`${id}-history`} className="input" type="number" min={200} max={200000} step={1} value={scrollbackText}
-                      aria-invalid={!validHistory} aria-describedby={`${id}-history-hint`}
-                      onChange={event => { const text = event.currentTarget.value; setScrollbackText(text); if (text.trim()) patch({ scrollback: Number(text) }); }} />
-                  </SettingField>
-                </Advanced>
               </>}
 
               {item.id === "cursor" && <CursorSettings settings={draft} onChange={patch} />}
@@ -362,28 +391,37 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 appInfo={appInfo} claudeInfo={claudeInfo} codexInfo={codexInfo} onRedetect={onRedetect}
                 onBusyChange={changeProfileBusy}
                 onChange={(profiles, defaultProfileId) => patch({ profiles, defaultProfileId })} />}
-              {item.id === "profiles" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
+              {item.id === "summary" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
               {item.id === "memory" && section === "memory" && <MemorySettings />}
 
               {item.id === "browser" && section === "browser" && <div className="browser-settings"><ChromeBridgeSettings /></div>}
-              {item.id === "integrations" && section === "integrations" && <IntegrationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} desktopEnabled={draft.desktopEnabled} onDesktopChange={desktopEnabled => patch({ desktopEnabled })} desktopFast={draft.desktopFast} onDesktopFastChange={desktopFast => patch({ desktopFast })} desktopAssist={draft.desktopAssist} onDesktopAssistChange={desktopAssist => patch({desktopAssist})} desktopLive={draft.desktopLive} onDesktopLiveChange={desktopLive => patch({desktopLive})} a11yEnabled={draft.a11yEnabled} a11yFast={draft.a11yFast} onA11yFastChange={a11yFast => patch({ a11yFast })} onA11yChange={a11yEnabled => patch({ a11yEnabled })} a11yKeyboard={draft.a11yKeyboard} onA11yKeyboardChange={a11yKeyboard => patch({ a11yKeyboard })} a11yWindowCapture={draft.a11yWindowCapture} onA11yWindowCaptureChange={a11yWindowCapture => patch({ a11yWindowCapture })} />}
+              {item.id === "integrations" && section === "integrations" && <IntegrationSettings
+                desktopEnabled={draft.desktopEnabled}
+                onDesktopChange={desktopEnabled => patch({ desktopEnabled })}
+                desktopFast={draft.desktopFast}
+                onDesktopFastChange={desktopFast => patch({ desktopFast })}
+                desktopAssist={draft.desktopAssist}
+                onDesktopAssistChange={desktopAssist => patch({ desktopAssist })}
+                desktopLive={draft.desktopLive}
+                onDesktopLiveChange={desktopLive => patch({ desktopLive })}
+                a11yEnabled={draft.a11yEnabled}
+                a11yFast={draft.a11yFast}
+                onA11yFastChange={a11yFast => patch({ a11yFast })}
+                onA11yChange={a11yEnabled => patch({ a11yEnabled })}
+                a11yKeyboard={draft.a11yKeyboard}
+                onA11yKeyboardChange={a11yKeyboard => patch({ a11yKeyboard })}
+                a11yWindowCapture={draft.a11yWindowCapture}
+                onA11yWindowCaptureChange={a11yWindowCapture => patch({ a11yWindowCapture })}
+              />}
 
+              {item.id === "apps" && section === "apps" && <ApplicationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} />}
               {item.id === "remote" && section === "remote" && <RemoteSettings />}
-              {item.id === "voice" && section === "voice" && <VoiceSettings />}
+              {section === item.id && (item.id === "voice" || item.id === "audio" || item.id === "orb") && <VoiceSettings page={item.id} />}
               {item.id === "shortcuts" && <ShortcutSettings settings={draft} onChange={patch} />}
               {item.id === "notifications" && <NotificationsSettings settings={draft} onChange={patch} />}
 
               {item.id === "projects" && <>
-                <div className="settings-block">
-                  <div className="settings-block-head">
-                    <h4>Espacios de trabajo Git<SettingInfo text="Trex agrupa los worktrees por repositorio y libera los espacios integrados cuando se cierra su último chat. Los cambios locales y los archivos ignorados quedan protegidos." /></h4>
-                    <button type="button" className="btn btn-small" onClick={() => void chooseWorktreeRoot()}><FolderIcon size={14} />Elegir carpeta</button>
-                  </div>
-                  <p className="settings-hint" title={draft.worktreeRoot}>{draft.worktreeRoot || "Ubicación predeterminada · .trex-worktrees junto al repositorio"}</p>
-                  {draft.worktreeRoot && <button type="button" className="btn btn-small btn-ghost" onClick={() => patch({ worktreeRoot: "" })}>Usar ubicación predeterminada</button>}
-                  {worktreeNotice && <p className="settings-hint" role="status">{worktreeNotice}</p>}
-                </div>
-                <div className="settings-block">
+                <div className="settings-block settings-surface" data-setting="folders">
                   <div className="settings-block-head">
                     <h4>Carpetas de proyectos<SettingInfo text="Cada subcarpeta de estas carpetas aparece en el lanzador como un proyecto. Al abrirla con un agente se añade sola a trex." /></h4>
                     <button type="button" className="btn btn-small" disabled={draft.projectLauncher.roots.length >= MAX_LAUNCHER_ROOTS} onClick={() => void addRoot()}>
@@ -395,10 +433,11 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                         <button type="button" className="icon-btn" aria-label={`Quitar ${root}`} title="Quitar"
                           onClick={() => { setRootNotice(""); patchLauncher({ roots: draft.projectLauncher.roots.filter(item => item !== root) }); }}><TrashIcon size={14} /></button></li>)}
                     </ul>
-                    : <p className="settings-hint">Añade una o varias carpetas, por ejemplo la que contiene todos tus repositorios. Sin carpetas, {shortcutLabel(draft.shortcuts.openProject)} no hace nada y la combinación sigue llegando a la terminal.</p>}
+                    : <p className="settings-hint">Añade la carpeta que contiene tus repositorios.</p>}
                   {rootNotice && <p className="settings-hint" role="status">{rootNotice}</p>}
                 </div>
-                <div className="settings-block">
+                <div className="settings-block settings-surface" data-setting="launcher">
+                  <h4>Lanzador</h4>
                   <SettingField label="Abrir con" hint="en el lanzador, Tab cambia de agente" controlId={`${id}-launcher-profile`}>
                     <Select id={`${id}-launcher-profile`} value={draft.projectLauncher.profileId && draft.profiles.some(profile => profile.id === draft.projectLauncher.profileId) ? draft.projectLauncher.profileId : ""}
                       onChange={profileId => patchLauncher({ profileId })} options={[
@@ -411,36 +450,51 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                     <button type="button" className="btn btn-small btn-ghost launcher-shortcut" onClick={() => setSection("shortcuts")}>
                       <kbd>{shortcutLabel(draft.shortcuts.openProject)}</kbd>Cambiar</button>
                   </SettingField>
+                  <div className="settings-toggles">
+                    <SettingToggle label="Volver al chat que ya está abierto" info="Si el proyecto ya tiene un chat de ese agente, el lanzador va a él en lugar de abrir otro." checked={draft.projectLauncher.reuseChat} onChange={reuseChat => patchLauncher({ reuseChat })} />
+                  </div>
                 </div>
-                <div className="settings-toggles">
-                  <SettingToggle label="Volver al chat que ya está abierto" info="Si el proyecto ya tiene un chat de ese agente, el lanzador va a él en lugar de abrir otro." checked={draft.projectLauncher.reuseChat} onChange={reuseChat => patchLauncher({ reuseChat })} />
+                <div className="settings-block settings-surface" data-setting="worktrees">
+                  <div className="settings-block-head">
+                    <h4>Espacios de trabajo Git<SettingInfo text="Trex agrupa los worktrees por repositorio y libera los espacios integrados cuando se cierra su último chat. Los cambios locales y los archivos ignorados quedan protegidos." /></h4>
+                    <button type="button" className="btn btn-small" onClick={() => void chooseWorktreeRoot()}><FolderIcon size={14} />Elegir carpeta</button>
+                  </div>
+                  <p className="settings-hint" title={draft.worktreeRoot}>{draft.worktreeRoot || "Ubicación predeterminada · .trex-worktrees junto al repositorio"}</p>
+                  {draft.worktreeRoot && <button type="button" className="btn btn-small btn-ghost" onClick={() => patch({ worktreeRoot: "" })}>Usar ubicación predeterminada</button>}
+                  {worktreeNotice && <p className="settings-hint" role="status">{worktreeNotice}</p>}
                 </div>
               </>}
 
-              {item.id === "sessions" && <div className="settings-toggles">
-                <SettingToggle label="Abrir con un asistente" info="Si no hay sesiones que restaurar, abre el perfil predeterminado. Apagado, abre una terminal normal." checked={draft.autoRunClaude} onChange={autoRunClaude => patch({ autoRunClaude })} />
-                <SettingToggle label="Reabrir lo que dejaste abierto" checked={draft.restoreOnStart} onChange={restoreOnStart => patch({ restoreOnStart })} />
-                <SettingToggle label="Preguntar antes de cerrar una sesión activa" checked={draft.confirmCloseTab} onChange={confirmCloseTab => patch({ confirmCloseTab })} />
+              {item.id === "sessions" && <>
+                <h4 className="settings-section-heading">Al iniciar trex</h4>
+                <div className="settings-toggles settings-surface" data-setting="start">
+                  <SettingToggle label="Abrir con un asistente" info="Si no hay sesiones que restaurar, abre el perfil predeterminado. Apagado, abre una terminal normal." checked={draft.autoRunClaude} onChange={autoRunClaude => patch({ autoRunClaude })} />
+                  <SettingToggle label="Reabrir lo que dejaste abierto" checked={draft.restoreOnStart} onChange={restoreOnStart => patch({ restoreOnStart })} />
+                </div>
+                <h4 className="settings-section-heading">Al cerrar</h4>
+                <div className="settings-toggles settings-surface" data-setting="exit">
+                  <SettingToggle label="Preguntar antes de cerrar una sesión activa" checked={draft.confirmCloseTab} onChange={confirmCloseTab => patch({ confirmCloseTab })} />
                 {IS_WINDOWS && <SettingToggle label="Al cerrar la ventana, seguir en la bandeja"
                   info="trex sigue de fondo con la ventana cerrada: los chats y agentes abiertos, el control remoto y los avisos. Vuelves con su icono junto al reloj; «Salir» en ese menú, o en «Más opciones», lo cierra del todo."
                   checked={draft.closeToTray} onChange={closeToTray => patch({ closeToTray })} />}
-              </div>}
+                </div>
+              </>}
 
               {item.id === "about" && <>
-                <div className="settings-about-brand"><BrandMark size={48} /><div><strong>trex</strong></div></div>
+                <div className="settings-about-brand" data-setting="version"><BrandMark size={48} /><div><strong>trex</strong></div></div>
                 <dl className="settings-details">
                   <div><dt>Versión</dt><dd>{appInfo?.version ?? "No disponible"}</dd></div>
                   <div><dt>Plataforma</dt><dd>{appInfo?.platform ?? "No disponible"}</dd></div>
                 </dl>
                 <div className="settings-block">
-                  <h4>Archivo de configuración</h4>
+                  <h4 data-setting="config">Archivo de configuración</h4>
                   <div className="settings-path-row"><code>{appInfo?.configPath ?? "Ruta no disponible"}</code>
                     <button type="button" className="icon-btn" aria-label={copied ? "Ruta copiada" : "Copiar ruta de configuración"} title={copied ? "Copiado" : "Copiar ruta"} disabled={!appInfo?.configPath} onClick={copyPath}>{copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}</button>
                   </div>
                 </div>
                 <div className="settings-block">
                   <div className="settings-block-head">
-                    <h4>Claude Code y Codex</h4>
+                    <h4 data-setting="updates">Claude Code y Codex</h4>
                     <button type="button" className="btn btn-small btn-ghost" disabled={cliUpdates.checking} onClick={() => void cliUpdates.check()}>
                       {cliUpdates.checking ? "Buscando…" : "Buscar actualizaciones"}
                     </button>
@@ -476,6 +530,8 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                   : !validHistory ? <button type="button" className="settings-error-link" onClick={reviewHistory}>Revisa el historial del terminal</button>
                   : <><span className="settings-dirty-dot" aria-hidden="true" />Cambios sin guardar</>}
               </div>
+              <button type="button" className="btn settings-discard" disabled={profileBusy}
+                onClick={() => { setDraft(settings); setScrollbackText(String(settings.scrollback)); }}>Descartar</button>
               <button type="button" className="btn btn-primary settings-save" disabled={profileBusy || !dirty || !validHistory || !!profileError || !!shortcutError} onClick={save}><CheckIcon size={15} />Guardar cambios</button>
             </div>
           </div>}
@@ -504,17 +560,16 @@ function AppearanceControl({ value, labelledBy, onChange }: { value: Appearance;
     {APPEARANCE_OPTIONS.map((option, index) => <button key={option.id} type="button" role="radio" aria-checked={value === option.id}
       tabIndex={value === option.id ? 0 : -1} className={`settings-theme-option${value === option.id ? " selected" : ""}`}
       onClick={() => onChange(option.id)} onKeyDown={event => navigate(event, index)}>
-      <span className={`settings-theme-preview ${option.id}`} aria-hidden="true"><span className="settings-mini-sidebar"><i /><i /><i /></span><span className="settings-mini-terminal"><i /><i /><i /></span></span>
-      <span className="settings-theme-label">{APPEARANCE_ICONS[option.id]}{option.label}{value === option.id && <CheckIcon size={13} />}</span>
+      <span className="settings-theme-label">{APPEARANCE_ICONS[option.id]}{option.label}</span>
     </button>)}
   </div>;
 }
 
 /** Una fila: nombre, pista de dos o tres palabras y, si hace falta explicar más, el icono de información. */
-function SettingField({ label, hint, info, controlId, labelId, children, stacked = false }: { label: string; hint?: string; info?: string; controlId?: string; labelId?: string; children: ReactNode; stacked?: boolean }) {
+function SettingField({ target, label, hint, info, controlId, labelId, children, stacked = false }: { target?: string; label: string; hint?: string; info?: string; controlId?: string; labelId?: string; children: ReactNode; stacked?: boolean }) {
   const control = controlId && hint && isValidElement<{ "aria-describedby"?: string }>(children)
     ? cloneElement(children, { "aria-describedby": children.props["aria-describedby"] ?? `${controlId}-hint` }) : children;
-  return <div className={`setting-field${stacked ? " stacked" : ""}`}>
+  return <div data-setting={target} className={`setting-field${stacked ? " stacked" : ""}`}>
     <div className="setting-field-info"><label htmlFor={controlId} id={labelId}>{label}</label>
       {hint && <small id={controlId ? `${controlId}-hint` : undefined}>{hint}</small>}{info && <SettingInfo text={info} />}</div>
     <div className="setting-field-control">{control}</div>

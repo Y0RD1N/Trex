@@ -20,7 +20,7 @@
 .browser-settings-toggle > span { display:grid; gap:var(--sp-1-5); flex:1; }
 .browser-settings-toggle strong { font-size:var(--fs-md); font-weight:500; }
 .browser-settings-toggle small { color:var(--text-muted); font-size:var(--fs-sm); line-height:1.6; }
-.browser-settings-toggle input { accent-color:var(--accent); width:18px; height:18px; flex-shrink:0; }
+.browser-settings-toggle .settings-switch:disabled { opacity:.6; cursor:default; }
 .browser-settings-foot { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); padding-top:var(--sp-4); border-top:1px solid var(--border); color:var(--text-muted); font-size:var(--fs-xs); line-height:1.5; }
 .browser-settings-foot button { display:flex; align-items:center; gap:var(--sp-1-5); }
 .browser-settings-buttons { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--sp-2); }
@@ -33,11 +33,4 @@
 .browser-settings-field .input { width:100%; min-width:0; }
 .browser-settings-card > .btn { display:inline-flex; align-self:flex-start; align-items:center; gap:var(--sp-1-5); }
 .browser-settings-error { color:var(--danger-text); font-size:var(--fs-sm); line-height:1.6; }
-.integration-displays { display: grid; min-width: 0; gap: 8px; }
-.integration-display { display: flex; align-items: center; gap: 10px; padding-block: 8px; min-width: 0; }
-.integration-display > span { display:grid; place-items:center; color: var(--accent-strong); line-height:0; }
-.integration-display > span > svg { display:block; }
-.integration-display > div { display:flex; flex:1; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px; min-width:0; }
-.integration-display strong { font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; }
-.integration-display small { color:var(--text-muted); font-size:var(--fs-sm); }
-@media(max-width:440px) { .browser-settings-card { padding:var(--sp-4); } .browser-settings-status { margin-left:52px; } }
+@media(max-width:440px) { .browser-settings-card { padding:var(--sp-4); } .browser-settings-status { margin-left:0; } }

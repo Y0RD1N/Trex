@@ -1,5 +1,5 @@
 /**
- * Puente de Trex con Blender (Ajustes → Integraciones): qué hay detectado, si el add-on está
+ * Puente de Trex con Blender (Ajustes → Aplicaciones): qué hay detectado, si el add-on está
  * instalado y qué Blender abiertos responden. `trex-agent blender-bridge` hace el trabajo; aquí
  * solo se traduce su estado a lo que muestra la pantalla.
  */

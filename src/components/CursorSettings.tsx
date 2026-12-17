@@ -64,7 +64,7 @@ export default function CursorSettings({ settings, onChange }: { settings: Setti
         <button type="button" aria-label="Aumentar grosor del cursor" disabled={settings.cursorWidth >= MAX_CURSOR_WIDTH} onClick={() => onChange({ cursorWidth: settings.cursorWidth + 1 })}><PlusIcon size={14} /></button>
       </div>
     </div>}
-    <label className="settings-toggle">
+    <label className="settings-toggle" data-setting="blink">
       <span className="setting-field-info"><span id={`${id}-blink`}>Parpadeo</span></span>
       <input type="checkbox" role="switch" className="settings-switch" checked={settings.cursorBlink} aria-labelledby={`${id}-blink`}
         onChange={event => onChange({ cursorBlink: event.currentTarget.checked })} />

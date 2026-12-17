@@ -1,3 +1,4 @@
+import type { VoiceSection } from "../settingsNavigation";
 /**
  * Ajustes › Voz: activar el modo llamada, descargar los modelos y comprobar qué oye trex.
  *
@@ -53,7 +54,7 @@ function KeyField({ provider, label, saved, onChanged, onError }: {
   </form>;
 }
 
-export default function VoiceSettings() {
+export default function VoiceSettings({ page }: { page: VoiceSection }) {
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -151,7 +152,7 @@ export default function VoiceSettings() {
   const speechBlocker = voiceSpeechBlocker(status);
 
   return <div className="browser-settings voice-settings">
-    <div className="browser-settings-card">
+    <div className="browser-settings-card" data-setting="wake" hidden={status.supported && page !== "voice"}>
       <div className="browser-settings-heading">
         <span className="browser-settings-badge" aria-hidden="true"><MicIcon size={20} /></span>
         <div><h4>Modo de llamada<SettingInfo text="Háblale a trex en voz alta empezando con «oye trex» o «hola trex». El audio se transcribe en este equipo; lo que no llama a trex se descarta al momento." /></h4></div>
@@ -160,12 +161,12 @@ export default function VoiceSettings() {
       {!status.supported
         ? <p className="browser-settings-note">Por ahora, solo en Windows.</p>
         : <label className="browser-settings-toggle"><span><strong>Escuchar «oye trex»</strong></span>
-          <input type="checkbox" role="switch" aria-label="Escuchar el micrófono" checked={status.enabled} disabled={busy}
+          <input className="settings-switch" type="checkbox" role="switch" aria-label="Escuchar el micrófono" checked={status.enabled} disabled={busy}
             onChange={event => void apply({ enabled: event.currentTarget.checked })} /></label>}
       {status.error && status.enabled && <p className="browser-settings-error" role="alert">{status.error}</p>}
     </div>
 
-    {status.supported && <div className="browser-settings-card">
+    {status.supported && <div className="browser-settings-card" data-setting="models" hidden={page !== "audio"}>
       <div className="browser-settings-heading"><div><h4>Modelos de voz</h4>{offer !== "none" && <p>{offer === "speech"
         ? `Falta la voz de trex · ${megabytes(status.totalBytes)}`
         : `Se descargan una vez · ${megabytes(status.totalBytes)}`}</p>}</div>
@@ -178,7 +179,7 @@ export default function VoiceSettings() {
       </div>}
     </div>}
 
-    {status.supported && <div className="browser-settings-card">
+    {status.supported && <div className="browser-settings-card" data-setting="mic" hidden={page !== "audio"}>
       <div className="browser-settings-heading"><div><h4>Micrófono</h4></div>
         <button type="button" className="btn btn-small" onClick={() => void loadMicrophones()}>Buscar</button></div>
       <Select value={status.device} options={microphoneOptions(microphones, status.device)} disabled={busy} aria-label="Micrófono"
@@ -188,11 +189,11 @@ export default function VoiceSettings() {
         <span>{level?.deaf ? "trex está hablando" : level?.voice ? "Te oye" : level ? "Sin voz" : "Esperando al micrófono…"}</span>
       </div>}
       <label className="browser-settings-toggle"><span><strong>Sin filtros del sistema <SettingInfo text="Algunos portátiles silencian el micrófono entre frases y cortan el principio de lo que dices. Déjalo activado salvo que trex oiga demasiado ruido." /></strong></span>
-        <input type="checkbox" role="switch" aria-label="Captar el sonido sin filtros del sistema" checked={status.rawCapture} disabled={busy}
+        <input className="settings-switch" type="checkbox" role="switch" aria-label="Captar el sonido sin filtros del sistema" checked={status.rawCapture} disabled={busy}
           onChange={event => void apply({ rawCapture: event.currentTarget.checked })} /></label>
     </div>}
 
-    {status.supported && <div className="browser-settings-card">
+    {status.supported && <div className="browser-settings-card" data-setting="call" hidden={page !== "voice"}>
       <div className="browser-settings-heading"><div><h4>Conversación</h4></div></div>
       <div className="voice-choice" role="radiogroup" aria-label="Modo de conversación">
         <label className={status.mode === "local" ? "is-selected" : ""}>
@@ -210,14 +211,14 @@ export default function VoiceSettings() {
           <Select value={status.liveVoice} options={status.liveVoices.map(voice => ({ value: voice, label: voice }))} disabled={busy} aria-label="Voz de Gemini"
             onChange={liveVoice => void apply({ liveVoice })} /></label>
         <label className="browser-settings-toggle"><span><strong>Puedo interrumpirle</strong><small>con auriculares</small></span>
-          <input type="checkbox" role="switch" aria-label="Puedo interrumpirle" checked={status.bargeIn} disabled={busy}
+          <input className="settings-switch" type="checkbox" role="switch" aria-label="Puedo interrumpirle" checked={status.bargeIn} disabled={busy}
             onChange={event => void apply({ bargeIn: event.currentTarget.checked })} /></label>
         {liveBlocker && <p className="browser-settings-note">{liveBlocker}</p>}
         <p className="browser-settings-note">Tu voz se envía a Google durante la llamada, que se cierra sola tras 30 s de silencio.</p>
       </>}
     </div>}
 
-    {status.supported && status.mode === "local" && <div className="browser-settings-card">
+    {status.supported && status.mode === "local" && <div className="browser-settings-card" data-setting="reply" hidden={page !== "voice"}>
       <div className="browser-settings-heading"><div><h4>Voz de las respuestas</h4></div></div>
       <div className="voice-choice" role="radiogroup" aria-label="Voz de las respuestas">
         <label className={status.speech === "local" ? "is-selected" : ""}>
@@ -241,15 +242,15 @@ export default function VoiceSettings() {
       </>}
     </div>}
 
-    {status.supported && <div className="browser-settings-card">
+    {status.supported && <div className="browser-settings-card" data-setting="orb" hidden={page !== "orb"}>
       <div className="browser-settings-heading"><div><h4>Esfera<SettingInfo text="Al decir «oye trex» aparece una esfera que te escucha, piensa y te habla, y se va cuando acaba la conversación. Flota encima de todo, pero deja pasar los clics y no te quita el teclado. Desactivada no gasta nada." /></h4></div>
         <button type="button" className="btn btn-small" disabled={!status.orb || orbTesting} onClick={() => void testOrb()}>Probar</button></div>
       <label className="browser-settings-toggle"><span><strong>Mostrar la esfera al llamar a trex</strong></span>
-        <input type="checkbox" role="switch" aria-label="Mostrar la esfera al llamar a trex" checked={status.orb} disabled={busy}
+        <input className="settings-switch" type="checkbox" role="switch" aria-label="Mostrar la esfera al llamar a trex" checked={status.orb} disabled={busy}
           onChange={event => void apply({ orb: event.currentTarget.checked })} /></label>
       {status.orb && <>
         <label className="browser-settings-toggle"><span><strong>Sonidos de activación y cierre</strong></span>
-          <input type="checkbox" role="switch" aria-label="Sonidos de activación y cierre" checked={status.orbSounds} disabled={busy}
+          <input className="settings-switch" type="checkbox" role="switch" aria-label="Sonidos de activación y cierre" checked={status.orbSounds} disabled={busy}
             onChange={event => void apply({ orbSounds: event.currentTarget.checked })} /></label>
         <label className="browser-settings-field">Posición
           <Select value={status.orbPosition} options={ORB_POSITION_OPTIONS} disabled={busy} aria-label="Posición de la esfera"
@@ -260,7 +261,7 @@ export default function VoiceSettings() {
       </>}
     </div>}
 
-    {status.supported && <div className="browser-settings-card">
+    {status.supported && <div className="browser-settings-card" data-setting="dictation" hidden={page !== "audio"}>
       <div className="browser-settings-heading"><div><h4>Dictado<SettingInfo text="El micrófono del chat muestra las palabras mientras hablas. Puedes corregirlas en el mismo campo y seguir dictando. Se transcribe en este equipo, con el modo llamada activado o apagado. El modelo mejorado ayuda con nombres y términos técnicos." /></h4>
         {!status.dictationInstalled && <p>Modelo mejorado · {megabytes(status.dictationBytes)}</p>}</div>
         {!status.dictationInstalled && !status.downloading && <button type="button" className="btn btn-small btn-primary" disabled={!status.modelsInstalled}
@@ -270,7 +271,7 @@ export default function VoiceSettings() {
       {!status.modelsInstalled && <p className="browser-settings-note">Antes hacen falta los modelos de voz.</p>}
     </div>}
 
-    {status.supported && status.enabled && <div className="browser-settings-card">
+    {status.supported && status.enabled && <div className="browser-settings-card" data-setting="activity" hidden={page !== "voice"}>
       <div className="browser-settings-heading"><div><h4>Actividad de voz</h4>{listening && <p>{VOICE_PHASE_LABEL[status.phase]}</p>}</div></div>
       {heard.length > 0
         ? <ul className="voice-heard">

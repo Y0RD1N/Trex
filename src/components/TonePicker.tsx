@@ -16,40 +16,42 @@ export default function TonePicker({ settings, onChange }: Props) {
   const mode = resolveThemeMode(settings.appearance);
   const active = matchingTone(settings);
 
-  return <div className="settings-block">
-    <h4 id={`${id}-tone`}>Tono <span className="design-custom-label">{active ? "" : "Personalizado"}</span></h4>
-    <div className="design-palette-grid tone-grid" role="group" aria-labelledby={`${id}-tone`}>
-      {TONE_PRESETS.map(preset => {
-        const ui = toneUi(mode, { hue: preset.hue, tint: preset.tint });
-        const selected = active === preset.id;
-        return <button key={preset.id} type="button" className={`design-palette${selected ? " selected" : ""}`} aria-pressed={selected}
-          aria-label={`Combinación ${preset.name}: ${preset.description}`}
-          onClick={() => onChange({ surfaceHue: preset.hue, surfaceTint: preset.tint, theme: preset.accent })}>
-          <span className="design-palette-sample" aria-hidden="true" style={{ background: ui.sidebar }}>
-            <span style={{ background: ui.app, borderColor: ui.border }}>
-              <i style={{ background: ui.text }} />
-              <span>
-                <i style={{ background: preset.accent, opacity: 1 }} />
-                <i style={{ background: ui.muted }} />
-                <i style={{ background: ui.borderStrong }} />
+  return <details className="settings-fold" data-setting="tone">
+    <summary><span id={`${id}-tone`}>Tono</span><span>{TONE_PRESETS.find(preset => preset.id === active)?.name ?? "Personalizado"}</span></summary>
+    <div className="settings-block">
+      <div className="design-palette-grid tone-grid" role="group" aria-labelledby={`${id}-tone`}>
+        {TONE_PRESETS.map(preset => {
+          const ui = toneUi(mode, { hue: preset.hue, tint: preset.tint });
+          const selected = active === preset.id;
+          return <button key={preset.id} type="button" className={`design-palette${selected ? " selected" : ""}`} aria-pressed={selected}
+            aria-label={`Combinación ${preset.name}: ${preset.description}`}
+            onClick={() => onChange({ surfaceHue: preset.hue, surfaceTint: preset.tint, theme: preset.accent })}>
+            <span className="design-palette-sample" aria-hidden="true" style={{ background: ui.sidebar }}>
+              <span style={{ background: ui.app, borderColor: ui.border }}>
+                <i style={{ background: ui.text }} />
+                <span>
+                  <i style={{ background: preset.accent, opacity: 1 }} />
+                  <i style={{ background: ui.muted }} />
+                  <i style={{ background: ui.borderStrong }} />
+                </span>
               </span>
             </span>
-          </span>
-          <span className="design-choice-title">{preset.name}{selected && <CheckIcon size={13} />}</span>
-          <span className="design-choice-description">{preset.description}</span>
-        </button>;
-      })}
+            <span className="design-choice-title">{preset.name}{selected && <CheckIcon size={13} />}</span>
+            <span className="design-choice-description">{preset.description}</span>
+          </button>;
+        })}
+      </div>
+      <label className="design-slider" htmlFor={`${id}-hue`}>
+        <span>Tono <output>{settings.surfaceHue}°</output></span>
+        <input id={`${id}-hue`} className="tone-hue" type="range" min="0" max="360" value={settings.surfaceHue}
+          onChange={event => onChange({ surfaceHue: Number(event.currentTarget.value) })} />
+      </label>
+      <label className="design-slider" htmlFor={`${id}-tint`}>
+        <span>Intensidad <output>{settings.surfaceTint} %</output></span>
+        <input id={`${id}-tint`} className="tone-tint" type="range" min="0" max="100" value={settings.surfaceTint}
+          style={{ "--tone-hue": settings.surfaceHue } as React.CSSProperties}
+          onChange={event => onChange({ surfaceTint: Number(event.currentTarget.value) })} />
+      </label>
     </div>
-    <label className="design-slider" htmlFor={`${id}-hue`}>
-      <span>Tono <output>{settings.surfaceHue}°</output></span>
-      <input id={`${id}-hue`} className="tone-hue" type="range" min="0" max="360" value={settings.surfaceHue}
-        onChange={event => onChange({ surfaceHue: Number(event.currentTarget.value) })} />
-    </label>
-    <label className="design-slider" htmlFor={`${id}-tint`}>
-      <span>Intensidad <output>{settings.surfaceTint} %</output></span>
-      <input id={`${id}-tint`} className="tone-tint" type="range" min="0" max="100" value={settings.surfaceTint}
-        style={{ "--tone-hue": settings.surfaceHue } as React.CSSProperties}
-        onChange={event => onChange({ surfaceTint: Number(event.currentTarget.value) })} />
-    </label>
-  </div>;
+  </details>;
 }

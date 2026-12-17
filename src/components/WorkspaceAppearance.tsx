@@ -6,13 +6,12 @@ import { PALETTES, paletteFor, toneUi } from "../palettes";
 import { resolveThemeMode } from "../theme";
 import { CheckIcon } from "./Icons";
 import { IS_MAC } from "../platform";
-import TonePicker from "./TonePicker";
 import SettingInfo from "./SettingInfo";
 
-type Props = { settings: Settings; onChange: (patch: Partial<Settings>) => void };
+type Props = { page: "window" | "palette"; settings: Settings; onChange: (patch: Partial<Settings>) => void };
 
 /** Vista previa local y controles del marco: no inicia otra terminal. */
-export default function WorkspaceAppearance({ settings, onChange }: Props) {
+export default function WorkspaceAppearance({ page, settings, onChange }: Props) {
   const id = useId();
   const mode = resolveThemeMode(settings.appearance);
   const selected = paletteFor(settings.colorScheme)[mode];
@@ -31,9 +30,7 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
   } as CSSProperties;
 
   return <>
-    <TonePicker settings={settings} onChange={onChange} />
-
-    <div className="settings-block">
+    {page === "palette" && <div className="settings-block settings-surface">
       <h4 id={`${id}-palettes`}>Colores del terminal</h4>
       <div className="design-palette-grid" role="group" aria-labelledby={`${id}-palettes`}>
         {PALETTES.map(palette => {
@@ -52,7 +49,7 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
           </button>;
         })}
       </div>
-    </div>
+    </div>}
 
     <div className="settings-block">
       <h4>Vista previa</h4>
@@ -67,7 +64,8 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
       </div>
     </div>
 
-    <div className="settings-block">
+    {page === "window" && <>
+    <div className="settings-block settings-surface" data-setting="frame">
       <h4 id={`${id}-frame`}>Marco <span className="design-custom-label">{preset ? "" : "Personalizado"}</span></h4>
       <div className="design-frame-grid" role="group" aria-labelledby={`${id}-frame`}>
         {FRAME_PRESETS.map(frame => <button key={frame.id} type="button" className={`design-frame${preset === frame.id ? " selected" : ""}`}
@@ -93,7 +91,7 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
       </label>
     </div>
 
-    <div className="settings-block">
+    <div className="settings-block settings-surface" data-setting="glass">
       <h4>Transparencias</h4>
       <label className="settings-toggle">
         <span className="setting-field-info"><span id={`${id}-glass-label`}>Efecto cristal</span><SettingInfo text={`Aplica un desenfoque suave en la cabecera del chat, la caja de mensaje y los menús.${windowMaterials.length ? " También permite elegir un fondo translúcido." : ""} Respeta la opción del sistema de reducir la transparencia.`} /></span>
@@ -119,12 +117,13 @@ export default function WorkspaceAppearance({ settings, onChange }: Props) {
       </>}
     </div>
 
-    <div className="settings-block">
+    <div className="settings-block settings-surface" data-setting="motion">
       <h4>Movimiento</h4>
       <label className="settings-toggle">
         <span className="setting-field-info"><span id={`${id}-motion-label`}>Reducir animaciones</span></span>
         <input type="checkbox" role="switch" className="settings-switch" checked={settings.motion === "reduced"} aria-labelledby={`${id}-motion-label`} onChange={event => onChange({ motion: event.currentTarget.checked ? "reduced" : "system" })} />
       </label>
     </div>
+    </>}
   </>;
 }

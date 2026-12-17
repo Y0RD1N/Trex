@@ -1021,7 +1021,7 @@ fn a11y_ready(status: &serde_json::Value) -> Result<(), String> {
             "El bus de accesibilidad (AT-SPI) no responde: instala at-spi2-core e inicia sesión en un escritorio gráfico.".into()
         }
         Some("a11yPermissionMissing") => {
-            "macOS aún no le ha dado a trex el permiso de Accesibilidad. Concédelo en Ajustes → Integraciones → Control por accesibilidad y abre un chat nuevo.".into()
+            "macOS aún no le ha dado a trex el permiso de Accesibilidad. Concédelo en Ajustes → Control del equipo → Accesibilidad y abre un chat nuevo.".into()
         }
         _ => "El control por accesibilidad no está disponible en este sistema.".into(),
     })

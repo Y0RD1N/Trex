@@ -53,18 +53,20 @@ export function ChatGreetingPicker({ value, onChange }: {
   onChange: (value: ChatWelcomeStyle) => void;
 }) {
   const group = useId();
-  return <div className="settings-block">
-    <h4 id={group}>Bienvenida del chat</h4>
-    <div className="greeting-options" role="radiogroup" aria-labelledby={group}>
-      {CHAT_WELCOMES.map(({ id, name }) =>
-        <label key={id} className="greeting-choice">
-          <input type="radio" name={group} value={id} checked={value === id} onChange={() => onChange(id)} />
-          <span className="greeting-preview">
-            {id === "classic" ? <AgentIcon kind="codex" size={22} /> : <WelcomeArt variant={id} />}
-          </span>
-          <span className="design-choice-title">{name}{value === id && <CheckIcon size={13} />}</span>
-        </label>
-      )}
+  return <details className="settings-fold" data-setting="greeting">
+    <summary><span id={group}>Bienvenida del chat</span><span>{CHAT_WELCOMES.find(item => item.id === value)?.name}</span></summary>
+    <div className="settings-block">
+      <div className="greeting-options" role="radiogroup" aria-labelledby={group}>
+        {CHAT_WELCOMES.map(({ id, name }) =>
+          <label key={id} className="greeting-choice">
+            <input type="radio" name={group} value={id} checked={value === id} onChange={() => onChange(id)} />
+            <span className="greeting-preview">
+              {id === "classic" ? <AgentIcon kind="codex" size={22} /> : <WelcomeArt variant={id} />}
+            </span>
+            <span className="design-choice-title">{name}{value === id && <CheckIcon size={13} />}</span>
+          </label>
+        )}
+      </div>
     </div>
-  </div>;
+  </details>;
 }

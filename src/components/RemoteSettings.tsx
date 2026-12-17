@@ -115,7 +115,7 @@ export default function RemoteSettings() {
         <span className={`browser-settings-status${status.running ? " is-ready" : ""}`} role="status">{state}</span>
       </div>
       <label className="browser-settings-toggle"><span><strong>Activar</strong></span>
-        <input type="checkbox" role="switch" aria-label="Activar el control remoto" checked={status.enabled} disabled={busy}
+        <input className="settings-switch" type="checkbox" role="switch" aria-label="Activar el control remoto" checked={status.enabled} disabled={busy}
           onChange={event => void apply({ enabled: event.currentTarget.checked })} /></label>
       {status.error && status.enabled && <p className="browser-settings-error" role="alert">{status.error}</p>}
       {status.running && status.urls.length > 0 && <div className="remote-urls" aria-label="Direcciones del control remoto">
@@ -155,7 +155,7 @@ export default function RemoteSettings() {
           ? status.tailscale.running ? status.tailscale.dnsName ?? "Conectado" : "Sin conectar"
           : "No instalado"}</span></div>
       <label className="browser-settings-toggle"><span><strong>Publicar con HTTPS <SettingInfo text={`Tu móvil abre https://${status.tailscale.dnsName ?? "tu-pc.ts.net"} con un certificado válido, y así la app se puede instalar en la pantalla de inicio. Requiere HTTPS activado en tu tailnet.`} /></strong></span>
-        <input type="checkbox" role="switch" aria-label="Publicar con HTTPS mediante tailscale serve" checked={status.tailscaleServe} disabled={busy || (!tailscaleReady && !status.tailscaleServe)}
+        <input className="settings-switch" type="checkbox" role="switch" aria-label="Publicar con HTTPS mediante tailscale serve" checked={status.tailscaleServe} disabled={busy || (!tailscaleReady && !status.tailscaleServe)}
           onChange={event => void apply({ tailscaleServe: event.currentTarget.checked })} /></label>
     </div>
 
