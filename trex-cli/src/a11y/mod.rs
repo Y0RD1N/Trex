@@ -911,10 +911,13 @@ where
     let output = Arc::new(Mutex::new(output));
     let flight = Arc::new(Mutex::new(Flight::default()));
     let cancel = Arc::new(AtomicBool::new(false));
+    // Trex CLI lee la actividad en structuredContent. Claude Code, si existe, solo enseña
+    // al modelo ese bloque y pierde el texto: el árbol, las referencias y los cambios.
+    let native = Arc::new(AtomicBool::new(false));
     let shareable = scope_file.is_some();
     let (jobs, receiver) = mpsc::channel::<(Value, String, Value, Instant)>();
     let worker = {
-        let (output, flight, cancel) = (output.clone(), flight.clone(), cancel.clone());
+        let (output, flight, cancel, native) = (output.clone(), flight.clone(), cancel.clone(), native.clone());
         std::thread::spawn(move || {
             let mut engine = factory().map_err(|error| error.to_string());
             for (id, tool, args, received) in receiver {
@@ -977,11 +980,13 @@ where
                         timing["queueMs"] = json!(queued.as_millis());
                         metadata["trexA11yTiming"] = timing;
                     }
-                    // Some clients only keep text/image blocks in their chat history.
+                    // The chat reads this copy for every other client.
                     if let Some(content) = result["content"].as_array_mut() {
                         content.push(json!({"type":"text", "text": metadata.to_string()}));
                     }
-                    result["structuredContent"] = metadata;
+                    if native.load(Ordering::SeqCst) {
+                        result["structuredContent"] = metadata;
+                    }
                 }
                 let _ = respond(&mut *output.lock().unwrap(), &json!({"jsonrpc": "2.0", "id": id, "result": result}));
             }
@@ -1012,6 +1017,7 @@ where
         let fail = |code: i32, text: String| json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": text}});
         let response = match method {
             "initialize" => {
+                native.store(message["params"]["clientInfo"]["name"] == "trex-agent", Ordering::SeqCst);
                 let asked = message["params"]["protocolVersion"].as_str().unwrap_or("");
                 let protocol = if PROTOCOLS.contains(&asked) { asked } else { "2025-06-18" };
                 let mut guidance = instructions(mode, keyboard);
@@ -1280,13 +1286,24 @@ mod tests {
 
     #[test]
     fn window_activity_reports_the_capture_area_without_copying_pixels_into_metadata() {
-        let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "name": "a11y_screenshot", "arguments": {"window_id": "wA1", "ref_id": "@s1:e1"}
-        }}).to_string();
-        let output = Shared::default();
-        serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, false, None, request.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
-        let line = output.0.lock().unwrap();
-        let result = &serde_json::from_slice::<Value>(&line).unwrap()["result"];
+        let call = |client: &str| {
+            let requests = [
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18",
+                    "capabilities": {}, "clientInfo": {"name": client, "version": "1"}}}),
+                json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                    "name": "a11y_screenshot", "arguments": {"window_id": "wA1", "ref_id": "@s1:e1"}}}),
+            ].iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+            let output = Shared::default();
+            serve_with_grace(move || Ok(Echo(Arc::default())), "plan", false, true, false, None, requests.as_bytes(), output.clone(), Duration::from_secs(60)).unwrap();
+            let lines = output.0.lock().unwrap();
+            let last = std::str::from_utf8(&lines).unwrap().lines().last().unwrap().to_string();
+            serde_json::from_str::<Value>(&last).unwrap()["result"].clone()
+        };
+        let result = call("trex-agent");
+        // Un cliente que prefiere structuredContent al texto tiene que recibir el texto.
+        let other = call("claude-code");
+        assert!(other.get("structuredContent").is_none());
+        assert_eq!(other["content"], result["content"]);
         assert_eq!(result["content"][1]["data"], "AQID");
         let metadata = &result["structuredContent"];
         assert_eq!(metadata["trexA11yActivity"][0]["window_id"], "wA1");
