@@ -1,3 +1,5 @@
+import { activeControl, controlNames } from "../controlActivity";
+import { ControlActivity, ControlRegistration, WorkingTime } from "./chat/ControlActivity";
 import { formatClock } from "../timeFormat";
 import GitPanel from "./chat/GitPanel";
 import { useChatPullRequests } from "../hooks/useChatPullRequests";
@@ -23,7 +25,7 @@ import { MAX_FILES, isImagePath, pathName, saveAttachment, type ChatFile } from 
 import { KIND_LABELS, fileInfo, fileKind, formatBytes, openFile } from "../sharedFiles";
 import { matchesPasteShortcut } from "../paste";
 import {
-  a11yActivity, chatActivity, contextPercent, contextTokensLabel, conversationTitle, currentModel, effortLabel, fastSpeed, formatDuration, modelName, pendingPermissions,
+  chatActivity, contextPercent, contextTokensLabel, conversationTitle, currentModel, effortLabel, fastSpeed, modelName, pendingPermissions,
   shownUsage, supportedEfforts, type ChatItem, type OutgoingImage, type PermissionItem, type QuestionChoice,
 } from "../chatState";
 import { messageAttachments } from "../chatMessages";
@@ -108,6 +110,8 @@ export type ChatViewProps = ChatSessionOptions & {
   composerLead?: ReactNode;
   terminalOwners?: TerminalOwner[];
   itemLabels?: Record<string, ChatAttribution>;
+  /** Cada motor de un equipo tiene su propio turno. El botón respeta el alcance de su pausa. */
+  controlSources?: { id: string; title: string; session: ChatSession; stopGroup: "Pausar equipo" | "Detener flujo" }[];
   /** Abre la conversación completa de un subagente (la tarjeta del hilo deja de mostrar sus pasos). */
   onOpenSubagent?: (memberId: string) => void;
   taskPlan?: ChatTask[];
@@ -236,18 +240,6 @@ function storeSide(sessionId: string, tab: SideTab | null): void {
     for (const key of keys.slice(0, Math.max(0, keys.length - SIDE_MEMORY))) delete all[key];
     storage.setItem(SIDE_STORE, JSON.stringify(all));
   } catch { /* sin almacenamiento: se recuerda mientras el chat siga abierto */ }
-}
-
-/** Tiempo del turno en curso: solo este texto se repinta cada segundo. */
-function WorkingTime({ since, live }: { since: number; live: boolean }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!live) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [since, live]);
-  return <span className="chat-working-time">{formatDuration(now - since)}</span>;
 }
 
 export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordination?: Coordination }) {
@@ -1344,8 +1336,19 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
 
   const lastItem = state.items[state.items.length - 1];
   const thinking = !lastItem || lastItem.kind === "user" || lastItem.kind === "thinking";
-  // El agente está manejando tus aplicaciones: el aviso lo dice y deja detenerlo.
-  const controlling = useMemo(() => running ? a11yActivity(state.items) : null, [running, state.items]);
+  const controlProject = props.projectId ?? cwd;
+  const controlRows = useMemo(() => {
+    if (!running) return [];
+    const sources = props.controlSources ?? [{ id: sessionId, session, title: props.taskAuthor ?? props.sessionTitle ?? "", stopGroup: undefined }];
+    return sources.flatMap(({ id, session: source, title, stopGroup }) => {
+      const current = source.state;
+      const control = current.pendingTurns > 0 && !pendingPermissions(current) ? activeControl(current.items) : null;
+      return control ? [{ ...control, sessionId: id, project: controlProject, name: controlNames[source.provider],
+        title, since: current.turnStartedAt, stop: stopResponse, stopGroup }] : [];
+    });
+  }, [running, sessionId, controlProject, props.taskAuthor, props.sessionTitle, props.controlSources, session, stopResponse]);
+  // El subchat de solo lectura usa los anclajes que ya publica el equipo en su panel principal.
+  const showingControls = controlRows.length > 0 || (props.controlSources?.length === 0 && running && !!activeControl(state.items));
   const empty = state.items.length === 0;
   // Solo la lista de tareas y el plan más recientes se muestran enteros; los anteriores quedan plegados.
   const { latestTodos, latestPlan, planIndex } = useMemo(() => {
@@ -1763,13 +1766,14 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           Mostrar mensajes anteriores
         </button>}
         {rows}
-        {running && permissions === 0 && <div className={`chat-working${controlling ? " is-controlling" : ""}`} role="status">
+        {controlRows.map(row => <ControlRegistration key={row.sessionId} row={row} />)}
+        {visible && !empty && <ControlActivity current={sessionId} project={controlProject} />}
+        {running && permissions === 0 && !showingControls && <div className="chat-working" role="status">
           <span className="activity-mark" aria-hidden="true" />
-          <span className="chat-working-label">{controlling ? `Manejando ${controlling.app ?? "tus aplicaciones"}…` : thinking ? "Pensando…" : "Trabajando…"}</span>
+          <span className="chat-working-label">{thinking ? "Pensando…" : "Trabajando…"}</span>
           {state.turnStartedAt !== null && <WorkingTime since={state.turnStartedAt} live={visible} />}
           {state.turnStartedAt !== null && <span className="chat-working-since">desde las {formatClock(state.turnStartedAt, props.settings.timeFormat)}</span>}
-          {controlling ? <button type="button" className="chat-working-stop" onClick={stopResponse} title="Detiene al agente (Esc)">
-            <StopIcon size={11} />Detener</button> : <span className="chat-working-hint">Esc para detener</span>}
+          <span className="chat-working-hint">Esc para detener</span>
         </div>}
         {handoffPending && <div className="chat-handoff-status" role={handoffDelivery.error ? "alert" : "status"}>
           <div className="chat-handoff-heading"><RotateIcon size={16} /><strong>Continuación de {props.handoff?.sourceLabel}</strong></div>

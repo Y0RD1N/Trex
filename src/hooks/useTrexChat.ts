@@ -160,10 +160,11 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       // Con la función apagada no se pide nada y el CLI arranca sin ellas.
       const chrome = !current.peerReply && chromeAvailable() ? await connectChrome(current.sessionId, planningOnly ? "plan" : choices.current.mode, planningOnly, current.shell ?? "",
         { label: current.chatLabel, cwd: current.cwd }) : null;
-      // El acento de Ajustes, para el aura que se ve mientras el CLI controla el equipo.
+      // Las versiones anteriores del CLI solo reconocen el acento de Ajustes.
       const accent = globalThis.document?.documentElement?.dataset?.accent;
-      const env = chrome || accent
-        ? { ...current.env, ...(chrome ? trexCliChromeEnv(chrome) : {}), ...(accent ? { TREX_ACCENT: accent } : {}) }
+      const controls = current.desktopEnabled || current.a11yEnabled;
+      const env = chrome || accent || controls
+        ? { ...current.env, ...(chrome ? trexCliChromeEnv(chrome) : {}), ...(accent ? { TREX_ACCENT: accent } : {}), ...(controls ? { TREX_AURA_AGENT: "trex" } : {}) }
         : current.env;
       const procId = await agent.spawn({ cwd: current.cwd, command: current.command ?? "trex-agent", profileArgs: current.args,
         flags: ["app-server"], shell: current.shell, env });

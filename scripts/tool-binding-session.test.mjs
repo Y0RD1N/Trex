@@ -104,12 +104,14 @@ function toolConfig(h, provider, index = -1) {
   }
   const config = threadConfig(h, index);
   assert.equal(config["mcp_servers.trex_desktop.enabled"], true);
+  assert.deepEqual(config["mcp_servers.trex_desktop.env"], { TREX_AURA_AGENT: "codex" });
   assert.equal(config["mcp_servers.trex_inbox.command"], inbox["mcp_servers.trex_inbox.command"], "the bound tools preserve the existing inbox server");
   return { command: config["mcp_servers.trex_desktop.command"], args: config["mcp_servers.trex_desktop.args"] };
 }
 function assertBound(h, provider, mode, index = -1) {
   const config = toolConfig(h, provider, index);
   assert.equal(config.command, DESKTOP);
+  if (provider === "claude") assert.deepEqual(config.env, { TREX_AURA_AGENT: "claude" });
   assert.deepEqual(config.args, ["desktop-mcp", "--mode", mode]);
 }
 const send = h => h.session.send("Offline tool request", [], []);
@@ -1059,10 +1061,12 @@ for (const provider of ["claude", "codex"]) test(`${provider}: accessibility gat
   if (provider === "claude") {
     const flags = h.spawns[0].request.flags, config = JSON.parse(flags[flags.indexOf("--mcp-config") + 1]);
     assert.deepEqual(config.mcpServers.trex_a11y.args, ["a11y-mcp", "--mode", "full"]);
+    assert.deepEqual(config.mcpServers.trex_a11y.env, { TREX_AURA_AGENT: "claude" });
     assert.equal(config.mcpServers.trex_desktop, undefined, "it does not replace or enable computer control");
   } else {
     const config = h.writes.find(write => write.method === "thread/start").params.config;
     assert.deepEqual(config["mcp_servers.trex_a11y.args"], ["a11y-mcp", "--mode", "full"]);
+    assert.deepEqual(config["mcp_servers.trex_a11y.env"], { TREX_AURA_AGENT: "codex" });
     assert.equal(config["mcp_servers.trex_a11y.default_tools_approval_mode"], "prompt");
     assert.equal(config["mcp_servers.trex_desktop.enabled"], undefined);
     assert.ok(h.writes.some(write => write.method === "mcpServerStatus/list" && write.params.serverName === "trex_a11y"));

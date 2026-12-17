@@ -858,7 +858,7 @@ impl UiaEngine {
             return;
         }
         if let Ok(rect) = unsafe { element.CurrentBoundingRectangle() } {
-            highlighter.show(rect, label);
+            highlighter.show(rect);
         }
     }
 

@@ -71,7 +71,7 @@ function SubagentChat({ member, session, props, waiting, onBack, onStop }: {
       visible={props.visible} focused={props.focused}
       profileId={member.agent.profileId} profileName={member.agent.profileName} conversationId={member.conversationId}
       terminalOwners={session.terminals ? [{ id: member.id, label: member.name + " · " + TEAM_ROLES[member.role].name, provider: member.agent.provider, session: session.terminals }] : []}
-      toolbar={undefined} itemLabels={undefined} taskPlan={undefined} taskAuthor={member.name} onOpenSubagent={undefined}
+      toolbar={undefined} itemLabels={undefined} controlSources={[]} taskPlan={undefined} taskAuthor={member.name} onOpenSubagent={undefined}
       historyReadOnly planningOnly={!member.canWrite} inputLocked
       emptyState={{ title: "Aún no ha trabajado", description: "Cuando el principal le delegue una tarea, aquí verás todo lo que haga.",
         participants: [{ id: member.id, name: member.name, role: TEAM_ROLES[member.role].name, provider: member.agent.provider, model: member.agent.model, effort: member.agent.effort }] }}
@@ -546,6 +546,10 @@ export default function AgentTeamView(props: Props) {
       return <Runtime key={team.epoch+"-"+member.id} id={member.id} epoch={team.epoch} label={member.name+" · "+TEAM_ROLES[member.role].name} options={options} publish={publish} />;
     })}
     {aggregate?<ChatPanel {...props} visible={props.visible && !subOpen} focused={props.focused && !subOpen} onOpenSubagent={openSubagent} provider={team.master.agent.provider} session={aggregate}
+      controlSources={members.flatMap(member => {
+        const session = sessions[member.id];
+        return session ? [{ id: props.sessionId + "-" + member.id, title: member.name, session, stopGroup: "Pausar equipo" as const }] : [];
+      })}
       profileId={team.master.agent.profileId} profileName={team.master.agent.profileName} conversationId={team.master.conversationId}
       terminalOwners={members.flatMap(member=>{const session=sessions[member.id]?.terminals;return session?[{id:member.id,label:member.name+" · "+TEAM_ROLES[member.role].name,provider:member.agent.provider,session}]:[];})} toolbar={toolbar} itemLabels={labels} taskPlan={taskPlan} taskAuthor={team.master.name+" · Principal"} tasksPaused={paused} historyReadOnly planningOnly={!team.master.canWrite} inputLocked={locked||preparingMessage}
       emptyState={{title:paused?"Tu equipo está en pausa":"Tu equipo está listo",description:paused?"La configuración está guardada. Revisa las cuentas y el historial antes de reanudar.":`Escribe tu idea a ${team.master.name}. Preparará el plan, repartirá las tareas y revisará los resultados contigo.`,

@@ -6,7 +6,7 @@ import { load } from "./ts-loader.mjs";
 
 // Run the actual components, workflow/provider hooks and reducers. Only React's
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
-const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
+const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict"].map(async name => [`../${name}`, await load(name)])));
@@ -119,7 +119,7 @@ function uiModule(name) {
   } }));
   return ui.get(name);
 }
-const uiPaths = new Set(["./PeerReply", "./chat/PatchConflict", "./chat/BrowserMenu","./AgentIcon", "./AgentRoomToolbar", "./Select", "./Icons", "./chat/ChatItems", "./chat/ModelMenu",
+const uiPaths = new Set(["./PeerReply", "./chat/PatchConflict", "./chat/BrowserMenu","./AgentIcon", "./AgentRoomToolbar", "./Select", "./Icons", "./chat/ControlActivity", "./chat/ChatItems", "./chat/ModelMenu",
   "./chat/ComposerSettings", "./chat/UsageMenu", "./chat/SharedFiles", "./ImageViewer", "./chat/QuestionPanel",
   "./chat/Suggestions", "./chat/WorkSummary", "./chat/BranchMenu", "./chat/GitPanel", "./chat/QueuedMessages", "./chat/ComposerPanel", "./chat/BackgroundTerminals", "./chat/TaskPanel", "./chat/MemoryPanel", "./chat/AgentActivity", "./chat/ChatWelcome", "./chat/ChatGreeting", "./AccountUsage", "./AccountSummary", "./chat/PeerSessions", "./chat/ProjectQuestions", "./chat/ProjectChanges"]);
 function environment() {

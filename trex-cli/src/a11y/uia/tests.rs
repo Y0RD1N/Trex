@@ -728,7 +728,7 @@ fn apps_without_scroll_support_get_the_mouse_wheel_as_a_message() {
 fn trex_own_highlight_is_never_listed_as_a_window() {
     let _turn = REAL_WINDOWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let highlighter = super::super::highlight::Highlighter::start().expect("highlight window");
-    highlighter.show(RECT { left: -3000, top: -3000, right: -2900, bottom: -2950 }, "prueba");
+    highlighter.show(RECT { left: -3000, top: -3000, right: -2900, bottom: -2950 });
     sleep(Duration::from_millis(200));
     assert!(top_windows().iter().all(|facts| class_name(facts.0) != HIGHLIGHT_CLASS));
 }

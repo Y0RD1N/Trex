@@ -13,11 +13,10 @@
 //! - **Visor** (control de computadora): una capa por monitor, por encima de
 //!   todo. En reposo no se redibuja; solo hay fotogramas mientras se cierra
 //!   (captura), mientras dura una onda (clic) y al aparecer o irse.
-//! - **Cinta** (control por accesibilidad): cuatro tiras finas y una etiqueta
-//!   colocadas justo encima de la ventana controlada en el orden de ventanas (no
-//!   encima de todo), que la siguen al moverla. La cinta avanza a saltos de
-//!   100 ms; al esperar se para.
-use super::paint::{bump, ease_out, paint_disc, paint_outline, paint_ring, paint_segment, settle_label, Canvas, Corner, Dashes, Palette, Rgb, Tape, TapeField, Track};
+//! - **Accesibilidad**: cuatro tiras finas y una etiqueta que se mantienen
+//!   justo sobre su ventana y la siguen al moverla.
+mod anchor;
+use super::paint::{bump, ease_out, paint_ring, Canvas, Corner, Dashes, Palette, Rgb, Tape, TapeField, Track};
 use super::Command;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,8 +27,8 @@ use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POI
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, EnumDisplayMonitors, GdiFlush, GetMonitorInfoW, GetTextExtentPoint32W,
-    GetTextFaceW, MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, TextOutW, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, FF_MODERN, FIXED_PITCH, HBITMAP, HDC, HFONT, HGDIOBJ, HMONITOR,
+    MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, TextOutW, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, DEFAULT_PITCH, HBITMAP, HDC, HFONT, HGDIOBJ, HMONITOR,
     MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -55,20 +54,18 @@ const VISOR_LEAVE: Duration = Duration::from_millis(400);
 const VISOR_LOOK: Duration = Duration::from_millis(420);
 const VISOR_FLASH: Duration = Duration::from_millis(550);
 const VISOR_RIPPLE: Duration = Duration::from_millis(700);
-const VISOR_INSET: f32 = 12.0;
-const VISOR_RADIUS: f32 = 22.0;
-const VISOR_ARM: f32 = 84.0;
-const VISOR_PINCH: f32 = 12.0;
+const VISOR_INSET: f32 = 5.0;
+const VISOR_RADIUS: f32 = 16.0;
+const VISOR_ARM: f32 = 40.0;
+const VISOR_PINCH: f32 = 4.0;
 const VISOR_AWAY: f32 = 26.0;
 const RIPPLE_RADIUS: f32 = 26.0;
 
 // Cinta.
 const TAPE_ENTER: Duration = Duration::from_millis(250);
 const TAPE_LEAVE: Duration = Duration::from_millis(400);
-const TAPE_OFFSET: f32 = 5.0;
+const TAPE_OFFSET: f32 = 4.0;
 const WINDOW_CORNER: f32 = 8.0;
-const TAPE_PERIOD: f32 = 30.0;
-const TAPE_ADVANCE: f32 = 2.0;
 
 static QUEUE: Mutex<Vec<Command>> = Mutex::new(Vec::new());
 static HOST: OnceLock<Option<isize>> = OnceLock::new();
@@ -330,35 +327,22 @@ impl Drop for Layer {
 /// luego se le da su opacidad con `settle_label`.
 struct Fonts {
     cache: HashMap<(i32, i32), HFONT>,
-    /// Cascadia Mono viene con Windows 11; si no está, Consolas.
-    cascadia: Option<bool>,
 }
 
 impl Fonts {
-    fn create(face: PCWSTR, size: i32, weight: i32) -> HFONT {
-        let pitch = u32::from(FIXED_PITCH.0) | u32::from(FF_MODERN.0);
-        unsafe { CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, pitch, face) }
+    fn get(&mut self, size: i32, weight: i32) -> HFONT {
+        *self.cache.entry((size, weight)).or_insert_with(|| unsafe {
+            CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY, u32::from(DEFAULT_PITCH.0), w!("Segoe UI"))
+        })
     }
+}
 
-    fn get(&mut self, dc: HDC, size: i32, weight: i32) -> HFONT {
-        if let Some(font) = self.cache.get(&(size, weight)) {
-            return *font;
+impl Drop for Fonts {
+    fn drop(&mut self) {
+        for font in self.cache.values() {
+            unsafe { let _ = DeleteObject((*font).into()); }
         }
-        let cascadia = *self.cascadia.get_or_insert_with(|| {
-            let probe = Self::create(w!("Cascadia Mono"), size, weight);
-            let mut name = [0u16; 64];
-            let length = unsafe {
-                let previous = SelectObject(dc, probe.into());
-                let length = GetTextFaceW(dc, Some(&mut name));
-                SelectObject(dc, previous);
-                let _ = DeleteObject(probe.into());
-                length
-            };
-            String::from_utf16_lossy(&name[..length.clamp(0, 64) as usize]).trim_end_matches('\0').eq_ignore_ascii_case("Cascadia Mono")
-        });
-        let font = Self::create(if cascadia { w!("Cascadia Mono") } else { w!("Consolas") }, size, weight);
-        self.cache.insert((size, weight), font);
-        font
     }
 }
 
@@ -420,17 +404,6 @@ struct Strip {
     field: Option<TapeField>,
 }
 
-/// Cómo se dibujó la etiqueta: si no cambia, solo se mueve.
-#[derive(Clone, PartialEq)]
-struct TagLook {
-    label: String,
-    waiting: bool,
-    scale: f32,
-    palette: Palette,
-    below: bool,
-    size: (i32, i32),
-}
-
 struct Cinta {
     target: HWND,
     strips: Vec<Strip>,
@@ -442,12 +415,10 @@ struct Cinta {
     last: Instant,
     waiting: bool,
     label: String,
-    phase: f32,
-    pulse: Option<(f32, Instant)>,
     motion: bool,
     next_step: Instant,
     drawn: Option<Drawn>,
-    tag_look: Option<TagLook>,
+    mark: u8,
     hidden: bool,
 }
 
@@ -457,7 +428,6 @@ struct Drawn {
     frame: RECT,
     zoomed: bool,
     scale: f32,
-    phase: f32,
     waiting: bool,
     label: String,
     accent: Palette,
@@ -466,7 +436,8 @@ struct Drawn {
 struct State {
     host: HWND,
     module: HINSTANCE,
-    palette: Palette,
+    screen_palette: Palette,
+    window_palette: Palette,
     visor: Option<Visor>,
     tapes: Vec<Cinta>,
     foreground_hook: Option<HWINEVENTHOOK>,
@@ -481,11 +452,12 @@ impl State {
         Self {
             host,
             module,
-            palette: Palette::from_accent(super::accent()),
+            screen_palette: Palette::from_accent(super::control_color(false)),
+            window_palette: Palette::from_accent(super::control_color(true)),
             visor: None,
             tapes: Vec::new(),
             foreground_hook: None,
-            fonts: Fonts { cache: HashMap::new(), cascadia: None },
+            fonts: Fonts { cache: HashMap::new() },
             timer: None,
             unsupported: false,
         }
@@ -495,7 +467,6 @@ impl State {
         if self.unsupported {
             return;
         }
-        self.palette = Palette::from_accent(super::accent());
         let now = Instant::now();
         match command {
             Command::ScreenLook { label } => {
@@ -516,25 +487,25 @@ impl State {
                 if let Some(tape) = self.tape_mut(window, now) {
                     tape.waiting = false;
                     tape.label = "lee la ventana".into();
-                    tape.pulse = Some((2.0, now + Duration::from_millis(500)));
+
                 }
             }
             Command::WindowAct { window, label } => {
                 if let Some(tape) = self.tape_mut(window, now) {
                     if let Some(label) = label {
                         tape.label = label;
-                    } else if tape.waiting {
-                        tape.label = "sigue".into();
+                    } else {
+                        tape.label = "actúa".into();
                     }
                     tape.waiting = false;
-                    tape.pulse = Some((3.0, now + Duration::from_millis(650)));
+
                 }
             }
             Command::WindowWait { window } => {
                 if let Some(tape) = self.tape_mut(window, now) {
                     tape.waiting = true;
-                    tape.label = "espera: estás usando la ventana".into();
-                    tape.pulse = None;
+                    tape.label = "en espera".into();
+
                 }
             }
         }
@@ -618,12 +589,10 @@ impl State {
                     last: now,
                     waiting: false,
                     label: String::new(),
-                    phase: 0.0,
-                    pulse: None,
                     motion: true,
                     next_step: now,
                     drawn: None,
-                    tag_look: None,
+                    mark: 0,
                     hidden: false,
                 });
                 self.tapes.len() - 1
@@ -652,12 +621,12 @@ impl State {
             if visor.leaving.is_some_and(|leaving| now.saturating_duration_since(leaving) >= VISOR_LEAVE) {
                 self.visor = None;
             } else {
-                let animating = paint_visor(visor, &self.palette, &mut self.fonts, now);
+                let animating = paint_visor(visor, &self.screen_palette, &mut self.fonts, now);
                 soon(if animating { FRAME } else { IDLE.saturating_sub(now.saturating_duration_since(visor.last)).max(FRAME) });
             }
         }
 
-        let palette = self.palette;
+        let palette = self.window_palette;
         let mut index = 0;
         while index < self.tapes.len() {
             let tape = &mut self.tapes[index];
@@ -700,7 +669,7 @@ impl State {
 
     /// La ventana controlada se movió: la cinta va con ella al momento.
     fn follow(&mut self, hwnd: HWND) {
-        let palette = self.palette;
+        let palette = self.window_palette;
         let now = Instant::now();
         for tape in self.tapes.iter_mut().filter(|tape| tape.target == hwnd) {
             paint_tape(tape, &palette, &mut self.fonts, now, true);
@@ -783,19 +752,16 @@ fn paint_visor(visor: &mut Visor, palette: &Palette, fonts: &mut Fonts, now: Ins
         if !monitor.layer.ensure(width, height) {
             continue;
         }
-        let dc = monitor.layer.dc;
         let away = if visor.motion { -VISOR_AWAY * s * (1.0 - presence) } else { 0.0 };
         let shift = away + VISOR_PINCH * s * pinch;
         let inset = VISOR_INSET * s;
         let (w, h) = (width as f32, height as f32);
-        let track = Track { left: inset, top: inset, right: w - inset, bottom: h - inset, radius: VISOR_RADIUS * s };
         let mut canvas = monitor.layer.canvas();
         canvas.clear();
-        paint_outline(&mut canvas, &track, (0.75 * s).max(0.6), palette.accent, 0.3 + 0.65 * flash);
         let corners = [(inset, inset, 1.0, 1.0), (w - inset, inset, -1.0, 1.0), (w - inset, h - inset, -1.0, -1.0), (inset, h - inset, 1.0, -1.0)];
         for (x, y, inward_x, inward_y) in corners {
             let corner = Corner { x: x + inward_x * shift, y: y + inward_y * shift, inward_x, inward_y };
-            corner.paint(&mut canvas, VISOR_RADIUS * s, VISOR_ARM * s, 2.5 * s, 4.5 * s, palette.accent, palette);
+            corner.paint(&mut canvas, VISOR_RADIUS * s, VISOR_ARM * s, (1.25 + flash * 0.55) * s, 2.0 * s, palette.accent, palette);
         }
         for ((x, y), at) in &visor.ripples {
             let (local_x, local_y) = (x - monitor.rect.left, y - monitor.rect.top);
@@ -808,27 +774,14 @@ fn paint_visor(visor: &mut Visor, palette: &Palette, fonts: &mut Fonts, now: Ins
             } else {
                 (RIPPLE_RADIUS * s * 0.7, if t < 0.6 { 1.0 } else { 0.0 })
             };
-            paint_ring(&mut canvas, (local_x as f32 + 0.5, local_y as f32 + 0.5), radius, 1.75 * s, 3.0 * s, alpha, palette);
+            paint_ring(&mut canvas, (local_x as f32 + 0.5, local_y as f32 + 0.5), radius, 1.1 * s, 1.9 * s, alpha, palette);
         }
         drop(canvas);
-        // La etiqueta corta la línea de arriba, centrada.
         if !visor.label.is_empty() {
-            let size = (13.0 * s).round() as i32;
-            let bold = fonts.get(dc, size, 600);
-            let regular = fonts.get(dc, size, 400);
-            let lead = wide("trex › ");
-            let text = wide(&visor.label);
-            let (lead_w, line_h) = measure(dc, bold, &lead);
-            let (text_w, _) = measure(dc, regular, &text);
-            let (pad_x, pad_y) = ((10.0 * s).round() as i32, (5.0 * s).round() as i32);
-            let box_w = lead_w + text_w + 2 * pad_x;
-            let box_h = line_h + 2 * pad_y;
-            let left = (width - box_w) / 2;
-            let top = ((inset - box_h as f32 / 2.0).round() as i32).max((2.0 * s) as i32);
-            let area = [left as f32, top as f32, (left + box_w) as f32, (top + box_h) as f32];
-            monitor.layer.canvas().fill_box(area, 0.0, palette.label_back, 1.0);
-            write(dc, left + pad_x, top + pad_y, &[(bold, palette.label_text, &lead), (regular, palette.label_text, &text)]);
-            settle_label(&mut monitor.layer.canvas(), area, 7.0 * s, 0.88);
+            let badge = anchor::Badge::new(fonts, monitor.layer.dc, s, false, &visor.label, width);
+            // Una tecla sin onda ni captura no vuelve a despertar al visor.
+            let mark = anchor::scratch(visor.motion && animating, now.saturating_duration_since(visor.last));
+            badge.paint(&mut monitor.layer, ((width - badge.width) / 2, (16.0 * s).round() as i32), palette.accent, mark);
         }
         monitor.layer.present((monitor.rect.left, monitor.rect.top), presence);
     }
@@ -922,20 +875,21 @@ fn paint_tape(tape: &mut Cinta, palette: &Palette, fonts: &mut Fonts, now: Insta
     let scale = monitor_scale(monitor);
     let zoomed = unsafe { IsZoomed(tape.target) }.as_bool();
 
-    // Avanza a saltos de 100 ms; quieta mientras espera o sin animaciones.
     if !moved && now >= tape.next_step {
         tape.next_step = now + STEP;
-        if tape.pulse.is_some_and(|(_, until)| now >= until) {
-            tape.pulse = None;
-        }
-        let speed = if tape.waiting || !tape.motion { 0.0 } else { tape.pulse.map_or(1.0, |(speed, _)| speed) };
-        tape.phase = (tape.phase + speed * TAPE_ADVANCE * scale) % 100_000.0;
     }
-
-    let drawn = Drawn { frame, zoomed, scale, phase: tape.phase, waiting: tape.waiting, label: tape.label.clone(), accent: *palette };
+    let mark = if tape.waiting { 0 } else { anchor::scratch(tape.motion, now.saturating_duration_since(tape.last)) };
+    let drawn = Drawn { frame, zoomed, scale, waiting: tape.waiting, label: tape.label.clone(), accent: *palette };
     let changed = tape.drawn.as_ref() != Some(&drawn);
+    let tag_changed = changed || mark != tape.mark;
     if changed {
-        draw_tape(tape, &drawn, palette, fonts, monitor);
+        draw_tape(tape, &drawn, palette);
+    }
+    if tag_changed {
+        tape.mark = mark;
+        anchor::place(tape, &drawn, fonts, monitor);
+    }
+    if changed {
         tape.drawn = Some(drawn);
     }
     if changed || fading || moved {
@@ -943,6 +897,8 @@ fn paint_tape(tape: &mut Cinta, palette: &Palette, fonts: &mut Fonts, now: Insta
             let position = strip.layer.position;
             strip.layer.present(position, presence);
         }
+    }
+    if tag_changed || fading || moved {
         let position = tape.tag.position;
         tape.tag.present(position, presence);
     }
@@ -950,7 +906,7 @@ fn paint_tape(tape: &mut Cinta, palette: &Palette, fonts: &mut Fonts, now: Insta
     fading
 }
 
-fn draw_tape(tape: &mut Cinta, drawn: &Drawn, palette: &Palette, fonts: &mut Fonts, monitor: HMONITOR) {
+fn draw_tape(tape: &mut Cinta, drawn: &Drawn, palette: &Palette) {
     let s = drawn.scale;
     let frame = drawn.frame;
     // Maximizada, la cinta va por dentro (por fuera quedaría fuera de la pantalla).
@@ -963,9 +919,9 @@ fn draw_tape(tape: &mut Cinta, drawn: &Drawn, palette: &Palette, fonts: &mut Fon
         bottom: frame.bottom as f32 + offset,
         radius: corner,
     };
-    let (line_half, keyline_half) = (2.5 * s, 4.0 * s);
-    let tape_shape = Tape { track, dashes: Dashes::fit(track.length(), TAPE_PERIOD * s, 0.56), line_half, keyline_half, phase: drawn.phase };
-    let line = if drawn.waiting { palette.idle } else { palette.accent };
+    let (line_half, keyline_half) = (0.8 * s, 1.55 * s);
+    let tape_shape = Tape { track, dashes: Dashes { period: 1.0, on: 1.0 }, line_half, keyline_half, phase: 0.0 };
+    let line = if drawn.waiting { anchor::IDLE } else { palette.accent };
     let band = keyline_half + 1.5;
     let radius = track.radius;
     let (left, top, right, bottom) = (track.left - band, track.top - band, track.right + band, track.bottom + band);
@@ -993,62 +949,4 @@ fn draw_tape(tape: &mut Cinta, drawn: &Drawn, palette: &Palette, fonts: &mut Fon
         }
         strip.layer.position = (x0, y0);
     }
-    draw_tag(tape, &track, drawn, palette, fonts, monitor);
-}
-
-/// La etiqueta de campo: cuelga de la cinta por debajo, a la derecha.
-fn draw_tag(tape: &mut Cinta, track: &Track, drawn: &Drawn, palette: &Palette, fonts: &mut Fonts, monitor: HMONITOR) {
-    let s = drawn.scale;
-    let dc = tape.tag.dc;
-    let size = (12.0 * s).round() as i32;
-    let bold = fonts.get(dc, size, 700);
-    let regular = fonts.get(dc, size, 400);
-    let lead = wide("trex");
-    let text = wide(&format!(" · {}", drawn.label));
-    let (pad_left, pad_right, pad_y) = ((22.0 * s).round() as i32, (10.0 * s).round() as i32, (4.0 * s).round() as i32);
-    let string = (12.0 * s).round() as i32;
-    // Medir solo cuando cambia lo que dice: en cada paso de la cinta no se toca.
-    let same_text = tape.tag_look.as_ref().filter(|look| look.label == drawn.label && look.waiting == drawn.waiting && look.scale == s && look.palette == *palette);
-    let (body_w, height) = match same_text {
-        Some(look) => look.size,
-        None => {
-            let (lead_w, line_h) = measure(dc, bold, &lead);
-            let (text_w, _) = measure(dc, regular, &text);
-            (pad_left + lead_w + text_w + pad_right, string + line_h + 2 * pad_y + 1)
-        }
-    };
-    let body_h = height - string - 1;
-    let tape_y = track.bottom.round() as i32;
-    let x = (track.right - 18.0 * s).round() as i32 - body_w;
-    // Debajo de la ventana si cabe en el área de trabajo; si no, dentro, sobre la cinta.
-    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let work_bottom = if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() { info.rcWork.bottom } else { i32::MAX };
-    let below = !drawn.zoomed && tape_y + height <= work_bottom;
-    let y = if below { tape_y } else { tape_y - height };
-    let look = TagLook { label: drawn.label.clone(), waiting: drawn.waiting, scale: s, palette: *palette, below, size: (body_w, height) };
-    if tape.tag_look.as_ref() == Some(&look) && !tape.tag.bits.is_null() {
-        tape.tag.position = (x, y);
-        return;
-    }
-    tape.tag_look = Some(look);
-    if !tape.tag.ensure(body_w, height) {
-        tape.tag.release_bitmap();
-        tape.tag.hide();
-        return;
-    }
-    let body_top = if below { string } else { 0 };
-    let body = [0.0, body_top as f32, body_w as f32, (body_top + body_h) as f32];
-    let back = if drawn.waiting { palette.idle } else { palette.accent };
-    let mut canvas = tape.tag.canvas();
-    canvas.clear();
-    canvas.fill_box(body, 0.0, back, 1.0);
-    drop(canvas);
-    write(dc, pad_left, body_top + pad_y, &[(bold, palette.ink, &lead), (regular, palette.ink, &text)]);
-    let mut canvas = tape.tag.canvas();
-    settle_label(&mut canvas, body, 7.0 * s, 1.0);
-    let eyelet = ((11.0 * s).round() + 0.5, body_top as f32 + body_h as f32 / 2.0);
-    let tape_local = if below { 0.0 } else { height as f32 };
-    paint_segment(&mut canvas, (eyelet.0, tape_local), eyelet, 0.75 * s, palette.ink, 0.75);
-    paint_disc(&mut canvas, eyelet, 3.5 * s, back.mix(Rgb(0, 0, 0), 0.4), 1.0);
-    tape.tag.position = (x, y);
 }

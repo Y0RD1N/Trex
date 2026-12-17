@@ -604,6 +604,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         inboxConfigRef.current = { ...inboxConfigForShell(config, shell) };
         if (desktop) Object.assign(inboxConfigRef.current, {
           "mcp_servers.trex_desktop.command": desktop.command, "mcp_servers.trex_desktop.args": desktop.args,
+          "mcp_servers.trex_desktop.env": { TREX_AURA_AGENT: "codex" },
           "mcp_servers.trex_desktop.enabled": true, "mcp_servers.trex_desktop.required": true,
           "mcp_servers.trex_desktop.tool_timeout_sec": 120,
           "mcp_servers.trex_desktop.default_tools_approval_mode": bindingMode === "full" ? "approve" : "prompt",
@@ -617,6 +618,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         });
         if (a11y) Object.assign(inboxConfigRef.current, {
           [`mcp_servers.${A11Y_SERVER}.command`]: a11y.command, [`mcp_servers.${A11Y_SERVER}.args`]: a11y.args,
+          [`mcp_servers.${A11Y_SERVER}.env`]: { TREX_AURA_AGENT: "codex" },
           [`mcp_servers.${A11Y_SERVER}.enabled`]: true, [`mcp_servers.${A11Y_SERVER}.required`]: true,
           [`mcp_servers.${A11Y_SERVER}.tool_timeout_sec`]: 120,
           [`mcp_servers.${A11Y_SERVER}.default_tools_approval_mode`]: bindingMode === "full" ? "approve" : "prompt",

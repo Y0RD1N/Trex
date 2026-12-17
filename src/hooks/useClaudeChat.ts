@@ -502,7 +502,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         if (callbacks.current.peerReply) flags.push("--strict-mcp-config", "--no-session-persistence", "--tools", "Read,Glob,Grep");
         if (desktop || a11y || apps || teamConfig || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: {
           ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}),
-          ...(desktop ? { trex_desktop: desktop } : {}), ...(a11y ? { [A11Y_SERVER]: a11y } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}), ...(teamConfig ? { trex_team: { command: teamConfig.command, args: teamConfig.args, timeout: 1900000 } } : {}),
+          ...(desktop ? { trex_desktop: { ...desktop, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(a11y ? { [A11Y_SERVER]: { ...a11y, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}), ...(teamConfig ? { trex_team: { command: teamConfig.command, args: teamConfig.args, timeout: 1900000 } } : {}),
         } }));
         if (teamConfig) flags.push("--allowedTools", TEAM_TOOLS.map(name => `mcp__${TEAM_SERVER}__${name}`).join(","));
         // Looking at Blender changes nothing: only code execution, opening and undo go through the permission prompt.
@@ -679,7 +679,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       if (accessEnabled && chosenMode && ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"].includes(chosenMode)
         && !flags.includes("--permission-mode") && !(chosenMode === "bypassPermissions" && /(^|\s)--restricted(\s|=|$)/.test(profileArgs ?? ""))) flags.push("--permission-mode", chosenMode);
       const chrome = chromeAvailable() ? await whileCurrent(connectChrome(sessionId, chosenMode, planningOnly, shell, { label: callbacks.current.chatLabel, cwd }), request.signal) : null;
-      if (desktop || a11y || apps || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: { ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}), ...(desktop ? { trex_desktop: desktop } : {}), ...(a11y ? { [A11Y_SERVER]: a11y } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}) } }));
+      if (desktop || a11y || apps || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: { ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}), ...(desktop ? { trex_desktop: { ...desktop, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(a11y ? { [A11Y_SERVER]: { ...a11y, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}) } }));
       if (apps) flags.push("--allowedTools", appToolsFor(wantApps).read.map(name => `mcp__${APPS_SERVER}__${name}`).join(","));
       browserBoundMode.current = accessEnabled ? browserMode(chosenMode, planningOnly) : null;
       if (point) flags.push("--resume-session-at", point, "--fork-session");

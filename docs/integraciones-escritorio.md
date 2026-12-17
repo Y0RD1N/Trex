@@ -93,22 +93,23 @@ referencias y los límites de cada lote. Puedes enviar más lotes en el mismo ch
 
 ### Visor en pantalla (Windows)
 
-Mientras Trex controla el equipo, la pantalla lleva un visor: cuatro esquinas
-del color del acento de Ajustes, unidas por una línea fina, y una etiqueta
-arriba al centro con lo que hace («trex › mira la pantalla», «clic», «escribe»).
-Las esquinas se cierran un instante cada vez que Trex captura la pantalla, y
-cada clic o arrastre deja una onda donde ocurre. En reposo no se redibuja.
-Aparece en todos los monitores con la primera captura o entrada y se va sola
-tras 30 s sin acciones.
+Anclajes identifica al agente, su modo y la acción en curso. En escritorio,
+cuatro esquinas turquesa y una etiqueta centrada arriba señalan el uso de la
+pantalla. Los clics y arrastres dejan una onda breve. En accesibilidad, el
+indicador ámbar va unido a la ventana correspondiente. Ambos pueden verse a
+la vez. El arañazo de Trex se dibuja al actuar y queda quieto en reposo.
+Los indicadores se retiran tras 30 segundos sin actividad.
 
 Son capas que no reciben clics ni foco, no salen en la barra de tareas y se
 excluyen de las capturas (`WDA_EXCLUDEFROMCAPTURE`, Windows 10 2004 o
 posterior): ni el modelo ni la comparación de capturas tras cada entrada las
 ven. Si Windows no permite excluirlas, no se dibuja nada. Con los efectos de
 animación de Windows apagados, el visor no se desliza ni se cierra: solo cambia
-de brillo. El acento llega con `--accent #rrggbb` (servidores MCP) o
-`TREX_ACCENT` (Trex CLI); sin él se usa el rosa por defecto. El código está en
-`trex-cli/src/aura/` (dibujo en `paint.rs`, ventanas en `win.rs`).
+de brillo. Los procesos iniciados por la app usan un identificador de proveedor fijo
+(`TREX_AURA_AGENT`), sin enviar títulos de chat a Windows. Las ejecuciones
+independientes del CLI admiten un acento explícito con `--accent #rrggbb` o
+`TREX_ACCENT`. El dibujo y la posición de las etiquetas están en
+`trex-cli/src/aura/win/anchor.rs`.
 
 ### Diagnóstico y acciones de Windows
 
@@ -297,17 +298,13 @@ Va dentro de `trex-agent` (`trex-cli/src/a11y/`), sin dependencias externas:
   no se listan;
 - abrir una app que reutiliza su ventana (el Bloc de notas con pestañas) se
   detecta por el cambio de título, sin esperar a una ventana nueva;
-- la ventana que maneja lleva una cinta: un trazo discontinuo del color del
-  acento a su alrededor, con una etiqueta que cuelga abajo a la derecha
-  («trex · escribe»). Avanza a saltos de 100 ms mientras trabaja, más deprisa
-  al actuar, y se para en gris mientras espera a que la persona deje de usar
-  la ventana. Va justo encima de esa ventana en el orden de ventanas (lo que la
-  persona tenga delante la tapa), la sigue al moverla o cambiar su tamaño, se
-  oculta si se minimiza y se va tras 30 s sin acciones. Un paso cuesta unos
-  0,5 ms con una ventana maximizada a 1920 × 1200;
-- además, un marco del color del acento con la etiqueta «Trex · acción» marca
-  durante un instante el elemento en el que actúa. Ni la cinta ni el marco
-  reciben clics o foco, ni salen en las capturas;
+- el marco ámbar sigue a la ventana y queda detrás de las que la tapan. La
+  etiqueta va encima si hay espacio, debajo o en el borde inferior interior
+  si está maximizada. Cuando la persona usa la ventana, aparece «En espera»
+  con el símbolo de pausa en gris. Al minimizar la ventana se oculta;
+- el elemento sobre el que se actúa recibe un breve contorno redondeado.
+  Tanto el marco como la etiqueta dejan pasar los clics y se excluyen de las
+  capturas;
 - los botones clásicos (Win32 y WinForms) reciben el clic como mensaje
   encolado, igual que el de un ratón, así que un diálogo modal no bloquea la
   pasarela; el resto de acciones que podrían esperar corren en otro hilo con
@@ -332,8 +329,10 @@ Va dentro de `trex-agent` (`trex-cli/src/a11y/`), sin dependencias externas:
 
 En el chat, las acciones se leen en castellano («Escribió 1043 caracteres»,
 «Abrió notepad») con la marca «verificado» cuando la aplicación conservó el
-cambio, y mientras el agente maneja una aplicación el aviso de trabajo dice
-«Manejando notepad…» con un botón «Detener».
+cambio. El chat muestra una fila por agente activo del mismo proyecto con el
+modo, la acción y la duración del turno. «Detener» interrumpe esa sesión.
+En los equipos y flujos coordinados, «Pausar equipo» y «Detener flujo» conservan
+el alcance de la pausa conjunta. Esc sigue actuando en el chat actual.
 
 Las pruebas manejan una ventana Win32 real del propio proceso (fuera de la
 pantalla y sin activarse): valores, casillas, desplegables, elementos y

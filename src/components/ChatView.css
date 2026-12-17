@@ -2549,27 +2549,72 @@ pre.chat-ask-preview-body {
 }
 @media (prefers-reduced-motion: reduce) { .chat-side.is-open { animation: none; } }
 
-/* El agente está manejando tus aplicaciones (control por accesibilidad): el
-   aviso lo dice y deja detenerlo con un clic, además de con Esc. */
-.chat-working.is-controlling .chat-working-label { color: var(--text); }
-.chat-working-stop {
+/* Anclajes. Los colores siguen el mecanismo de control, como en Windows. */
+.chat-control-activity {
+  --control-desktop: #6ad3be;
+  --control-window: #ffba82;
+  container-type: inline-size;
+  min-width: 0;
+}
+:root[data-theme="light"] .chat-control-activity {
+  --control-desktop: #006e5e;
+  --control-window: #995113;
+}
+.chat-control {
+  --control-tone: var(--control-desktop);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+}
+.chat-control.is-window { --control-tone: var(--control-window); }
+.chat-control.is-waiting { --control-tone: var(--text-muted); }
+.chat-control .activity-mark, .chat-control-mode { color: var(--control-tone); }
+.chat-control strong, .chat-control-action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.chat-control strong { flex-shrink: 0; max-width: 28%; color: var(--text); font-weight: var(--fw-semibold); }
+.chat-control-action { padding-left: 10px; border-left: 1px solid var(--border); }
+.chat-control-mode, .chat-working-stop {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1-5);
-  margin-left: auto;
-  padding: var(--sp-1) var(--sp-2-5);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-pill);
-  background: var(--danger-bg);
-  color: var(--danger-text);
-  font: inherit;
-  font-size: var(--fs-xs);
+  flex: none;
+  gap: 6px;
   font-weight: var(--fw-medium);
-  cursor: pointer;
-  transition: background-color var(--t), border-color var(--t);
 }
-.chat-working-stop:hover { border-color: var(--danger); }
+.chat-control .chat-working-time { margin-left: auto; font-size: var(--fs-sm); white-space: nowrap; }
+.chat-working-stop {
+  margin-left: auto;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.chat-working-time + .chat-working-stop { margin-left: 0; }
+.chat-working-stop:hover { background: var(--danger-bg); color: var(--danger-text); }
 .chat-working-stop:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+@container (max-width: 530px) {
+  .chat-control { gap: 7px; flex-wrap: wrap; }
+  .chat-control-action { order: 1; flex-basis: 100%; border: none; padding-left: 19px; }
+}
+@container (max-width: 415px) {
+  .chat-control .chat-working-time, .chat-working-stop span:not(.stop-group) { display: none; }
+  .chat-control .chat-working-stop { margin-left: auto; }
+}
+@container (max-width: 305px) {
+  .chat-control { column-gap: 5px; }
+  .chat-control strong { max-width: 23%; }
+  .chat-control-mode { font-size: var(--fs-xs); gap: 4px; }
+}
 .chat-tool-verified {
   display: inline-flex;
   align-items: center;

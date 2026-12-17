@@ -573,6 +573,11 @@ export default function AgentRoomView(props: AgentRoomViewProps) {
         label={`${participant.agent.profileName ?? participant.agent.provider} · ${role === "planner" ? "planificación" : "ejecución"}`} />;
     })}
     {aggregate ? <ChatPanel {...props} provider={room[room.active].agent.provider} profileId={room[room.active].agent.profileId}
+      controlSources={ROLES.flatMap(role => {
+        const session = sessions[role];
+        return session ? [{ id: props.sessionId + "-" + role, title: role === "planner" ? "Planificación" : "Implementación",
+          session, stopGroup: "Detener flujo" as const }] : [];
+      })}
       profileName={room[room.active].agent.profileName} conversationId={room[room.active].conversationId}
       terminalOwners={ROLES.flatMap(role=>{const session=sessions[role]?.terminals;return session?[{id:role,label:room[role].agent.profileName+" · "+(role==="planner"?"Planificación":"Implementación"),provider:room[role].agent.provider,session}]:[];})} session={aggregate} toolbar={toolbar} composerLead={composerLead} itemLabels={itemLabels} taskPlan={roomTaskPlan} taskAuthor={roomTaskPlan[0]?.owner ?? room[room.active].agent.profileName} inputLocked={lock}
       emptyState={{title:"Tu flujo está listo",description:"Escribe tu idea en este chat. Primero se preparará el plan y después el ejecutor lo implementará; aquí podrás conversar con ambos.",

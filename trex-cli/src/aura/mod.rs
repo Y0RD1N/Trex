@@ -1,14 +1,8 @@
 //! El aura: lo que se ve en la pantalla mientras trex controla el equipo.
 //!
-//! - Con el **control de computadora** (capturas y ratón y teclado reales) se
-//!   marca toda la pantalla con el **visor**: cuatro esquinas que se cierran
-//!   cuando trex mira la pantalla y una onda donde hace clic.
-//! - Con el **control por accesibilidad** solo se marca la ventana que maneja,
-//!   con la **cinta**: un trazo discontinuo alrededor que avanza mientras
-//!   trabaja y se para cuando espera a que la persona deje de usar la ventana.
-//!
-//! Ambos usan el acento de Ajustes (`--accent` o `TREX_ACCENT`), se van solos
-//! tras 30 s sin acciones, no reciben clics ni foco y nunca salen en las
+//! Anclajes distingue el puntero del escritorio (turquesa) de la ventana
+//! de accesibilidad (ámbar). La acción y el proveedor se ven en una etiqueta
+//! sin datos del chat. Las capas desaparecen tras 30 s sin acciones, no reciben clics ni foco y nunca salen en las
 //! capturas. Solo hay aura en Windows: en Wayland no se puede dibujar sobre
 //! otras ventanas.
 //!
@@ -41,6 +35,35 @@ pub fn accent() -> Rgb {
         return color;
     }
     std::env::var("TREX_ACCENT").ok().and_then(|hex| Rgb::parse(&hex)).unwrap_or(DEFAULT_ACCENT)
+}
+
+// Los servidores MCP viven en procesos separados. Nunca se dibuja texto libre
+// del entorno (nombres de perfiles, rutas o títulos privados).
+#[cfg(any(windows, test))]
+fn provider(code: &str) -> Option<&'static str> {
+    match code {
+        "claude" => Some("Claude"),
+        "codex" => Some("Codex"),
+        "trex" => Some("Trex CLI"),
+        "antigravity" => Some("Antigravity"),
+        "gemini" => Some("Gemini Live"),
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn agent() -> Option<&'static str> {
+    static NAME: std::sync::OnceLock<Option<&str>> = std::sync::OnceLock::new();
+    *NAME.get_or_init(|| provider(&std::env::var("TREX_AURA_AGENT").unwrap_or_default()))
+}
+
+#[cfg(windows)]
+pub(crate) fn control_color(window: bool) -> Rgb {
+    // Mantiene el color explícito de quienes ejecutan el CLI por su cuenta.
+    if agent().is_none() && (ACCENT.lock().is_ok_and(|c| c.is_some()) || std::env::var_os("TREX_ACCENT").is_some()) {
+        return accent();
+    }
+    if window { Rgb(0xff, 0xc1, 0x87) } else { Rgb(0x75, 0xe3, 0xcc) }
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -103,6 +126,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_known_agents_appear_in_the_badge() {
+        assert_eq!(provider("claude"), Some("Claude"));
+        assert_eq!(provider("codex"), Some("Codex"));
+        assert_eq!(provider("codex\nprivate"), None);
+    }
+
+    #[test]
     fn the_accent_falls_back_to_the_app_default() {
         assert!(!set_accent("naranja"));
         assert!(set_accent("#4fb8a3"));
@@ -122,12 +152,11 @@ mod tests {
         screen_look("mira la pantalla");
         std::thread::sleep(Duration::from_millis(900));
         let during = monitor.capture_image().unwrap();
-        // El brazo izquierdo de la esquina de arriba pasa por x = 12 (a 100 %), de y = 34 a 96:
-        // si la captura lo viera, esos píxeles serían del ocre exacto.
-        let ocre = [0xdc_u8, 0xaa, 0x4a];
-        let painted = (40..90).filter(|y| {
-            let pixel = during.get_pixel(12, *y).0;
-            pixel.iter().zip(ocre).all(|(got, want)| got.abs_diff(want) <= 6)
+        let scale = monitor.scale_factor().unwrap_or(1.0);
+        let Rgb(r, g, b) = control_color(false);
+        let painted = (24..39).filter(|y| {
+            let pixel = during.get_pixel((5.0 * scale) as u32, (*y as f32 * scale) as u32).0;
+            pixel.iter().zip([r, g, b]).all(|(got, want)| got.abs_diff(want) <= 6)
         });
         assert_eq!(painted.count(), 0, "the visor never shows up in a capture");
         screen_act("clic", Some((monitor.x().unwrap() + 400, monitor.y().unwrap() + 300)));

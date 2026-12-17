@@ -84,6 +84,7 @@ impl Client {
     async fn start(path: &std::path::Path) -> Result<Self, ()> {
         let mut child = Command::new(path)
             .args(["desktop-mcp", "--mode", "full", "--fast", "--assist"])
+            .env("TREX_AURA_AGENT", "gemini")
             .creation_flags(0x0800_0000)
             .kill_on_drop(true)
             .stdin(Stdio::piped())
