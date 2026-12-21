@@ -1,5 +1,5 @@
 /* --- Centro de avisos ------------------------------------------------------------ */
-.context-menu.floating-surface.notification-menu { width: min(390px, calc(100vw - 20px)); min-width: 0; max-height: min(620px, calc(100dvh - 24px)); padding: 0; overflow-x: hidden; border-radius: var(--radius-card); }
+.context-menu.floating-surface.notification-menu { width: min(390px, calc(100vw - 20px)); min-width: 0; max-height: min(620px, var(--floating-max-height, calc(100dvh - 24px))); padding: 0; overflow-x: hidden; border-radius: var(--radius-card); }
 .context-menu.notification-menu .notification-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2-5); padding: var(--sp-4) var(--sp-4) var(--sp-3); border: 0; }
 .notification-heading-copy { display: flex; flex-direction: column; gap: 2px; }
 .notification-heading-copy strong { color: var(--text); font-size: var(--fs-base); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-tight); }
@@ -24,7 +24,8 @@
 }
 .context-menu.notification-menu :is(.notification-text-action, .notification-sound):hover { background: var(--hover); color: var(--text); }
 .context-menu.notification-menu .notification-clear:hover { background: var(--danger-bg); color: var(--danger-text); }
-.context-menu.notification-menu .notification-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 0; max-height: min(430px, 55dvh); padding: 2px var(--sp-2) var(--sp-2); overflow: auto; overscroll-behavior: contain; }
+/* Las etiquetas absolutas «Sin leer» (.sr-only) deben desplazarse con la lista sin alargar el menú. */
+.context-menu.notification-menu .notification-list { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 0; max-height: min(430px, 55dvh); padding: 2px var(--sp-2) var(--sp-2); overflow: auto; overscroll-behavior: contain; }
 .context-menu.notification-menu .notification-item {
   display: grid;
   flex-shrink: 0;
@@ -63,7 +64,7 @@
 .notification-sound-toggle::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--bg-surface); transition: transform var(--dur) var(--ease-out); }
 .notification-sound[aria-checked="true"] .notification-sound-toggle { background: var(--strong-fill); }
 .notification-sound[aria-checked="true"] .notification-sound-toggle::after { background: var(--strong-ink); transform: translateX(10px); }
-.context-menu.notification-menu .notification-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2-5); padding: var(--sp-8) var(--sp-7); color: var(--text-dim); }
+.context-menu.notification-menu .notification-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2-5); padding: min(var(--sp-8), 6dvh) var(--sp-7); color: var(--text-dim); }
 .context-menu.notification-menu .notification-empty > span { color: var(--text-muted); font-size: var(--fs-md); }
 .context-menu.notification-menu .notification-empty p { max-width: 260px; margin: 0; font-size: var(--fs-xs); line-height: var(--lh-relaxed); text-align: center; }
 .context-menu.notification-menu .notification-empty > svg { box-sizing: content-box; padding: var(--sp-3); border-radius: var(--radius-xl); background: var(--bg-inset); color: var(--text-muted); }
