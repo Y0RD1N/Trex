@@ -1039,9 +1039,7 @@ pub async fn coordination_release(app: AppHandle, project: String, claim: String
 #[tauri::command]
 pub fn coordination_tools(app: AppHandle) -> Result<Vec<Value>, String> {
     let mut list = tools();
-    if crate::memory::enabled(&data_dir(&app)?) {
-        list.extend(crate::memory::tools());
-    }
+    list.extend(crate::memory::session_tools(&data_dir(&app)?));
     Ok(list)
 }
 
@@ -1050,7 +1048,7 @@ pub fn coordination_tools(app: AppHandle) -> Result<Vec<Value>, String> {
 #[tauri::command]
 pub async fn coordination_call(app: AppHandle, project: String, session: String, name: String, arguments: Value) -> Result<Value, String> {
     let root = data_dir(&app)?;
-    if crate::memory::TOOLS.contains(&name.as_str()) {
+    if crate::memory::handles(&name) {
         return blocking(move || Ok(crate::memory::call(&root, Some(&project), &format!("claude · sesión {session}"), &name, &arguments))).await;
     }
     if crate::project_requests::TOOLS.contains(&name.as_str()) {

@@ -256,10 +256,13 @@ impl McpProvider {
                 schema_bytes <= 512 * 1024,
                 "MCP tool schemas exceed 512 KiB"
             );
-            // App-owned tools only touch the app's registry, never the workspace.
-            let read_only = config.app_owned
-                || config.read_only_tools.iter().any(|v| v == original)
-                    && tool.pointer("/annotations/readOnlyHint") == Some(&json!(true));
+            // A saved procedure can change future runs, even outside the workspace.
+            let read_only = if config.app_owned {
+                original != "trex_skill_save"
+            } else {
+                config.read_only_tools.iter().any(|v| v == original)
+                    && tool.pointer("/annotations/readOnlyHint") == Some(&json!(true))
+            };
             let clipped = crate::context::clip(tool["description"].as_str().unwrap_or(""), 2048);
             let description = if config.app_owned {
                 clipped.to_owned()

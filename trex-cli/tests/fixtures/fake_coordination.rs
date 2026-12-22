@@ -18,9 +18,11 @@ fn main() {
         let result = if line.contains("\"method\":\"initialize\"") {
             r#"{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"trex_inbox","version":"1"},"instructions":"Other Trex sessions may work in this project at the same time: check trex_peers."}"#.to_owned()
         } else if line.contains("\"method\":\"tools/list\"") {
-            format!(r#"{{"tools":[{},{},{},{}]}}"#,
+            format!(r#"{{"tools":[{},{},{},{},{},{},{}]}}"#,
                 tool("trex_peers", "Other sessions in this project."), tool("trex_claim", "Reserve files."),
-                tool("trex_release", "Release reservations."), tool("trex_message", "Talk with another session."))
+                tool("trex_release", "Release reservations."), tool("trex_message", "Talk with another session."),
+                tool("trex_skill_search", "Search skills."), tool("trex_skill_read", "Read a skill."),
+                tool("trex_skill_save", "Propose a skill."))
         } else if line.contains("\"method\":\"tools/call\"") {
             let mut calls = std::fs::OpenOptions::new().create(true).append(true).open("coordination-calls.jsonl").unwrap();
             writeln!(calls, "{line}").unwrap();

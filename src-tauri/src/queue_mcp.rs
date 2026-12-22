@@ -63,7 +63,7 @@ fn is_project_request(name: &Value) -> bool {
 
 /// Memoria de Trex (ver `memory.rs`): como la coordinación, necesita el proyecto de la sesión.
 fn is_memory(name: &Value) -> bool {
-    name.as_str().is_some_and(|name| memory::TOOLS.contains(&name))
+    name.as_str().is_some_and(memory::handles)
 }
 
 /// Return true for every invocation of this mode, including invalid arguments,
@@ -453,10 +453,7 @@ fn handle_request(request: Value, data_dir: &Path, queue_id: &str, peer: Option<
             }), task_tool()];
             if let Some(peer) = peer {
                 tools.extend(coordination::tools());
-                // Con la memoria apagada en Configuración sus herramientas no se ofrecen.
-                if memory::enabled(data_dir) {
-                    tools.extend(memory::tools());
-                }
+                tools.extend(memory::session_tools(data_dir));
                 // Solo en chats normales; apagadas en Ajustes, sin nadie que atienda o en un chat que atiende una: no se ofrecen.
                 if peer.requests {
                     tools.extend(project_requests::offered_tools(data_dir, &peer.project, &peer.session));
@@ -751,6 +748,44 @@ mod tests {
         let enabled = read();
         assert!(enabled[0]["result"]["tools"].as_array().unwrap().iter().any(|tool| is_memory(&tool["name"])));
         assert_eq!(enabled[1]["result"]["isError"], false);
+    }
+
+    #[test]
+    fn skills_follow_the_bound_project_across_providers_and_hide_when_disabled() {
+        let dir = TestDir::new();
+        let project = if cfg!(windows) { "D:/proyecto" } else { "/home/ana/proyecto" };
+        let peer = Peer { session: "tab-7".into(), project: project.into(), requests: false };
+        let run = |scope, client: &str, peer: Option<&Peer>, tool, arguments: Value| {
+            let requests = [
+                json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":client,"version":"1"}}}),
+                json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+                json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":tool,"arguments":arguments}}),
+            ];
+            let input = requests.iter().map(Value::to_string).collect::<Vec<_>>().join("\n") + "\n";
+            let mut output = Vec::new();
+            serve_tools(Cursor::new(input), &mut output, &dir.0, QUEUE, scope, peer).unwrap();
+            let replies: Vec<Value> = output.split(|b| *b == b'\n').filter(|v| !v.is_empty()).map(|v| serde_json::from_slice(v).unwrap()).collect();
+            let count = replies[1]["result"]["tools"].as_array().unwrap().iter().filter(|t| t["name"].as_str().unwrap().starts_with("trex_skill_")).count();
+            (count, replies[2].clone())
+        };
+        let read = json!({"name":"probar-ui"});
+        memory::skills::set_mode(&dir.0, memory::skills::Mode::Auto).unwrap();
+        let draft = json!({"name":"probar-ui","scope":"project","kind":"procedure","description":"Probar UI","body":"Usar el teclado","reason":"Probado"});
+        let (count, denied) = run(Scope::All, "codex", None, "trex_skill_save", draft.clone());
+        assert_eq!(count, 0);
+        assert!(denied.get("error").is_some());
+        let (count, saved) = run(Scope::Tasks, "codex", Some(&peer), "trex_skill_save", draft);
+        assert_eq!(count, 3);
+        assert_eq!(saved["result"]["isError"], false, "{saved}");
+        for (scope, client) in [(Scope::All, "antigravity"), (Scope::Peers, "trex-agent")] {
+            let (count, reply) = run(scope, client, Some(&peer), "trex_skill_read", read.clone());
+            assert_eq!(count, 3);
+            assert!(reply["result"]["content"][0]["text"].as_str().unwrap().contains("Usar el teclado"));
+        }
+        memory::skills::set_mode(&dir.0, memory::skills::Mode::Off).unwrap();
+        let (count, reply) = run(Scope::All, "codex", Some(&peer), "trex_skill_read", read);
+        assert_eq!(count, 0);
+        assert_eq!(reply["result"]["isError"], true);
     }
 
     #[test]

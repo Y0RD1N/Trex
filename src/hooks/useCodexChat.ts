@@ -602,6 +602,9 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         const apps = appsConfig ? browserConfigForShell(appsConfig, shell) : null;
         browserBindingRef.current = desktop || a11y || apps ? { mode: bindingMode, pending: false } : null;
         inboxConfigRef.current = { ...inboxConfigForShell(config, shell) };
+        if (planningOnly && !callbacks.current.peerReply) {
+          inboxConfigRef.current["mcp_servers.trex_inbox.disabled_tools"] = ["trex_skill_save"];
+        }
         if (desktop) Object.assign(inboxConfigRef.current, {
           "mcp_servers.trex_desktop.command": desktop.command, "mcp_servers.trex_desktop.args": desktop.args,
           "mcp_servers.trex_desktop.env": { TREX_AURA_AGENT: "codex" },

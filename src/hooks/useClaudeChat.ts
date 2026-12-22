@@ -46,6 +46,7 @@ const USAGE_INTERVAL_MS = 60_000;
 // La memoria de Trex va por el mismo puente que la coordinación y, como ella, sin pedir permiso.
 const CLAUDE_COORDINATION_TOOLS = [...COORDINATION_TOOLS, ...MEMORY_TOOLS, ...PROJECT_REQUEST_TOOLS].map(name => `mcp__${INBOX_SERVER}__${name}`);
 const PLANNING_READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch", "AskUserQuestion", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", CLAUDE_INBOX_TOOL, MCP_TASK_TOOL, `mcp__${INBOX_SERVER}__trex_peers`, ...DESKTOP_READ_TOOLS.map(name => `mcp__trex_desktop__${name}`), ...[...A11Y_READ_TOOLS, A11Y_SCREENSHOT_TOOL].map(name => `mcp__${A11Y_SERVER}__${name}`), ...APPS_READ_TOOLS.map(name => `mcp__${APPS_SERVER}__${name}`), ...CHROME_READ_TOOLS.map(name => `mcp__${CHROME_SERVER}__${name}`)]);
+for (const name of ["trex_skill_search", "trex_skill_read"]) PLANNING_READ_TOOLS.add(`mcp__${INBOX_SERVER}__${name}`);
 const planningDeniedLine = (requestId: string): string => JSON.stringify({
   type: "control_response", response: { subtype: "success", request_id: requestId,
     response: { behavior: "deny", message: "Esta pestaña de planificación solo permite herramientas de lectura y preguntas; no puede conceder permisos de escritura o ejecución." } },
@@ -378,8 +379,10 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
             // Preguntas y encargos a otros proyectos: solo en un chat normal (quien recibe la respuesta), con la
             // función encendida y fuera de un chat que está atendiendo una.
             coordination: options.peerReply ? undefined : { tools: () => Promise.all([coordinationTools(), options.projectRequests ? projectRequestTools(cwd, peer).catch(() => []) : []])
-              .then(([own, projects]) => [...own, ...projects]),
-              call: (name, args) => !options.projectRequests && isProjectRequestTool(name)
+              .then(([own, projects]) => [...own, ...projects].filter(tool => !planningOnly || tool.name !== "trex_skill_save")),
+              call: (name, args) => name === "trex_skill_save" && (planningOnly || stateRef.current.permissionMode === "plan")
+                ? Promise.resolve({ content: [{ type: "text", text: "No se guardan skills en modo plan." }], isError: true })
+                : !options.projectRequests && isProjectRequestTool(name)
                 ? Promise.resolve({ content: [{ type: "text", text: "Este chat no puede pedir nada a otros proyectos." }], isError: true })
                 : coordinationCall(cwd, peer, name, args) } });
         if (!reply || !isCurrentRef.current(procId)) return;

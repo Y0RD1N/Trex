@@ -36,6 +36,8 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
+pub mod skills;
+
 const DIR: &str = "memory";
 const INDEX: &str = "MEMORY.md";
 const OVERVIEW_PREFIX: &str = "project-overview-";
@@ -56,9 +58,21 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const TOOLS: [&str; 4] = ["trex_memory_search", "trex_memory_read", "trex_memory_save", "trex_memory_forget"];
 
+pub fn handles(name: &str) -> bool {
+    TOOLS.contains(&name) || skills::TOOLS.contains(&name)
+}
+
+pub fn session_tools(data_dir: &Path) -> Vec<Value> {
+    let mut list = if enabled(data_dir) { tools() } else { Vec::new() };
+    if skills::enabled(data_dir) {
+        list.extend(skills::tools());
+    }
+    list
+}
+
 // --- Ámbitos y carpetas --------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Global,
@@ -1165,6 +1179,9 @@ fn string_arg<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a 
 
 /// Ejecuta una herramienta de memoria. `source` dice quién escribe (proveedor y sesión).
 pub fn call(data_dir: &Path, project: Option<&str>, source: &str, name: &str, args: &Value) -> Value {
+    if skills::TOOLS.contains(&name) {
+        return text_result(skills::call(data_dir, project, source, name, args));
+    }
     let empty = Map::new();
     text_result((|| {
         if !enabled(data_dir) {
@@ -1279,6 +1296,7 @@ fn dirs_home() -> Option<PathBuf> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionMemory {
+    pub skills: Option<skills::Catalog>,
     pub project_dir: String,
     pub brief: String,
     pub global_brief: String,
@@ -1290,8 +1308,9 @@ pub struct SessionMemory {
 pub async fn memory_session(app: AppHandle, project: String) -> Result<SessionMemory, String> {
     let root = data_dir(&app)?;
     blocking(move || {
+        let skills = skills::catalog(&root, &project).unwrap_or_default();
         if !enabled(&root) {
-            return Ok(SessionMemory { project_dir: String::new(), brief: String::new(), global_brief: String::new(), guidance: "", project_guidance: "" });
+            return Ok(SessionMemory { skills, project_dir: String::new(), brief: String::new(), global_brief: String::new(), guidance: "", project_guidance: "" });
         }
         let store = Store::open(&root, Some(&project))?;
         if let Some(home) = claude_home() {
@@ -1300,6 +1319,7 @@ pub async fn memory_session(app: AppHandle, project: String) -> Result<SessionMe
         }
         let _ = store.sync();
         Ok(SessionMemory {
+            skills,
             project_dir: store.project_dir()?.to_string_lossy().into_owned(),
             brief: store.brief(true)?,
             global_brief: store.brief(false)?,

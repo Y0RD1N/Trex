@@ -9,7 +9,7 @@ import { load } from "./ts-loader.mjs";
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
-const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups"].map(async name => [`../${name}`, await load(name)])));
+const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups", "skills"].map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
 // Questions to other projects stay off: no chat has any pending answer.

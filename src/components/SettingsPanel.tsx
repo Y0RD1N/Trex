@@ -29,6 +29,7 @@ import { bindingError, matchesShortcut } from "../shortcuts";
 import ShortcutSettings from "./ShortcutSettings";
 import NotificationsSettings from "./NotificationsSettings";
 import MemorySettings from "./MemorySettings";
+import SkillSettings from "./SkillSettings";
 import AgentIcon from "./AgentIcon";
 import BrandMark from "./BrandMark";
 import SettingInfo from "./SettingInfo";
@@ -399,6 +400,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
               </div>}
               {item.id === "summary" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
               {item.id === "memory" && section === "memory" && <MemorySettings />}
+              {item.id === "skills" && section === "skills" && <SkillSettings key={cwd} project={cwd ?? ""} />}
 
               {item.id === "browser" && section === "browser" && <div className="browser-settings"><ChromeBridgeSettings /></div>}
               {item.id === "integrations" && section === "integrations" && <IntegrationSettings

@@ -73,7 +73,7 @@ fn coordination_tools_keep_their_names_and_talk_without_approval() {
     agent.turn(&session, "talk", "Agree with Codex before touching src/api.ts");
     let request = f.base.api.request("POST", "/v1/chat/completions");
     let names = tool_names(&request);
-    for name in ["trex_peers", "trex_claim", "trex_release", "trex_message"] {
+    for name in ["trex_peers", "trex_claim", "trex_release", "trex_message", "trex_skill_read", "trex_skill_search", "trex_skill_save"] {
         assert!(names.iter().any(|n| n == name), "{name} missing from {names:?}");
     }
     assert!(!names.iter().any(|n| n.starts_with("mcp_trex_coordination")), "app tools are not renamed");
@@ -101,6 +101,8 @@ fn planning_sessions_coordinate_too_and_foreign_servers_are_refused() {
     let request = f.base.api.request("POST", "/v1/chat/completions");
     let names = tool_names(&request);
     assert!(names.iter().any(|n| n == "trex_message") && names.iter().any(|n| n == "trex_claim"), "{names:?}");
+    assert!(names.iter().any(|n| n == "trex_skill_search") && names.iter().any(|n| n == "trex_skill_read"));
+    assert!(!names.iter().any(|n| n == "trex_skill_save"));
     assert!(!names.iter().any(|n| n == "write_file"));
     request.completion(json!({"role":"assistant","content":"Plan ready."}), "stop");
     agent.completed("plan", "completed");

@@ -70,7 +70,8 @@ import UsageMenu from "./chat/UsageMenu";
 import { FileBadge, SharedFilesContext } from "./chat/SharedFiles";
 import { useImageViewer } from "./ImageViewer";
 import { useStableCallback } from "../hooks/useStableCallback";
-import { syncMemorySoon } from "../memory";
+import { loadedMemory, MEMORY_CHANGED, syncMemorySoon } from "../memory";
+import { withSharedSkills } from "../skills";
 import QuestionPanel from "./chat/QuestionPanel";
 import { useRemoteSession } from "../remoteBridge";
 import { chatVoiceDetail } from "../voiceContext";
@@ -1292,10 +1293,18 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const suggesting = trigger !== null && triggerKey !== dismissed;
   const wantsFiles = suggesting && trigger?.char === "@";
   const wantsSkills = suggesting && trigger?.char === "$";
+  const [catalog, setCatalog] = useState(() => loadedMemory(cwd)?.skills);
+  useEffect(() => {
+    if (!wantsSkills) return;
+    const refresh = () => setCatalog(loadedMemory(cwd)?.skills);
+    refresh();
+    window.addEventListener(MEMORY_CHANGED, refresh);
+    return () => window.removeEventListener(MEMORY_CHANGED, refresh);
+  }, [wantsSkills, cwd]);
   const suggestions = useMemo(() => suggesting && trigger
-    ? buildSuggestions(trigger, { provider, files, agents: state.agents, commands: state.commands, skills: state.skills }) : [],
+    ? buildSuggestions(trigger, { provider, files, agents: state.agents, commands: state.commands, skills: wantsSkills ? withSharedSkills(state.skills, catalog) : state.skills }) : [],
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [suggesting, trigger?.char, trigger?.query, provider, files, state.agents, state.commands, state.skills]);
+  [suggesting, trigger?.char, trigger?.query, provider, files, state.agents, state.commands, state.skills, wantsSkills, catalog]);
   const showSuggestions = suggesting && (suggestions.length > 0 || (wantsFiles && files === null) || wantsSkills);
   const selectedSuggestion = suggestions[active] ? active : 0;
   const loadingSuggestions = wantsSkills ? skillsLoading || state.process === "starting" : wantsFiles && files === null;
@@ -1896,7 +1905,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       <ImageConsent />
       {showSuggestions && !question && <Suggestions id={`${sessionId}-suggestions`} items={suggestions} active={selectedSuggestion} loading={loadingSuggestions}
         loadingLabel={wantsSkills ? "Cargando skills…" : "Buscando archivos…"}
-        emptyLabel={wantsSkills ? skillsError ?? (state.skills.length ? "No hay skills que coincidan con tu búsqueda." : "No hay skills disponibles en esta sesión.") : undefined}
+        emptyLabel={wantsSkills ? skillsError ?? (state.skills.length || catalog?.entries.length ? "No hay skills que coincidan con tu búsqueda." : "No hay skills disponibles en esta sesión.") : undefined}
         onPick={pick} onHover={setActive} />}
       {question && <QuestionPanel key={question.id} item={question} agent={agent.name} active={visible && focused} onAnswer={answer} />}
       {/* Mientras hay una pregunta, la caja se oculta sin desmontarse: lo escrito sigue ahí al volver. */}
