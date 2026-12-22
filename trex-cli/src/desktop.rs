@@ -112,6 +112,7 @@ struct Observation {
 pub struct DesktopProvider {
     observation: Arc<Mutex<Option<Observation>>>,
     fast: bool,
+    live: bool,
     #[cfg(windows)]
     feed: Option<gpu::Feed>,
     #[cfg(target_os = "linux")]
@@ -119,6 +120,10 @@ pub struct DesktopProvider {
 }
 
 impl DesktopProvider {
+    pub(crate) fn with_live(mut self, enabled: bool) -> Self {
+        self.live = enabled && self.assisted();
+        self
+    }
     #[cfg_attr(not(windows), allow(unused_mut))]
     pub fn with_assist(mut self, enabled: bool) -> Self {
         #[cfg(windows)]
@@ -193,7 +198,7 @@ impl ToolProvider for DesktopProvider {
             ("desktop_key", "Press a key or keyboard shortcut in the focused control. Keys: enter, tab, escape, backspace, delete, arrows, home, end, pageup, pagedown, space, or one character. Modifiers: ctrl, alt, shift, meta.", with_after(json!({"observation":{"type":"string"},"key":{"type":"string"},"modifiers":{"type":"array","maxItems":4,"items":{"type":"string","enum":["ctrl","alt","shift","meta"]}}})), vec!["observation","key"]),
             ("desktop_drag", "Drag between points in the latest desktop screenshot using the left button.", with_after(json!({"observation":{"type":"string"},"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},"toX":{"type":"integer","minimum":0},"toY":{"type":"integer","minimum":0}})), vec!["observation","x","y","toX","toY"]),
         ];
-        specs.into_iter().filter(|(name,_,_,_)| mode != "plan" || read_only(name)).map(|(name,description,mut properties,required)| {
+        let mut tools: Vec<_> = specs.into_iter().filter(|(name,_,_,_)| mode != "plan" || read_only(name)).map(|(name,description,mut properties,required)| {
             if self.fast && properties.get("settleMs").is_some() {
                 properties["settleMs"]["description"]=json!("Maximum wait for a slow response. Returns earlier once the screen changed and went quiet. Omit for automatic timing.");
             }
@@ -208,7 +213,17 @@ impl ToolProvider for DesktopProvider {
                 item["timeoutMs"]=json!({"type":"integer","minimum":100,"maximum":5000});
             }
             json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})
-        }).collect()
+        }).collect();
+        if self.live && mode == "full" {
+            tools.push(json!({"type":"function","function":{
+                "name":"desktop_select_tab","description":"Select one visible browser tab approved for this voice call.",
+                "parameters":{"type":"object","properties":{
+                    "observation":{"type":"string"},"browser":{"type":"string","enum":["Brave","Chrome","Edge","Firefox"]},
+                    "target":{"type":"string","maxLength":160}
+                },"required":["observation","browser","target"],"additionalProperties":false}
+            }}));
+        }
+        tools
     }
     fn is_mutating(&self, name: &str, _: &Value) -> bool {
         !read_only(name)
@@ -224,6 +239,9 @@ impl ToolProvider for DesktopProvider {
     ) -> ToolFuture<'a> {
         Box::pin(async move {
             ensure!(!cancel.is_cancelled(), "cancelled before desktop operation");
+            if name == "desktop_select_tab" {
+                ensure!(self.live && mode == "full", "tab selection requires an active voice bridge");
+            }
             #[cfg(target_os = "linux")]
             if wayland::active() {
                 return self
@@ -571,6 +589,11 @@ fn run(
     let mut state = state
         .lock()
         .map_err(|_| anyhow::anyhow!("desktop session unavailable"))?;
+    #[cfg(windows)]
+    if name == "desktop_select_tab" {
+        ensure!(fast && feed.is_some(), "assisted desktop required");
+        return perception::tabs::select(&mut state, input, cancel);
+    }
     let informational = name == "desktop_status" || name == "desktop_monitors";
     // Expired, stale or invalid input fails here, before it takes the desktop
     // lease or touches the display.
@@ -945,18 +968,7 @@ fn prepare_input(
         validate_fields(fields, allowed, required)?;
     }
     let (after, settle) = after_options(input)?;
-    let observation = state
-        .as_ref()
-        .context("take a fresh screenshot first")?
-        .clone();
-    ensure!(
-        input["observation"].as_str() == Some(&observation.token),
-        "stale desktop observation; take a new screenshot"
-    );
-    if observation.captured_at.elapsed() > Duration::from_secs(30) {
-        *state = None;
-        bail!("desktop observation expired; take a fresh screenshot");
-    }
+    let observation = current_observation(state, input)?;
     // Validate every argument before connecting to the desktop or consuming the token.
     let acts = steps
         .iter()
@@ -969,6 +981,19 @@ fn prepare_input(
         settle,
         observation,
     })
+}
+
+fn current_observation(state: &mut Option<Observation>, input: &Value) -> Result<Observation> {
+    let observation = state.as_ref().context("take a fresh screenshot first")?;
+    ensure!(
+        input["observation"].as_str() == Some(&observation.token),
+        "stale desktop observation; take a new screenshot"
+    );
+    if observation.captured_at.elapsed() > Duration::from_secs(30) {
+        *state = None;
+        bail!("desktop observation expired; take a fresh screenshot");
+    }
+    Ok(observation.clone())
 }
 
 /// Campos de cada entrada (sin la observación ni las opciones de captura).

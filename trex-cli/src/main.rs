@@ -111,6 +111,9 @@ enum Command {
         /// Enable GPU capture, local control detection and loopback visual queries.
         #[arg(long, requires = "fast")]
         assist: bool,
+        /// Private screen-sharing bridge for a Gemini Live call.
+        #[arg(long, requires = "assist", hide = true)]
+        live: bool,
         /// Accent colour (#rrggbb) of the on-screen aura shown while Trex controls the computer.
         #[arg(long)]
         accent: Option<String>,
@@ -705,11 +708,11 @@ async fn run() -> Result<()> {
                 HyperframesAction::SkillsUpdate => trex_agent::hyperframes::admin_skills_update(&root, &cancel).await?,
             })?
         }
-        Command::DesktopMcp { mode, accent, fast, assist } => {
+        Command::DesktopMcp { mode, accent, fast, assist, live } => {
             if let Some(hex) = accent.as_deref() {
                 trex_agent::aura::set_accent(hex);
             }
-            trex_agent::desktop_mcp::serve(&mode, fast, assist).await?
+            trex_agent::desktop_mcp::serve(&mode, fast, assist, live).await?
         }
         Command::AppsMcp { mode, cwd, apps } => trex_agent::apps_mcp::serve(&mode, cwd, &trex_agent::apps_mcp::App::parse_list(&apps)?).await?,
         Command::DesktopDoctor { json: _ } => print_json(&trex_agent::desktop::doctor().await?)?,

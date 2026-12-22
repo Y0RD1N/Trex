@@ -1,4 +1,5 @@
 //! Read-only perception scoped to the foreground and the requested physical region.
+//! The voice bridge has a separate, explicitly browser-scoped tab selector.
 //! Names, never ValuePattern contents. OCR is evidence for reading, never a click target.
 use super::*;
 use ::windows::{
@@ -16,6 +17,7 @@ use ::windows::{
     },
 };
 use serde::Serialize;
+pub(super) mod tabs;
 
 struct Apartment;
 impl Apartment {

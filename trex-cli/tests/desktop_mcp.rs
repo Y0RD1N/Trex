@@ -103,6 +103,32 @@ fn assist_is_separate_and_does_not_expand_read_only_access() {
 
 #[cfg(windows)]
 #[test]
+fn browser_tabs_are_only_available_to_the_live_bridge_and_need_an_observation() {
+    for live in [false, true] {
+        let mut flags = vec!["--fast", "--assist"];
+        if live { flags.push("--live"); }
+        let mut server = Server::start_with("full", &flags);
+        let listing = server.call(1, "tools/list", json!({}));
+        let tools = listing["result"]["tools"].as_array().unwrap();
+        let tab = tools.iter().find(|t| t["name"] == "desktop_select_tab");
+        assert_eq!(tab.is_some(), live);
+        if let Some(tool) = tab {
+            assert_eq!(tool["annotations"]["readOnlyHint"], false);
+            assert_eq!(tool["inputSchema"]["properties"]["browser"]["enum"], json!(["Brave","Chrome","Edge","Firefox"]));
+        }
+        let call = json!({"name":"desktop_select_tab","arguments":{
+            "target":"Netflix","browser":"Brave","observation":"not-a-capture"
+        }});
+        let response = server.call(2, "tools/call", call.clone());
+        assert_eq!(response["result"]["isError"], true);
+        let message = response["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(message.contains(if live { "fresh screenshot" } else { "unavailable" }), "{message}");
+        assert_eq!(server.call(2, "tools/call", call), response);
+    }
+}
+
+#[cfg(windows)]
+#[test]
 fn fast_mode_is_bound_at_startup_and_does_not_grant_input() {
     for mode in ["plan", "full"] {
         let mut server = Server::start_with(mode, &["--fast"]);

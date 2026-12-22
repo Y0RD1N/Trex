@@ -40,6 +40,8 @@ pub mod keys;
 pub mod locks;
 #[cfg(windows)]
 mod uia;
+#[cfg(windows)]
+pub(crate) use uia::visible_process_windows;
 #[cfg(target_os = "linux")]
 mod atspi;
 #[cfg(target_os = "macos")]

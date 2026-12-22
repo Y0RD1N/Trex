@@ -567,6 +567,26 @@ fn top_windows() -> Vec<(isize, String, u32, i32)> {
     }).collect()
 }
 
+fn executable_name(pid: u32) -> Option<String> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let result = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size);
+        let _ = CloseHandle(handle);
+        result.ok()?;
+        let path = String::from_utf16_lossy(&buffer[..size as usize]);
+        path.rsplit(['\\', '/']).next().map(str::to_lowercase)
+    }
+}
+
+/// Native window identities only. Never infer the application from a page title.
+pub(crate) fn visible_process_windows(exe: &str) -> Vec<(usize, u32)> {
+    top_windows().into_iter().filter_map(|(hwnd, _, pid, state)| {
+        (state != 2 && executable_name(pid).as_deref() == Some(exe)).then_some((hwnd as usize, pid))
+    }).collect()
+}
+
 /// Título, proceso y estado de una ventana visible con título; None si no lo es.
 fn window_facts(handle: isize) -> Option<(isize, String, u32, i32)> {
     let hwnd = HWND(handle as _);
@@ -701,19 +721,7 @@ impl UiaEngine {
         if let Some(name) = self.process_names.get(&pid) {
             return name.clone();
         }
-        let name = unsafe {
-            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok().and_then(|handle| {
-                let mut buffer = [0u16; 1024];
-                let mut size = buffer.len() as u32;
-                let path = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size)
-                    .ok()
-                    .map(|()| String::from_utf16_lossy(&buffer[..size as usize]));
-                let _ = CloseHandle(handle);
-                path
-            })
-        }
-        .and_then(|path| path.rsplit(['\\', '/']).next().map(str::to_lowercase))
-        .unwrap_or_else(|| format!("pid{pid}"));
+        let name = executable_name(pid).unwrap_or_else(|| format!("pid{pid}"));
         self.process_names.insert(pid, name.clone());
         name
     }
