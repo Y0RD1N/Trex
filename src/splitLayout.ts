@@ -68,8 +68,11 @@ export function splitPaneStyle(layout: SplitLayout, index: number): Record<strin
   }
   if (layout.direction !== "columns") {
     const ratio = layout.direction === "grid" ? layout.rowRatio : layout.ratio;
-    if (layout.direction === "grid" ? index < 2 : index === 0) style.bottom = `calc(${(1 - ratio) * 100}% + var(--terminal-gap) / 2)`;
+    const upper = layout.direction === "grid" ? index < 2 : index === 0;
+    if (upper) style.bottom = `calc(${(1 - ratio) * 100}% + var(--terminal-gap) / 2)`;
     else style.top = `calc(${ratio * 100}% + var(--terminal-gap) / 2)`;
+    // Parte del alto total: lo que cede el panel cuando la barra superior se asoma (styles.css).
+    style["--pane-share"] = String(upper ? ratio : 1 - ratio);
   }
   return style;
 }

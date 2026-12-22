@@ -1542,6 +1542,13 @@ body.dragging-sidebar .sidebar { transition: none; }
 .split-empty-action:hover { border-color: var(--border-strong); background: var(--hover); color: var(--text); }
 .split-empty-action svg { flex-shrink: 0; width: 16px; height: 16px; }
 .split-pane .terminal-view { flex: 1; height: auto; min-height: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+/* Modo inmersivo en vista dividida: al asomarse, la barra ocupa su hueco y los paneles bajan
+   con ella, así no tapa sus cabeceras. Los chats se ajustan; cada terminal conserva su alto
+   (lo que cede su panel, `--pane-share`, se recorta abajo) para no redimensionar su PTY. */
+.main:has(> .terminals > .split-pane) > .bar-slot.auto-hide,
+.bar-slot.auto-hide ~ .terminals .split-pane .terminal-view { transition: height 280ms cubic-bezier(0.4, 0, 0.2, 1), margin-bottom 280ms cubic-bezier(0.4, 0, 0.2, 1); }
+.main:has(> .terminals > .split-pane) > .bar-slot.auto-hide.shown { height: var(--header-h); transition: height 380ms var(--ease-layout); }
+.bar-slot.auto-hide.shown ~ .terminals .split-pane .terminal-view { margin-bottom: calc(var(--header-h) * -1 * var(--pane-share, 1)); transition: margin-bottom 380ms var(--ease-layout); }
 .split-divider { position: absolute; z-index: 4; touch-action: none; }
 .split-divider.columns { top: var(--terminal-gap); bottom: var(--terminal-gap); width: 10px; cursor: col-resize; }
 .split-divider.rows { left: var(--terminal-gap); right: var(--terminal-gap); height: 10px; cursor: row-resize; }

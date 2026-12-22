@@ -81,9 +81,15 @@
 .native-child-detail[data-state="failed"] { color: var(--danger-text); }
 
 /* --- Detalle --------------------------------------------------------------- */
-.native-subagent-view { --native-width: 780px; position: absolute; inset: 0; z-index: 2; overflow: auto; background: var(--bg); color: var(--text); }
+/* La barra superior flota sobre el lienzo: la vista empieza debajo de ella, igual que el
+   chat. En modo inmersivo baja cuando la barra se asoma y sube al esconderse, con su misma
+   curva, para que nunca tape la vuelta al padre ni el estado. */
+.native-subagent-view { --native-width: 780px; position: absolute; inset: var(--chat-header-space, 0px) 0 0; z-index: 2; overflow: auto; background: var(--bg); color: var(--text); }
 .has-native-subagent > :is(.chat, .agent-room, .project-home) { visibility: hidden; }
-.has-native-subagent.split-pane > .native-subagent-view { inset-block-start: 32px; }
+.main.chat-canvas > .bar-slot.auto-hide ~ .terminals .native-subagent-view { transition: inset-block-start 280ms cubic-bezier(0.4, 0, 0.2, 1); }
+.main.chat-canvas > .bar-slot.auto-hide.shown ~ .terminals .native-subagent-view { inset-block-start: var(--header-h); transition: inset-block-start 380ms var(--ease-layout); }
+/* En vista dividida, debajo de la cabecera del panel (38px). */
+.has-native-subagent.split-pane > .native-subagent-view { inset-block-start: 38px; }
 
 .native-head { position: sticky; top: 0; z-index: 3; border-bottom: 1px solid var(--border-subtle); background: var(--bg); }
 .native-head-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; max-width: var(--native-width); margin: 0 auto; padding: var(--sp-3) var(--sp-7); }

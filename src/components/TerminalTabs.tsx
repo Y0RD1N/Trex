@@ -7,7 +7,8 @@
  * cursor al borde superior baja deslizándose (la detección es por coordenadas,
  * ver `useHoverReveal`), y se esconde de nuevo al alejarlo. Como no ocupa espacio,
  * aparecer y desaparecer nunca redimensiona el terminal; solo activar o
- * desactivar el modo lo hace, una vez y animado.
+ * desactivar el modo lo hace, una vez y animado. En vista dividida los paneles
+ * bajan mientras se ve, también sin cambiar el tamaño de sus terminales.
  * Los tres controles de ventana se ocultan y aparecen con la misma barra.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -110,7 +111,14 @@ export default function TerminalTabs({
   const reveal = useHoverReveal<HTMLDivElement>({
     enabled: autoHideTopBar, edge: "top", extent: TOP_BAR_HEIGHT, openFrom: 28,
     openDelay: 90, closeDelay: 380, introMs: 1400,
-    holdOpen: (slot) => !!(picker || menu || layoutMenu || noticesMenu || slot.querySelector(':focus-visible, [aria-expanded="true"]')),
+    holdOpen: (slot) => {
+      if (picker || menu || layoutMenu || noticesMenu || slot.querySelector(':focus-visible, [aria-expanded="true"]')) return true;
+      // Las cabeceras de un subagente o de un panel dividido bajan con la barra: mientras el
+      // cursor esté en una de las que tiene justo debajo no se esconde, para que sus botones
+      // no se muevan al ir a pulsarlos.
+      return [...document.querySelectorAll(":is(.native-head, .agent-subchat-head, .split-pane-header):hover")]
+        .some(head => head.getBoundingClientRect().top < TOP_BAR_HEIGHT * 2.5);
+    },
   });
   const shown = !autoHideTopBar || reveal.revealed;
   const barRef = useRef<HTMLElement>(null);

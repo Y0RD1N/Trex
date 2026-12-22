@@ -115,7 +115,12 @@
 
 /* Conversación completa de un subagente: sustituye al chat del principal, que sigue montado. */
 .agent-room.is-subchat > .chat { display: none; }
-.agent-subchat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+/* Su cabecera queda debajo de la barra superior, también cuando esta se asoma en modo
+   inmersivo (como `.native-subagent-view`). El hueco es de la vista, no del chat de dentro. */
+.agent-subchat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding-top: var(--chat-header-space, 0px); }
+.agent-subchat .chat-workspace { padding-top: 0; }
+.main.chat-canvas > .bar-slot.auto-hide ~ .terminals .agent-subchat { transition: padding-top 280ms cubic-bezier(0.4, 0, 0.2, 1); }
+.main.chat-canvas > .bar-slot.auto-hide.shown ~ .terminals .agent-subchat { padding-top: var(--header-h); transition: padding-top 380ms var(--ease-layout); }
 .agent-subchat > .chat { flex: 1; min-height: 0; height: auto; }
 .agent-subchat .chat-composer, .agent-subchat .chat-controls, .agent-subchat .chat-side { display: none; }
 /* Sin compositor, el contenedor solo se ve si el subagente hace una pregunta. */

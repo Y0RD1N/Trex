@@ -136,3 +136,24 @@ test("the sidebar renders native descendants beneath their chat and routes team 
   toggle.props.onClick();
   assert.equal(render().props.children[2].props.hidden, true);
 });
+
+test("the top bar never covers the header of a subagent view", async () => {
+  const read = async file => (await readFile(new URL("../src/" + file, import.meta.url), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const [native, team, styles] = await Promise.all(["components/NativeSubagents.css", "components/AgentTeamView.css", "styles.css"].map(read));
+  // Fixed bar: the same space the chat reserves. Immersive: the view moves down while the bar is shown.
+  assert.match(native, /\.native-subagent-view \{[^}]*inset: var\(--chat-header-space, 0px\) 0 0;/);
+  assert.match(native, /\.bar-slot\.auto-hide\.shown ~ \.terminals \.native-subagent-view \{ inset-block-start: var\(--header-h\);/);
+  assert.match(team, /\.agent-subchat \{[^}]*padding-top: var\(--chat-header-space, 0px\);/);
+  assert.match(team, /\.bar-slot\.auto-hide\.shown ~ \.terminals \.agent-subchat \{ padding-top: var\(--header-h\);/);
+  // Split view: right below the pane header.
+  const paneHeader = styles.match(/\.split-pane-header \{[^}]*\bheight: (\d+px)/)[1];
+  assert.equal(native.match(/\.split-pane > \.native-subagent-view \{ inset-block-start: (\d+px)/)[1], paneHeader);
+});
+
+test("in split view the panes move down with the immersive bar and terminals keep their size", async () => {
+  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  const slot = styles.match(/:has\(> \.terminals > \.split-pane\) > \.bar-slot\.auto-hide\.shown \{ height: var\(--header-h\); transition: height ([^;]+);/);
+  const terminal = styles.match(/\.bar-slot\.auto-hide\.shown ~ \.terminals \.split-pane \.terminal-view \{ margin-bottom: calc\(var\(--header-h\) \* -1 \* var\(--pane-share, 1\)\); transition: margin-bottom ([^;]+);/);
+  // Same curve: the space the pane loses and the overflow of its terminal cancel out in every frame.
+  assert.equal(slot[1], terminal[1]);
+});

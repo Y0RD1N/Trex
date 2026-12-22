@@ -174,6 +174,11 @@ test("los cuatro cuadrantes usan márgenes simétricos y dos ejes independientes
   assert.match(resized.left,/60%/);
   assert.match(resized.top,/40%/);
   assert.equal(splitPaneStyle({...layout,direction:"rows"},1).left,undefined);
+  // Parte del alto que cede cada panel cuando la barra superior se asoma: cada columna suma 1.
+  const share = (value,index) => splitPaneStyle(value,index)["--pane-share"];
+  assert.deepEqual([0,1,2,3].map(index => share({...layout,rowRatio:0.25},index)),["0.25","0.25","0.75","0.75"]);
+  assert.deepEqual([0,1].map(index => share({...layout,direction:"rows",ratio:0.25},index)),["0.25","0.75"]);
+  assert.equal(share({...layout,direction:"columns"},0),undefined);
 });
 test("recuperar por ID conserva la cuenta, el shell y las opciones del perfil", () => {
   const id = "550e8400-e29b-41d4-a716-446655440000";
