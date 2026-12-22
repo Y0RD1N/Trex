@@ -4,18 +4,22 @@
  * solas; aquí la persona puede soltar cualquiera y reanudar la conversación
  * entre agentes cuando se pausa.
  */
-import { memo, useEffect, useId, useState } from "react";
-import { coordinationHub, coordinationRelease, peerNoteParts, peersOf, WAKE_LIMIT, type PeerBoard, type PeerClaim } from "../../coordination";
+import { useEffect, useId, useState } from "react";
+import { coordinationHub, coordinationRelease, peersOf, WAKE_LIMIT, type PeerBoard, type PeerClaim } from "../../coordination";
 import AgentIcon from "../AgentIcon";
-import { AlertIcon, BellIcon, ChevronIcon, CloseIcon, HistoryIcon, ProfilesIcon, SessionsIcon } from "../Icons";
-import { formatClock, formatDateTime } from "../../timeFormat";
-import { useTimeFormat } from "../../hooks/useTimeFormat";
+import { BellIcon, ChevronIcon, CloseIcon, HistoryIcon, SessionsIcon, ShieldIcon } from "../Icons";
+import { reservationGroups } from "../../noticeGroups";
 import type { TabKind } from "../../types";
 import "./TaskPanel.css";
 import "./PeerSessions.css";
 
+export { PeerMessage } from "./PeerNotice";
+
 const PROVIDERS: readonly string[] = ["claude", "codex", "antigravity", "trex"];
-const minutesLeft = (claim: PeerClaim, now: number): string => `${Math.max(1, Math.ceil((claim.expires - now) / 60_000))} min`;
+const minutesLeft = (claim: PeerClaim, now: number): string => {
+  const minutes = Math.ceil((claim.expires - now) / 60_000);
+  return minutes < 1 ? "Caducada" : minutes === 1 ? "1 min restante" : `${minutes} min restantes`;
+};
 
 export default function PeerSessions({ board, session, project, showHelp, helpId, closeHelp, panelId }: {
   board: PeerBoard | null; session: string; project: string; showHelp: boolean; helpId: string; closeHelp: () => void; panelId?: string;
@@ -39,16 +43,28 @@ export default function PeerSessions({ board, session, project, showHelp, helpId
       .catch(reason => setError(`No se pudo liberar la reserva: ${String(reason)}`))
       .finally(() => setReleasing(null));
   };
-  const claimList = (list: PeerClaim[]) => list.length > 0 && <ul className="peer-claims">{list.map(claim =>
-    <li key={claim.id}>
-      <span className="peer-claim-name" title={claim.name}>{claim.kind === "resource" ? <em>{claim.name}</em> : claim.name}</span>
-      <small>{[claim.reason, `quedan ${minutesLeft(claim, now)}`].filter(Boolean).join(" · ")}</small>
-      <button type="button" className="btn btn-small" disabled={releasing === claim.id} onClick={() => release(claim)}
-        aria-label={`Liberar la reserva de ${claim.name} (${claim.holder})`}>Liberar</button>
-    </li>)}</ul>;
+  const claimList = (list: PeerClaim[]) => reservationGroups(list).map(({ key, claims: batch, first }) => {
+    const single = batch.length === 1;
+    const kind = first.kind === "resource"
+      ? (single ? "recurso reservado" : "recursos reservados")
+      : (single ? "archivo reservado" : "archivos reservados");
+    return <details className="peer-reservations" key={key}>
+      <summary><ShieldIcon size={14} /><span>{batch.length} {kind}</span>
+        <small>{minutesLeft(first, now)}</small><ChevronIcon size={12} /></summary>
+      {first.reason && <p>{first.reason}</p>}
+      <ul className="peer-claims">{batch.map(claim => {
+        const split = claim.kind === "path" ? Math.max(claim.name.lastIndexOf("/"), claim.name.lastIndexOf("\\")) + 1 : 0;
+        return <li key={claim.id}>
+          <code title={claim.name}><span>{claim.name.slice(0, split)}</span><wbr />{claim.name.slice(split)}</code>
+          <button type="button" className="btn btn-ghost btn-small" disabled={releasing !== null} onClick={() => release(claim)}
+            aria-label={`Liberar la reserva de ${claim.name} (${claim.holder})`}>{releasing === claim.id ? "Liberando…" : "Liberar"}</button>
+        </li>;
+      })}</ul>
+    </details>;
+  });
   const mine = claims.filter(claim => claim.session === session);
   return <aside id={panelId} className="chat-task-panel peer-sessions" aria-labelledby={id}>
-    <h2 id={id} className="sr-only">Sesiones del proyecto</h2>
+    <header><h2 id={id}><SessionsIcon size={16} />Sesiones del proyecto</h2></header>
     <section className="peer-hint" id={helpId} hidden={!showHelp}>
       <div><strong>Cómo se coordinan</strong>
         <button type="button" className="icon-btn" aria-label="Cerrar ayuda" onClick={closeHelp}><CloseIcon size={14} /></button>
@@ -58,50 +74,34 @@ export default function PeerSessions({ board, session, project, showHelp, helpId
       <p><HistoryIcon size={14} />Reservas temporales sin bloqueo</p>
     </section>
     {paused && <div className="peer-paused" role="status">
-      <p>Coordinación en pausa tras {WAKE_LIMIT} mensajes seguidos.</p>
+      <details>
+        <summary><HistoryIcon size={14} />Coordinación en pausa<ChevronIcon size={12} /></summary>
+        <p>Los agentes se han escrito {WAKE_LIMIT} veces seguidas. Puedes intervenir en el chat o dejar que sigan.</p>
+      </details>
       <button type="button" className="btn btn-small" onClick={() => coordinationHub.resetWakes(project)}>Dejar que sigan</button>
     </div>}
     <ul className="peer-list">{peers.map(peer => {
       const reservations = claims.filter(claim => claim.session === peer.id);
       const [agent, ...title] = peer.label.split(" · ");
-      const heading = <>
-        {PROVIDERS.includes(peer.agent) && <AgentIcon kind={peer.agent as TabKind} size={16} />}
-        <span className="peer-name"><strong title={peer.label}>{title.join(" · ") || peer.label}</strong>
-          <span className={`peer-state${peer.working ? " is-working" : ""}`}>{title.length > 0 && `${agent} · `}{peer.working ? "Trabajando" : "En espera"}
-            {reservations.length > 0 && ` · ${reservations.length} ${reservations.length === 1 ? "reserva" : "reservas"}`}</span>
-        </span>
-        {peer.working && <span className="activity-mark" aria-hidden="true" />}
-      </>;
-      return <li key={peer.id}>{peer.task || reservations.length
-        ? <details><summary className="peer-head">{heading}<ChevronIcon size={12} /></summary>
-          {peer.task && <p className="peer-task">{peer.task}</p>}
-          {claimList(reservations)}
-        </details>
-        : <div className="peer-head">{heading}</div>}</li>;
+      const task = peer.task?.trim();
+      const topic = title.join(" · ");
+      return <li key={peer.id}>
+        <div className="peer-head">
+          {PROVIDERS.includes(peer.agent) && <AgentIcon kind={peer.agent as TabKind} size={16} />}
+          <strong>{agent}</strong>
+          <span className={`peer-state${peer.working ? " is-working" : ""}`}>
+            {peer.working && <span className="activity-mark" aria-hidden="true" />}
+            {peer.working ? "Trabajando" : "En espera"}
+          </span>
+        </div>
+        {topic && <div className="peer-topic">{topic}</div>}
+        {task && task !== topic && (task.length > 96 || task.includes("\n")
+          ? <details className="peer-task"><summary><span>{task}</span><ChevronIcon size={12} /></summary></details>
+          : <p className="peer-task">{task}</p>)}
+        {claimList(reservations)}
+      </li>;
     })}</ul>
     {mine.length > 0 && <details className="peer-mine"><summary>Mis reservas · {mine.length}<ChevronIcon size={13} /></summary>{claimList(mine)}</details>}
     {error && <p className="peer-error" role="alert">{error}</p>}
   </aside>;
 }
-
-/**
- * Un turno que trajo mensajes de otras sesiones (el que las despierta o el que
- * se recupera del historial): se pinta como su mensaje, no como uno tuyo.
- */
-export const PeerMessage = memo(function PeerMessage({ notes, at, animate = false }: { notes: string[]; at?: number; animate?: boolean }) {
-  const timeFormat = useTimeFormat();
-  const parts = notes.map(peerNoteParts);
-  const senders = [...new Set(parts.flatMap(part => part.from ? [part.from] : []))];
-  const who = senders.length === 1 ? senders[0] : "Otras sesiones";
-  return <div className={`chat-peer-turn${animate ? " chat-enter" : ""}`} role="group" aria-label={`Mensaje de ${who}`}>
-    <div className="chat-user-head">
-      <span className="chat-peer-who"><ProfilesIcon size={13} />{who}</span>
-      {at !== undefined && Number.isFinite(at) && <time className="chat-user-time tip" data-tip={formatDateTime(at, timeFormat)}
-        dateTime={new Date(at).toISOString()}>{formatClock(at, timeFormat)}</time>}
-    </div>
-    <ul className="chat-peer-notes">{parts.map((part, index) => <li key={index} className={part.from ? undefined : "is-conflict"}>
-      {!part.from && <AlertIcon size={13} />}
-      <span>{part.from && senders.length > 1 && <strong>{part.from}: </strong>}{part.text}</span>
-    </li>)}</ul>
-  </div>;
-});

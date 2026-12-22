@@ -1,8 +1,25 @@
-.chat-patch-conflict { margin-block: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-inset); }
-.chat-patch-conflict header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
-.chat-patch-conflict header span, .chat-patch-conflict p, .chat-patch-conflict small { font-size: var(--fs-xs); color: var(--text-muted); }
-.chat-patch-conflict p { margin: var(--sp-1) 0 var(--sp-2); }
-.chat-patch-conflict details { min-width: 0; border-top: 1px solid var(--border); }
-.chat-patch-conflict summary { padding: var(--sp-2) 0; overflow-wrap: anywhere; cursor: pointer; font: var(--fs-xs) var(--font-mono); }
+.chat-patch-conflict {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-md);
+}
+.patch-details { flex: 1 1 230px; min-width: 0; }
+.patch-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: var(--sp-2);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.patch-details > summary:hover { background: var(--hover); }
+.patch-details > summary svg { flex: none; color: var(--text-dim); }
+.patch-details > summary svg:first-child { color: var(--warn-text); }
+.patch-details[open] > summary svg:last-child { transform: rotate(90deg); }
+.patch-details p, .patch-details small { margin: 0 0 var(--sp-1) 24px; color: var(--text-muted); font-size: var(--fs-sm); }
+.patch-file { border-top: 1px solid var(--border-subtle); }
+.patch-file summary { padding: var(--sp-2) 0; overflow-wrap: anywhere; cursor: pointer; font: var(--fs-sm) var(--font-mono); }
 .chat-patch-conflict pre { max-height: 260px; margin: 0 0 var(--sp-2); padding: var(--sp-2); overflow: auto; border-radius: var(--radius-sm); background: var(--code-bg); color: var(--code-text); font: var(--fs-xs)/1.6 var(--font-mono); }
-.chat-patch-conflict button { margin-top: var(--sp-2); }

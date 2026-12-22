@@ -9,7 +9,7 @@ import { load } from "./ts-loader.mjs";
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
-const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict"].map(async name => [`../${name}`, await load(name)])));
+const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups"].map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
 // Questions to other projects stay off: no chat has any pending answer.
@@ -846,6 +846,22 @@ test("a message from another session wakes the idle chat once, shown as that ses
   const card = find(tree, node => node.type === "./chat/PeerSessions:PeerMessage");
   assert.deepEqual(card.props.notes, notes.map(note => note.text));
   assert.equal([...elements(tree)].some(node => node.type === "./chat/ChatItems:UserMessage"), false);
+});
+
+test("the real chat renders a single batch of live edits and a separate incoming message without repeating the files", t => {
+  const h = peerHarness(t);
+  h.props = { ...h.props, visible: true };
+  const conflicts = Array.from({ length: 15 }, (_, index) => peerNote(`file${index}`, "conflict",
+    `«Codex · API» editó src/${index}.ts, que tú también cambiaste hace poco. Vuelve a leerlo antes de seguir editándolo.`));
+  const message = peerNote("m1", "message", "Listo.\n- Cola\n- Pruebas");
+  const tree = h.set({ items: [
+    ...conflicts.map(({ id, text }) => ({ kind: "notice", id, tone: "warn", text })),
+    { kind: "user", id: "wake", text: peerCoordination.notesBlock([...conflicts, message]), images: 0, previews: [] },
+  ] });
+  const nodes = [...elements(tree)];
+  const cards = nodes.filter(node => node.type === "./chat/PeerSessions:PeerMessage");
+  assert.deepEqual(cards.map(node => node.props.notes), [conflicts.map(note => note.text), [message.text]]);
+  assert.equal(nodes.filter(node => node.type === "./chat/ChatItems:Notice").length, 0);
 });
 
 test("edit conflicts alone, a busy turn or a planning workflow never start an automatic reply", async t => {

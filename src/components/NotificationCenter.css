@@ -26,14 +26,21 @@
 .context-menu.notification-menu .notification-clear:hover { background: var(--danger-bg); color: var(--danger-text); }
 /* Las etiquetas absolutas «Sin leer» (.sr-only) deben desplazarse con la lista sin alargar el menú. */
 .context-menu.notification-menu .notification-list { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 0; max-height: min(430px, 55dvh); padding: 2px var(--sp-2) var(--sp-2); overflow: auto; overscroll-behavior: contain; }
+.notification-section { flex: none; min-width: 0; }
+.notification-section + .notification-section { margin-top: var(--sp-1); border-top: 1px solid var(--border-subtle); }
+.notification-section-title { padding: var(--sp-2) var(--sp-2-5) var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-muted); }
+.notification-children { margin-left: var(--sp-5); }
+.context-menu.notification-menu .notification-children .notification-item { padding-block: var(--sp-1-5); }
+.context-menu.notification-menu .notification-children .notification-item-title { font-weight: var(--fw-normal, 400); color: var(--text-muted); font-size: var(--fs-sm); }
+.notification-unread-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-strong); margin-right: var(--sp-1-5); vertical-align: middle; }
 .context-menu.notification-menu .notification-item {
   display: grid;
   flex-shrink: 0;
   grid-template-columns: 20px minmax(0, 1fr);
   align-items: start;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   width: 100%;
-  padding: var(--sp-3) var(--sp-2-5);
+  padding: var(--sp-2) var(--sp-2-5);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -44,16 +51,16 @@
   transition: background-color var(--t);
 }
 .context-menu.notification-menu .notification-item.unread .notification-item-title { font-weight: 600; }
-.context-menu.notification-menu .notification-item.unread .notification-symbol { color: var(--accent-strong); }
+.context-menu.notification-menu .notification-symbol.answer { color: var(--accent-strong); }
 .context-menu.notification-menu .notification-item:hover { background: var(--hover); }
 .context-menu.notification-menu :is(.notification-item, .notification-text-action, .notification-sound):focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 .context-menu.notification-menu .notification-symbol { display: grid; place-items: center; width: 20px; height: 20px; color: var(--text-muted); }
 .context-menu.notification-menu .notification-symbol.ready { color: var(--ok); }
-.context-menu.notification-menu .notification-symbol.attention { color: var(--warn); }
-.context-menu.notification-menu .notification-symbol.error { color: var(--danger); }
-.context-menu.notification-menu .notification-copy { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.context-menu.notification-menu .notification-symbol.attention { color: var(--warn-text); }
+.context-menu.notification-menu .notification-symbol.error { color: var(--danger-text); }
+.context-menu.notification-menu .notification-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .notification-item-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-2); }
-.context-menu.notification-menu .notification-item-title { color: var(--text); font-size: 13px; font-weight: var(--fw-medium); line-height: var(--lh-normal); }
+.context-menu.notification-menu .notification-item-title { display: inline-flex; gap: var(--sp-1); align-items: center; color: var(--text); font-size: 13px; font-weight: var(--fw-medium); line-height: var(--lh-normal); }
 .context-menu.notification-menu .notification-time { padding: 0; color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .context-menu.notification-menu .notification-project { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; color: var(--text-dim); font-size: var(--fs-xs); line-height: var(--lh-normal); }
 .notification-project > span:not(.agent-icon, .notification-unread-dot, .notification-closed) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

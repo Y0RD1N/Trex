@@ -7,7 +7,7 @@ import {
   a11yVerified, answersOf, describeTool, diffStats, inputDiff, questionsOf, relativePath, todoItems,
   type DiffLine, type PermissionItem, type ToolItem,
 } from "../../chatState";
-import { AlertIcon, CheckIcon, ChevronIcon, CloseIcon, FileIcon, ImageIcon, ListIcon, MapIcon, PencilIcon, RotateIcon } from "../Icons";
+import { ShieldAlertIcon, CheckIcon, ChevronIcon, CloseIcon, FileIcon, ImageIcon, ListIcon, MapIcon, PencilIcon, RotateIcon } from "../Icons";
 import Markdown, { CopyButton } from "./Markdown";
 import { FileBadge, SharedFilesContext } from "./SharedFiles";
 import { referenceParts, splitAttachedFiles } from "../../imageReferences";
@@ -19,8 +19,7 @@ import type { BrowserArtifact } from "../../browser";
 import { capturePreview, subscribeCapturePreviews } from "../../capturePreviews";
 import { formatClock, formatDateTime } from "../../timeFormat";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
-import { peerNotice } from "../../coordination";
-import { NoticeGlyph, PeerNotice } from "./PeerNotice";
+export { Notice } from "./NoticeRows";
 
 /** Estado de una herramienta en el árbol: hecha, con error o en curso (la rueda de trex, dibujada en CSS). */
 function ToolStatusIcon({ status }: { status: ToolItem["status"] }) {
@@ -344,41 +343,29 @@ export const PermissionCard = memo(function PermissionCard({ item, cwd, agent, o
     : item.toolName === "WebFetch" ? `${agent} quiere abrir ${summary.target}`
     : `${agent} quiere usar ${summary.target || item.toolName}`;
   const remember = rememberLabel(item.suggestions);
-  return <div className="chat-permission" role="group" aria-label={title}>
+  const command = item.toolName === "Bash" ? String(input.command ?? "") : "";
+  const compact = !!command && command.length <= 68 && !/[\n\r]/.test(command) && !remember;
+  return <div className={`chat-permission${compact ? " is-command" : ""}`} role="group" aria-label={title}>
     <div className="chat-permission-head">
-      <span className="chat-permission-icon" aria-hidden="true">{plan ? <MapIcon size={16} /> : <AlertIcon size={16} />}</span>
+      <span className="chat-permission-icon" aria-hidden="true">{plan ? <MapIcon size={16} /> : <ShieldAlertIcon size={16} />}</span>
       <div>
         <div className="chat-permission-title">{title}</div>
-        {item.description && !plan && <div className="chat-permission-sub">{item.description}</div>}
+        {item.description && !plan && item.description !== command && <div className="chat-permission-sub">{item.description}</div>}
       </div>
     </div>
     {plan ? <div className="chat-permission-plan"><Markdown text={plan} /></div>
       : extra ? <ul className="chat-permission-list">{(extra.length ? extra : ["Permisos adicionales"]).map(line => <li key={line}>{line}</li>)}</ul>
-      : item.toolName === "Bash" ? <pre className="chat-tool-command">$ {String(input.command ?? "")}</pre>
+      : item.toolName === "Bash" ? <pre className="chat-tool-command">$ {command}</pre>
       : diff ? <DiffView lines={diff.slice(0, 400)} />
       : Object.keys(input).length > 0 && <pre className="chat-tool-command">{JSON.stringify(input, null, 2)}</pre>}
     <div className="chat-permission-actions">
-      <button type="button" className="btn btn-primary btn-small" onClick={() => onAnswer(item, true, false)}>
-        {plan ? "Aprobar plan" : "Permitir"}
-      </button>
-      {remember && !plan && <button type="button" className="btn btn-small" onClick={() => onAnswer(item, true, true)}>{remember}</button>}
       <button type="button" className="btn btn-ghost btn-small" onClick={() => onAnswer(item, false, false)}>
         {plan ? "Seguir planificando" : "Denegar"}
       </button>
+      {remember && !plan && <button type="button" className="btn btn-small" onClick={() => onAnswer(item, true, true)}>{remember}</button>}
+      <button type="button" className="btn btn-primary btn-small" onClick={() => onAnswer(item, true, false)}>
+        {plan ? "Aprobar plan" : "Permitir"}
+      </button>
     </div>
-  </div>;
-});
-
-/** Hasta aquí un aviso de una línea es una píldora; más largo (o con lista) es una tarjeta. */
-const COMPACT_NOTICE_CHARS = 80;
-
-export const Notice = memo(function Notice({ tone, text }: { tone: "info" | "warn" | "error"; text: string }) {
-  const peer = useMemo(() => tone === "error" ? null : peerNotice(text), [tone, text]);
-  if (peer) return <PeerNotice tone={tone} view={peer} />;
-  const multiline = text.includes("\n");
-  const compact = tone !== "error" && !multiline && text.length <= COMPACT_NOTICE_CHARS;
-  return <div className={`chat-notice ${tone}${multiline ? " multiline" : ""}${compact ? " is-compact" : ""}`} role={tone === "error" ? "alert" : "status"}>
-    <NoticeGlyph tone={tone} />
-    <span>{text}</span>
   </div>;
 });

@@ -1,4 +1,4 @@
-import type { AgentActivity, AgentNoticeKind } from "./types";
+import type { AgentActivity, AgentNotice, AgentNoticeKind } from "./types";
 import { activitySignal } from "./agentActivity";
 
 /** Notificaciones de atención de la CLI, distintas del progreso y del prompt. */
@@ -143,3 +143,22 @@ export class NoticeScheduler {
 
 export const noticeLabel = (kind: AgentNoticeKind): string =>
   kind === "ready" ? "Tarea terminada" : kind === "attention" ? "Necesita tu respuesta" : kind === "answer" ? "Otro proyecto espera a este chat" : "El proceso se interrumpió";
+
+/** Newest first, just like the original inbox. Filter first so every count matches its list. */
+export function groupNotifications(notices: readonly AgentNotice[], unreadOnly: boolean) {
+  const review: AgentNotice[] = [];
+  const activity = new Map<string, AgentNotice[]>();
+  for (const notice of notices) {
+    if (unreadOnly && notice.read) continue;
+    if (notice.kind !== "ready") {
+      review.push(notice);
+      continue;
+    }
+    const day = new Date(notice.createdAt).toDateString();
+    const key = JSON.stringify([notice.projectId, notice.tabId, notice.provider, day]);
+    const group = activity.get(key) ?? [];
+    group.push(notice);
+    activity.set(key, group);
+  }
+  return { review, activity };
+}

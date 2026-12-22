@@ -634,7 +634,16 @@ elige si quieres recibirlos mientras usas TREX. **Probar y habilitar
 notificaciones** comprueba los permisos y envía un aviso de prueba. Windows
 requiere la app instalada; Linux utiliza el servicio de notificaciones del
 escritorio, según el [plugin de Tauri](https://v2.tauri.app/plugin/notification/).
-El historial de avisos de la cabecera sigue disponible.
+El historial de avisos de la cabecera sigue disponible. **Por revisar** reúne
+las solicitudes de respuesta y las interrupciones. En **Actividad reciente**,
+despliega las tareas terminadas del mismo chat y día para ver cada hora y abrir
+la sesión. **Sin leer** filtra los avisos antes de calcular los totales.
+
+Cuando dos sesiones editan los mismos archivos, el chat muestra una fila con
+el total. Despliégala y abre una ruta para leer el aviso completo. Los mensajes
+de la otra sesión aparecen por separado. En **Sesiones**, las reservas con
+el mismo motivo y vencimiento se muestran juntas. Puedes desplegarlas y
+**Liberar** solo la que elijas.
 
 ## Seguir en la bandeja (Windows)
 

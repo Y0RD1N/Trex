@@ -326,6 +326,21 @@
 .chat-queue-editor .chat-queue-edit-help { margin-top: 0; }
 .chat-queue-edit-help.is-conflict { color: var(--text-muted); }
 .chat-queue-dispatch { display: grid; justify-items: start; gap: var(--sp-1-5); }
+.chat-queue-failure { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.chat-queue-list:empty { display: none; }
+.chat-queue:has(> .chat-queue-failure):has(> .chat-queue-list:empty) {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+}
+.chat-queue-failure details { flex: 1 1 185px; min-width: 0; }
+.chat-queue-failure summary { display: flex; align-items: center; gap: var(--sp-1-5); font-size: var(--fs-sm); color: var(--danger-text); cursor: pointer; min-height: 30px; }
+.chat-queue-failure summary svg { flex: none; }
+.chat-queue-failure details[open] svg:last-child { transform: rotate(90deg); }
+.chat-queue-failure p { margin: 0; padding-left: 22px; color: var(--text-muted); overflow-wrap: anywhere; font-size: var(--fs-sm); white-space: pre-wrap; user-select: text; }
+.chat-queue-failure .chat-queue-action { color: var(--accent-strong); font-size: var(--fs-sm); }
 .chat-queue-error, .chat-queue > p { margin: var(--sp-1-5) 0 0; color: var(--danger); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .chat-queue-read { color: var(--text-dim); font-size: var(--fs-xs); }
 .chat-delivery-confirmed {
@@ -939,32 +954,25 @@
 .chat-todos li.pending { color: var(--text-muted); }
 
 /* --- Permisos ------------------------------------------------------------ */
-/* Una solicitud de permiso pide atención: estado de aviso, no el acento. */
 .chat-permission {
   display: grid;
-  gap: var(--sp-2-5);
-  margin: var(--sp-1-5) 0;
-  padding: var(--sp-3-5) var(--sp-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-3-5);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-1);
   animation: chat-rise var(--dur-slow) var(--ease-out) backwards;
 }
-.chat-permission-head {
-  display: flex;
-  gap: var(--sp-2-5);
-}
-/* El icono va suelto, del color del aviso, centrado en la línea del título (nada de recuadros de color). */
-.chat-permission-icon { display: grid; flex: 0 0 18px; place-items: center; height: 28px; color: var(--warn); }
-.chat-permission-title {
-  font-weight: 600;
-  line-height: 28px;
-}
-.chat-permission-sub {
-  margin-top: -2px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+.chat-permission-head { display: flex; gap: var(--sp-2); overflow-wrap: anywhere; }
+.chat-permission-icon { display: grid; flex: 0 0 18px; place-items: center; height: 21px; color: var(--warn-text); }
+.chat-permission-title { font-size: var(--fs-md); font-weight: 600; line-height: 1.55; }
+.chat-permission-sub { color: var(--text-muted); font-size: var(--fs-sm); }
+.chat-permission > .chat-tool-command { user-select: text; }
+@container chat (min-width: 535px) {
+  .chat-permission.is-command { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .chat-permission.is-command .chat-permission-head { grid-column: 1 / -1; }
+  .chat-permission.is-command .chat-tool-command { justify-self: start; max-width: 100%; padding-block: var(--sp-1); margin-left: 0; }
 }
 .chat-permission-plan {
   max-height: 420px;
@@ -988,58 +996,16 @@
 .chat-permission-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--sp-2);
 }
-
-/* --- Avisos, fin de turno y trabajo en curso -----------------------------
-   Como la tarjeta de permisos: superficie neutra, borde fino del color del aviso y su icono suelto
-   (información, atención, error); nada de barras ni recuadros de color. Una línea corta es una
-   píldora centrada (.is-compact); lo demás (frases largas, listas, choques entre sesiones) es una tarjeta. */
-.chat-notice {
-  --notice: var(--info);
-  --notice-border: var(--border);
-  --notice-bg: var(--bg-surface);
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2-5);
-  align-self: stretch;
-  max-width: 100%;
-  margin: var(--sp-1) 0;
-  padding: var(--sp-2-5) var(--sp-3-5);
-  border: 1px solid var(--notice-border);
-  border-radius: var(--radius-lg);
-  background: var(--notice-bg);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.chat-notice.multiline { white-space: pre-line; }
-.chat-notice.warn { --notice: var(--warn); --notice-border: var(--warn-border); }
-.chat-notice.error {
-  --notice: var(--danger);
-  --notice-border: var(--danger-border);
-  --notice-bg: var(--danger-bg);
-  white-space: pre-wrap;
-}
-/* El icono ocupa una línea de texto: queda alineado con la primera línea, sea cual sea el largo. */
-.chat-notice-glyph { display: grid; flex: 0 0 18px; place-items: center; height: calc(1em * 1.5); color: var(--notice); }
-.chat-notice-glyph > svg { display: block; }
-.chat-notice.is-compact {
-  align-self: center;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2-5);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  line-height: 1.45;
-}
-.chat-notice.is-compact .chat-notice-glyph { flex-basis: auto; height: auto; }
-@media (forced-colors: active) {
-  .chat-notice { border-color: CanvasText; }
+.chat-permission-actions > button { min-height: var(--control-h-sm); max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; padding-block: var(--sp-1); }
+@container chat (max-width: 420px) {
+  .chat-permission-actions > button { min-height: 36px; }
+  .chat-queue-failure details { flex-basis: 150px; }
 }
 
+/* --- Fin de turno y trabajo en curso ------------------------------------ */
 .chat-turn {
   margin: -4px 0 var(--sp-1);
   color: var(--text-dim);

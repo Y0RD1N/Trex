@@ -101,7 +101,10 @@ export function peerTurnNotes(text: string): string[] | null {
   if (!body.startsWith(NOTES_START) || !body.endsWith(NOTES_END)) return null;
   const notes: string[] = [];
   for (const line of body.slice(NOTES_START.length, -NOTES_END.length).trim().split("\n")) {
-    if (line.startsWith("- ") || !notes.length) notes.push(line.replace(/^- /, ""));
+    // A message can itself contain a Markdown list. Real registry notes start with an age.
+    const bullet = line.startsWith("- ");
+    const startsNote = bullet && (/^- Hace [^·\n]+ · /.test(line) || !/^Hace [^·\n]+ · mensaje de «/.test(notes[notes.length - 1] ?? ""));
+    if (startsNote || !notes.length) notes.push(line.replace(/^- /, ""));
     else notes[notes.length - 1] += `\n${line}`;
   }
   return notes.filter(note => note.trim());

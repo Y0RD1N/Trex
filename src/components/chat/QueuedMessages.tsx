@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
-import { ArrowUpIcon, CloseIcon, LinesIcon, ListIcon, PencilIcon } from "../Icons";
+import { ArrowUpIcon, ChevronIcon, CloseIcon, ErrorIcon, LinesIcon, ListIcon, PencilIcon, RefreshIcon } from "../Icons";
 import type { ChatMessageQueue } from "../../hooks/useMessageQueue";
 import type { QueuedMessage } from "../../messageQueue";
 import ComposerPanel from "./ComposerPanel";
@@ -108,7 +108,7 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
   const available = !!rows.length || !!queue.error || !!Object.keys(errors).length;
 
   const content = <section ref={sectionRef} tabIndex={-1} className="chat-queue" aria-label="Cola de mensajes pendientes">
-    <div className={compact && running && messages.length > 0 && !claimed.length ? "chat-queue-sr" : "chat-queue-head"}>
+    {(rows.length > 0 || !queue.error) && <div className={compact && running && messages.length > 0 && !claimed.length ? "chat-queue-sr" : "chat-queue-head"}>
       <ListIcon size={15} /><strong>Pendientes de lectura · {messages.length}</strong>
       <span>{messages.length > 0
         ? `${claimed.length ? `${claimed.length} en lectura · ` : ""}${!running ? "Listos para continuar"
@@ -119,11 +119,15 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
         disabled={busy || !queue.ready || !!operations.continue} title="Continuar el trabajo con los mensajes de la cola"
         onClick={() => { void perform("continue", "Continuando…", onContinue); }}>
         {operations.continue ?? "Continuar con la cola"}</button>}
-    </div>
-    {queue.error && <p className="chat-queue-error" role="alert">No se pudo cargar la cola: {queue.error}{" "}
-      <button type="button" className="chat-queue-continue" disabled={busy || !!operations.reload} title="Volver a cargar la cola"
+    </div>}
+    {queue.error && <div className="chat-queue-failure" role="alert">
+      <details>
+        <summary><ErrorIcon size={15} />No se pudo cargar la cola<ChevronIcon size={12} /></summary>
+        <p>{queue.error}</p>
+      </details>
+      <button type="button" className="chat-queue-action" disabled={busy || !!operations.reload} title="Volver a cargar la cola"
         onClick={() => { void perform("reload", "Cargando…", queue.reload, undefined, false); }}>
-        {operations.reload ?? "Reintentar"}</button></p>}
+        <RefreshIcon size={13} />{operations.reload ?? "Reintentar"}</button></div>}
     {(errors.continue || errors.reload) && <p className="chat-queue-error" role="alert">{errors.continue || errors.reload}</p>}
     <ol className="chat-queue-list">
       {rows.map(({ message, state, dispatchId }, index) => {

@@ -100,6 +100,7 @@ import { useCoordination, type Coordination } from "../hooks/useCoordination";
 import { coordinationHub, notesBlock, notesFor, PEER_WAKE, peersOf, peerTurnNotes, WAKE_LIMIT, withNotes } from "../coordination";
 import PeerReply from "./PeerReply";
 import PeerSessions, { PeerMessage } from "./chat/PeerSessions";
+import { noticeLayout } from "../noticeGroups";
 import { DelegatedChatCard, ProjectAnswerMessage, ProjectQuestions } from "./chat/ProjectQuestions";
 import { IncomingChanges, ProjectChangeMessage, ProjectMessageCard } from "./chat/ProjectChanges";
 import {
@@ -1542,13 +1543,15 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     const canEdit = (item: Extract<ChatItem, { kind: "user" }>): boolean =>
       !props.historyReadOnly && !item.fromQueue && !peerTurnNotes(item.text) && !answerTurn(item.text) && !changeTurn(item.text) && !messageTurn(item.text) && (provider === "codex" ? !!item.providerTurnId : /^[\da-f-]{36}$/i.test(item.id));
     const visibleItems = threadItems.slice(threadStart);
+    const notices = noticeLayout(visibleItems, props.itemLabels, target);
     const rendered = visibleItems.map((item, offset) => {
       const animate = threadStart + offset >= enterFrom;
+      const row = notices.get(offset);
+      if (row === null) return null;
+      if (row?.kind === "peer") return <PeerMessage key={item.id} notes={row.notes} at={row.at} animate={animate} />;
       const next = threadItems[threadStart + offset + 1];
       switch (item.kind) {
         case "user": {
-          const notes = peerTurnNotes(item.text);
-          if (notes) return <PeerMessage key={item.id} notes={notes} at={item.at} animate={animate} />;
           const answered = answerTurn(item.text);
           if (answered) return <ProjectAnswerMessage key={item.id} answers={answered} at={item.at} animate={animate} onOpen={props.onOpenProjectAnswer} onOpenSession={props.onOpenSession} />;
           const messages = messageTurn(item.text);
@@ -1594,7 +1597,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         // Las preguntas se responden en el panel que sustituye a la caja de mensaje.
         case "permission": return item.state !== "pending" || item.toolName === "AskUserQuestion" ? null
           : <PermissionCard key={item.id} item={item} cwd={cwd} agent={agent.name} onAnswer={answer} />;
-        case "notice": return <Notice key={item.id} tone={item.tone} text={item.text} />;
+        case "notice": return <Notice key={item.id} tone={item.tone} text={item.text}
+          row={row?.kind === "standard" && row.count === 1 ? undefined : row} />;
         case "turn": return <WorkSummary key={item.id} summary={summaries.get(item.id)!} durationMs={item.durationMs}
           startedAt={item.startedAt} endedAt={item.endedAt} usage={item.usage} animate={animate} observed={gitChanges.turns[item.id.replace(/^history-/, "")]} />;
       }
@@ -1784,7 +1788,13 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     <div className="chat-workspace"><div className="chat-main">
     <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
       <SharedFilesContext.Provider value={filesContext}>
-      <div className="chat-thread" ref={threadRef}>
+      <div className="chat-thread" ref={threadRef} onClickCapture={event => {
+        // Keep the expanded summary in place even when the thread was following new output.
+        if (!stickRef.current || !(event.target instanceof Element) ||
+          !event.target.closest(".peer-exchange summary, .peer-read, .chat-notice summary, .chat-patch-conflict summary")) return;
+        stickRef.current = false;
+        requestAnimationFrame(onScroll);
+      }}>
         {props.workflow && <div className={`chat-workflow is-${props.workflow.status}`} aria-label="Control entre agentes">
           <div className="chat-workflow-route">
             <span className={props.workflow.role === "planner" ? "current" : ""}><MapIcon size={13} />

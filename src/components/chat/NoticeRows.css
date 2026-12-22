@@ -1,0 +1,44 @@
+.chat-notice {
+  --notice-color: var(--text-dim);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  min-width: 0;
+}
+.chat-notice.warn { --notice-color: var(--warn-text); }
+.chat-notice.error { --notice-color: var(--danger-text); }
+.chat-notice.error .notice-title { color: var(--danger-text); font-weight: var(--fw-medium); }
+.chat-notice.warn .notice-title { color: var(--text); }
+.chat-notice + .chat-notice { border-top: 1px solid var(--border-subtle); }
+.notice-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: var(--sp-1-5) var(--sp-2);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+summary.notice-line { cursor: pointer; }
+summary.notice-line:hover { background: var(--bg-surface); }
+.notice-line::-webkit-details-marker { display: none; }
+.notice-line > svg { flex: none; color: var(--text-dim); }
+.notice-line > svg:first-child { color: var(--notice-color); }
+.notice-title { min-width: 0; }
+.notice-repeat, .notice-toggle { flex: none; white-space: nowrap; }
+.notice-repeat { font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.notice-toggle { margin-left: auto; color: var(--accent-strong); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.chat-notice details:not([open]) .notice-toggle > :last-child,
+.chat-notice details[open] .notice-toggle > :first-child { display: none; }
+.chat-notice details[open] .notice-line > svg:last-child { transform: rotate(180deg); }
+.notice-body { padding: var(--sp-1) var(--sp-2) var(--sp-2) 32px; font-size: var(--fs-sm); }
+.notice-body p { white-space: pre-wrap; user-select: text; margin: 0; }
+.notice-body strong { font-weight: var(--fw-medium); color: var(--text); }
+.notice-body > * + p { margin-top: var(--sp-1); }
+@container chat (max-width: 400px) {
+  .notice-toggle { display: none; }
+  summary.notice-line > svg:last-child { margin-left: auto; color: var(--accent-strong); }
+  .notice-line { padding-inline: 0; }
+  .notice-body { padding-left: 24px; }
+}
