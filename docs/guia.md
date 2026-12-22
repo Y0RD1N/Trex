@@ -209,14 +209,10 @@ controlar las confirmaciones y saber qué se guarda en el equipo.
 
 ### Mensajes en cola
 
-Mientras un agente trabaja, TREX usa **En cola** de forma predeterminada.
-Guarda el texto, las imágenes y las referencias a archivos localmente por
-pestaña. En tareas largas, los agentes con acceso a `trex_read_messages`
-pueden consultar su bandeja después de un paso importante.
-
-En **Ajustes → Asistentes → Mensajes en cola**, activa **Entrega automática**
-y guarda los cambios. En los chats individuales, al escribir mientras el
-agente trabaja verás un selector que se aplica solo a ese mensaje.
+La **Entrega automática** viene activada. Al escribir en un chat individual
+mientras el agente trabaja verás un selector que se aplica solo a ese mensaje.
+Trex guarda el texto, las imágenes y las referencias a archivos localmente por
+pestaña hasta su entrega.
 
 - **Automático** intenta incorporar tu indicación sin detener el trabajo.
   Codex, Claude Code y Antigravity la reciben a través de la sesión activa.
@@ -230,6 +226,11 @@ agente trabaja verás un selector que se aplica solo a ese mensaje.
 Después de enviar, el selector vuelve a **Automático**. La confirmación de
 entrega indica que la sesión recibió el mensaje. El agente puede tardar en
 aplicar el cambio, por ejemplo, si ya está ejecutando una herramienta.
+
+Puedes desactivar **Entrega automática** en **Ajustes → Asistentes → Mensajes
+en cola**. Trex conserva tu elección. En ese caso se usa **En cola** y los
+agentes con acceso a `trex_read_messages` pueden consultar su bandeja después
+de un paso importante.
 
 Puedes editar, cancelar o enviar directamente un mensaje pendiente con sus
 adjuntos hasta que comience la entrega. Editarlo conserva su posición y no

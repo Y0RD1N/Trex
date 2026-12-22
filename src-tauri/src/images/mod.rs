@@ -1,4 +1,4 @@
-//! Opt-in image jobs. Only the UI can bind a session or approve a request.
+//! Opt-in image jobs. Only the UI can bind a session, set access or approve a request.
 //! The MCP adapters have no account, executable, destination or approval parameters.
 pub(crate) mod bridge;
 mod codex;
@@ -118,9 +118,31 @@ impl Job {
 }
 struct Chat {
     scope: Scope,
-    approved: bool,
+    access: Access,
     jobs: VecDeque<Job>,
     retired: HashSet<String>,
+}
+#[derive(PartialEq, Eq)]
+enum Access {
+    Confirm,
+    ApprovedForChat,
+    Full,
+}
+impl Chat {
+    // A mode change affects new requests only. Keep running jobs and deduplication
+    // IDs, and never carry full access back into a restricted mode.
+    fn set_full_access(&mut self, full: bool) {
+        if full {
+            self.access = Access::Full;
+        } else if self.access == Access::Full {
+            self.access = Access::Confirm;
+        }
+    }
+    fn remember_approval(&mut self) {
+        if self.scope.confirm == "session" && self.access == Access::Confirm {
+            self.access = Access::ApprovedForChat;
+        }
+    }
 }
 impl Drop for Chat {
     fn drop(&mut self) {
@@ -167,6 +189,7 @@ pub fn images_bind(
     session: String,
     scope: Option<Scope>,
     release: Option<bool>,
+    full_access: Option<bool>,
 ) -> Result<()> {
     let mut inner = state.lock()?;
     let Some(mut scope) = scope else {
@@ -191,17 +214,16 @@ pub fn images_bind(
         inner.chats.remove(&session);
         return Err("Configuración de imágenes inválida.".into());
     }
-    if inner.chats.get(&session).is_none_or(|c| c.scope != scope) {
-        inner.chats.insert(
-            session,
-            Chat {
-                scope,
-                approved: false,
-                jobs: VecDeque::new(),
-                retired: HashSet::new(),
-            },
-        );
+    if inner.chats.get(&session).is_some_and(|c| c.scope != scope) {
+        inner.chats.remove(&session);
     }
+    let chat = inner.chats.entry(session).or_insert_with(|| Chat {
+        scope,
+        access: Access::Confirm,
+        jobs: VecDeque::new(),
+        retired: HashSet::new(),
+    });
+    chat.set_full_access(full_access.unwrap_or(false));
     Ok(())
 }
 fn scope_for(app: &AppHandle, session: &str) -> Result<Scope> {
@@ -366,7 +388,7 @@ fn prepare(chat: &mut Chat, req: Request, direct: bool) -> Result<(String, bool)
         error: None,
         cancel,
     });
-    Ok((id, direct || chat.approved))
+    Ok((id, direct || chat.access != Access::Confirm))
 }
 #[tauri::command]
 pub fn images_create(app: AppHandle, session: String, request: Request) -> Result<String> {
@@ -383,7 +405,7 @@ pub fn images_decide(app: AppHandle, session: String, id: String, approve: bool)
             return Err(error);
         }
         if let Some(chat) = inner.chats.get_mut(&session) {
-            chat.approved = chat.scope.confirm == "session";
+            chat.remember_approval();
         }
     } else {
         inner

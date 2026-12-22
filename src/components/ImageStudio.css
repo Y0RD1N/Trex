@@ -1,20 +1,48 @@
 /* The editor uses the same neutral surfaces as the composer. The artwork carries the colour. */
-.image-prefs { margin-bottom: var(--sp-5, 20px); padding: 16px; }
-.image-prefs-head, .image-pref-line, .im-panel header, .im-library-title, .im-submit, .im-job-title, .im-tools,
-.im-library-title label, .im-form-options, .im-form-options label, .image-agents, .image-agents label, .im-source {
+.image-prefs { margin-bottom: var(--sp-5, 20px); container: image-prefs / inline-size; font-size: 13px; }
+.image-prefs-head, .image-prefs-head label, .image-pref-account, .image-agents label,
+.im-panel header, .im-library-title, .im-submit, .im-job-title, .im-tools,
+.im-library-title label, .im-form-options, .im-form-options label, .im-source {
   display: flex; align-items: center; gap: 9px;
 }
-.image-prefs-head { cursor: pointer; }
-.image-prefs-head > span, .image-pref-line > span, .im-panel header strong, .im-library-title strong, .im-submit small { flex: 1; }
-.image-prefs-head > svg { color: var(--text-muted); flex-shrink: 0; }
-.image-prefs strong, .im-confirm strong { font-weight: 560; font-size: 13px; }
+.image-prefs-head { min-height: 52px; gap: 4px; }
+.image-prefs-head label { cursor: pointer; font-weight: 560; }
+.image-prefs-head label svg { color: var(--text-muted); flex-shrink: 0; }
+.image-prefs-head .settings-switch { margin-left: auto; }
+.image-prefs-head .setting-explanation { order: 1; }
+.image-prefs-body { border-top: 1px solid var(--settings-edge); padding-block: 14px 12px; display: grid; gap: 14px; }
+.image-pref-fields { display: grid; grid-template-columns: 1.5fr 1fr .9fr; align-items: start; gap: 12px 18px; }
+.image-pref-field { display: grid; min-width: 0; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.image-pref-caption { line-height: 20px; }
+.image-pref-profile { grid-template-columns: auto 1fr; column-gap: 4px; }
+.image-pref-profile > :is(.image-pref-account, small, .setting-explanation) { grid-column: 1 / -1; min-width: 0; }
+.image-pref-profile .setting-explanation { order: 1; }
+.image-pref-account .btn { flex-shrink: 0; align-self: stretch; height: auto; }
+.image-agents { display: flex; align-items: center; gap: 6px 20px; flex-wrap: wrap; }
+.image-agents label { min-height: 28px; }
+.image-agents svg { color: var(--text-muted); }
+.image-agents input:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 .image-prefs small, .im-panel small, .im-confirm small, .im-results small { font-size: 12px; line-height: 1.5; color: var(--text-muted); display: block; overflow-wrap: anywhere; }
-.image-prefs-head small { margin-top: 3px; }
-.image-prefs-body { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; display: grid; gap: 12px; }
-.image-pref-line, .image-agents { flex-wrap: wrap; font-size: 13px; }
-.image-pref-line > span { min-width: 125px; }
-.image-pref-line .select-trigger { width: auto; max-width: 100%; min-width: min(145px, 100%); }
-.image-agents { gap: 10px 20px; padding: 10px 0; }
+.image-prefs small[role="status"] { display: flex; align-items: flex-start; gap: 5px; }
+.image-prefs small svg { flex: none; margin-top: 2px; color: var(--accent-strong); }
+.image-prefs .image-pref-error svg { color: var(--warn); }
+@container image-prefs (max-width: 580px) {
+  .image-pref-fields { grid-template-columns: 1fr 1fr; }
+  .image-pref-profile { grid-column: 1 / -1; }
+  .image-agents { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }
+  .image-agents > span { grid-column: 1 / -1; }
+}
+@container image-prefs (max-width: 340px) {
+  .image-pref-fields { grid-template-columns: 1fr; }
+  .image-agents { gap: 4px 8px; }
+}
+@container image-prefs (max-width: 240px) {
+  .image-agents { grid-template-columns: 1fr; }
+  .image-prefs-head { flex-wrap: wrap; }
+  .image-pref-account { flex-direction: column; }
+}
+.im-panel header strong, .im-library-title strong, .im-submit small { flex: 1; }
+.im-confirm strong { font-weight: 560; font-size: 13px; }
 .image-agents label, .im-form-options label { gap: 6px; cursor: pointer; }
 .image-agents input, .im-form-options input { margin: 0; accent-color: var(--accent); }
 .im-overlay { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--scrim); display: grid; place-items: center; padding: 16px; }

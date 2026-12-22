@@ -261,7 +261,50 @@ function queueStore(messages = [], trace = []) {
   return queue;
 }
 
-test("automatic delivery is opt-in, applies to the next correction only and wakes deferred work once", async t => {
+test("changing chat permissions updates the image service without resetting the open draft", async t => {
+  const env = environment(), panel = host(t), props = baseProps(), bindings = [];
+  const images = evaluate("images", env, {
+    "./api": api, "./imageGeneration": dependencies["../imageGeneration"],
+    "@tauri-apps/api/event": { listen: async () => noop },
+    "@tauri-apps/api/core": { invoke: async (command, args) => {
+      if (command === "images_bind") bindings.push(args);
+      else if (command === "images_jobs") return [];
+      else throw new Error(command);
+    } },
+  });
+  const { ChatPanel } = panelModule(env, { "../images": images });
+  props.settings.profiles = [{ id: "p", provider: "codex", command: "codex", configDir: "" }];
+  props.settings.imageGeneration = dependencies["../imageGeneration"].imagePreferences({ enabled: true, profileId: "p", confirm: "always" });
+  const session = { provider: "codex", queue: queueStore(), refreshSkills: noop, notice: noop,
+    state: { ...dependencies["../chatState"].initialChatState(), process: "ready", permissionMode: "auto" } };
+  const render = () => panel.render(() => ChatPanel({ ...props, provider: "codex", session })).props.value.studio;
+  render().open({ prompt: "borrador" });
+  await flush();
+  for (const mode of ["full", "auto", "plan"]) {
+    session.state = { ...session.state, permissionMode: mode };
+    render();
+    await flush();
+    const studio = render();
+    assert.equal(studio.enabled, mode !== "plan");
+    assert.equal(studio.draft?.prompt, mode === "plan" ? undefined : "borrador");
+  }
+  assert.deepEqual(bindings.map(b => b.fullAccess), [false, true, false, false]);
+  assert.deepEqual(bindings.map(b => b.scope?.confirm), ["always", "always", "always", undefined]);
+  assert.equal(bindings.at(-1).scope, null);
+});
+
+test("automatic delivery defaults on for new and older settings and respects an explicit opt-out", async () => {
+  const { DEFAULT_SETTINGS, normalizeConfig } = await load("api");
+  assert.equal(DEFAULT_SETTINGS.autoDeliverMessages, true);
+  for (const raw of [{}, { settings: {} }, { settings: { autoDeliverMessages: null } }])
+    assert.equal(normalizeConfig(raw).settings.autoDeliverMessages, true);
+  for (const enabled of [false, true]) {
+    const config = normalizeConfig({ settings: { autoDeliverMessages: enabled } });
+    assert.equal(normalizeConfig(JSON.parse(JSON.stringify(config))).settings.autoDeliverMessages, enabled);
+  }
+});
+
+test("default delivery steers a busy chat and wakes only the explicitly deferred message once", async t => {
   const env = environment(), panel = host(t), { ChatPanel } = panelModule(env), props = baseProps();
   const trace = [], queue = queueStore([], trace), initial = dependencies["../chatState"].initialChatState();
   const session = {
@@ -277,9 +320,12 @@ test("automatic delivery is opt-in, applies to the next correction only and wake
     find(render(), n => n.type === "form").props.onSubmit({ preventDefault: noop });
     for (let i = 0; i < 4; i++) { await flush(); render(); }
   };
+  const { normalizeConfig } = await load("api");
+  props.settings.autoDeliverMessages = normalizeConfig({ settings: { autoDeliverMessages: false } }).settings.autoDeliverMessages;
   input("For later");
   assert.equal(mode().value, "queue");
-  props.settings.autoDeliverMessages = true;
+  props.settings.autoDeliverMessages = normalizeConfig({}).settings.autoDeliverMessages;
+  assert.equal(mode().value, "auto");
   assert.deepEqual(mode().options.map(o => o.value), ["auto", "after", "now"]);
   mode().onChange("after");
   await submit();
@@ -290,6 +336,8 @@ test("automatic delivery is opt-in, applies to the next correction only and wake
   assert.deepEqual(trace, ["enqueue","enqueue","claimDirect","Correction","ackDirect"]);
   assert.equal(queue.snapshot.messages.length, 1);
   assert.equal(queue.snapshot.messages[0].text, "For later");
+  assert.equal(session.state.pendingTurns, 1);
+  assert.equal(queue.snapshot.outbox.length, 0);
   session.state = { ...session.state, pendingTurns: 0, pendingMessageIds: [],
     lastCompletion: { id: "terminal", status: "completed", messageIds: ["running"], itemIds: [] },
     items: [{ kind: "turn", id: "end" }, { kind: "user", fromQueue: true, id: "delivered", text: "Correction", previews: [], images: 0 }] };

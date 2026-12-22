@@ -1,5 +1,6 @@
 import type { AgentProvider, LauncherProfile, Settings } from "./types";
 import type { BrowserConfig } from "./browser";
+import { allowsAll } from "./chatState";
 
 /** A local capability scoped to this chat. Pass it through the adapter environment only. */
 export type ImageBridge = BrowserConfig & { token: string };
@@ -33,6 +34,12 @@ export function imagesAllowed(settings: Settings, provider: AgentProvider, mode?
   const prefs = settings.imageGeneration;
   return !!prefs?.enabled && prefs.agents.includes(provider) && !!imageProfile(settings)
     && !["plan","read-only","readOnly","readonly","observe"].includes(mode ?? "");
+}
+
+/** Only the active chat may grant full access. It is never a saved image preference. */
+export function imageAccess(settings: Settings, provider: AgentProvider, mode: string, blocked: boolean) {
+  if (blocked || !imagesAllowed(settings, provider, mode)) return "disabled";
+  return allowsAll(mode) ? "full" : "confirm";
 }
 
 export type Photo = {

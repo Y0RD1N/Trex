@@ -245,7 +245,7 @@ export const DEFAULT_SETTINGS: Settings = {
   worktreeRoot: "",
   integrations: { ...DEFAULT_INTEGRATIONS },
   autoCompact: normalizeAutoCompact(null),
-  autoDeliverMessages: false,
+  autoDeliverMessages: true,
   imageGeneration: imagePreferences(),
   // Sin carpetas raíz: el atajo del lanzador no hace nada hasta que la persona elija una.
   projectLauncher: normalizeProjectLauncher(null),
@@ -500,7 +500,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     worktreeRoot: asString(settingsRaw.worktreeRoot, ""),
     integrations: normalizeIntegrations(settingsRaw.integrations),
     autoCompact: normalizeAutoCompact(settingsRaw.autoCompact),
-    autoDeliverMessages: settingsRaw.autoDeliverMessages === true,
+    autoDeliverMessages: asBool(settingsRaw.autoDeliverMessages, DEFAULT_SETTINGS.autoDeliverMessages),
     imageGeneration: imagePreferences(settingsRaw.imageGeneration),
     projectLauncher: normalizeProjectLauncher(settingsRaw.projectLauncher),
     desktopEnabled: asBool(settingsRaw.desktopEnabled, false),

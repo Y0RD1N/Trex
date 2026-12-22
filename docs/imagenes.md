@@ -6,7 +6,7 @@ Esta función viene apagada. Puedes crear una imagen desde el compositor de cual
 
 1. En **Ajustes → Conexiones → Aplicaciones** activa **Imágenes con Codex**. Selecciona un perfil de Codex con sesión de ChatGPT y un plan que permita generar imágenes.
 2. Pulsa **Comprobar**. Trex inicia el ejecutable local y consulta la cuenta, la capacidad de generación y los límites que comunica Codex. Este paso no envía un prompt ni inicia una generación. Los porcentajes indican uso de la cuenta. No son un contador de imágenes disponibles.
-3. Elige los asistentes, deja el máximo en **1** y selecciona **Siempre** si quieres revisar cada solicitud del agente. Pulsa **Guardar cambios** y abre un chat nuevo en un proyecto. Los agentes reciben las herramientas al conectarse.
+3. Elige los asistentes y deja el máximo en **1**. Para revisar cada solicitud selecciona **Siempre** y usa un modo de chat sin **Acceso total**. Pulsa **Guardar cambios** y abre un chat nuevo en un proyecto. Los agentes reciben las herramientas al conectarse.
 4. Para probar la interfaz sin generar, abre **+ → Imágenes con Codex** y escribe una descripción. Puedes elegir **Referencia**, seleccionar un adjunto PNG o JPEG o cerrar con **Esc**. El borrador del chat se conserva.
 5. Cuando quieras consumir cuota, prueba con «Un colibrí verde sobre una rama de café, acuarela, fondo marfil, sin texto». **Generar** autoriza el envío. La tarjeta del chat muestra el estado y permite cancelar.
 6. Abre la imagen terminada. **Editar imagen** permite pedir «Conserva la composición y cambia el fondo a azul claro». **Crear versión** consume otra generación y conserva el original. La biblioteca también permite buscar por texto, reutilizar instrucciones, copiar, guardar una copia y adjuntar al chat. Adjuntar prepara la imagen para tu próximo mensaje.
@@ -22,7 +22,11 @@ Esta función viene apagada. Puedes crear una imagen desde el compositor de cual
 
 El compositor de los cuatro agentes y el servidor MCP utilizan el perfil seleccionado en **Imágenes con Codex**. Las confirmaciones y el máximo se aplican a este servicio. Desactivarlo no cambia la herramienta nativa de Codex. No se ofrece el servicio en planificación, solo lectura ni en respuestas internas entre agentes.
 
-Puedes pedirle a Claude, Antigravity o Trex CLI «Usa trex_images para generar una portada cuadrada con un faro al amanecer. Enséñame el resultado». Revisa el texto, la referencia y la cantidad antes de autorizar. La opción predeterminada **La primera de cada chat** autoriza también las siguientes solicitudes del agente en esa sesión. Cada asistente puede pedir además sus propios permisos. Pulsar **Generar** en el compositor autoriza solo esa solicitud.
+Puedes pedirle a Claude, Antigravity o Trex CLI «Usa trex_images para generar una portada cuadrada con un faro al amanecer. Enséñame el resultado».
+
+Con **Acceso total**, Trex envía las solicitudes nuevas sin pedir otra confirmación, incluso si elegiste **Siempre**. Se mantienen el límite de imágenes y los agentes autorizados. Cambiar a acceso total no aprueba solicitudes anteriores que estaban esperando.
+
+En los demás modos compatibles puedes confirmar **Una vez por chat** o **Siempre**. Al salir de acceso total se vuelve a pedir permiso. Pulsar **Generar** en el compositor autoriza solo esa solicitud.
 
 ## Cuenta, privacidad y archivos
 

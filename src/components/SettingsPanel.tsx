@@ -394,7 +394,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 onChange={(profiles, defaultProfileId) => patch({ profiles, defaultProfileId })} />}
               {item.id === "messages" && <div className="settings-toggles settings-surface">
                 <SettingToggle label="Entrega automática" checked={draft.autoDeliverMessages}
-                  hint="Haz llegar tus indicaciones mientras el agente trabaja, sin detenerlo. En el chat puedes elegir «Después» para reservar un mensaje para el próximo turno."
+                  hint="El agente recibe tus indicaciones mientras trabaja. Elige «Después» para reservar un mensaje o desactiva esta opción para usar la cola de forma habitual."
                   onChange={autoDeliverMessages => patch({ autoDeliverMessages })} />
               </div>}
               {item.id === "summary" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}

@@ -154,7 +154,7 @@ impl Default for Settings {
             worktree_root: String::new(),
             integrations: ApplicationIntegrations::default(),
             auto_compact: AutoCompactSettings::default(),
-            auto_deliver_messages: false,
+            auto_deliver_messages: true,
             image_generation: None,
             project_launcher: ProjectLauncherSettings::default(),
             desktop_enabled: false,
@@ -264,13 +264,22 @@ mod settings_tests {
         assert!(old.settings.integrations.github && old.settings.integrations.blender && old.settings.integrations.hyperframes);
     }
     #[test]
+    fn automatic_message_delivery_defaults_on_and_preserves_saved_choices() {
+        assert!(Settings::default().auto_deliver_messages);
+        let old: AppConfig = serde_json::from_str(r#"{"settings":{}}"#).unwrap();
+        assert!(old.settings.auto_deliver_messages);
+        for enabled in [false, true] {
+            let config: AppConfig = serde_json::from_value(serde_json::json!({
+                "settings": { "autoDeliverMessages": enabled }
+            })).unwrap();
+            assert_eq!(config.settings.auto_deliver_messages, enabled);
+            assert_eq!(serde_json::to_value(config).unwrap()["settings"]["autoDeliverMessages"], enabled);
+        }
+    }
+    #[test]
     fn automatic_context_summary_is_opt_in_and_roundtrips_per_assistant() {
         let old: AppConfig = serde_json::from_value(serde_json::json!({"settings":{}})).unwrap();
         assert!(!old.settings.auto_compact.claude.enabled && !old.settings.auto_compact.codex.enabled && !old.settings.auto_compact.trex.enabled);
-        assert!(!old.settings.auto_deliver_messages);
-        let queued: AppConfig = serde_json::from_str(r#"{"settings":{"autoDeliverMessages":true}}"#).unwrap();
-        assert!(queued.settings.auto_deliver_messages);
-        assert_eq!(serde_json::to_value(queued).unwrap()["settings"]["autoDeliverMessages"], true);
         let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"autoCompact":{"claude":{"enabled":true,"tokens":400000},"codex":{"tokens":250000}}}})).unwrap();
         assert!(config.settings.auto_compact.claude.enabled);
         assert!(!config.settings.auto_compact.codex.enabled, "a saved threshold alone does not turn the option on");

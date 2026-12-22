@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ImageBridge } from "./imageGeneration";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatError } from "./api";
-import { imageAccount, imageProfile, imagesAllowed, type GenerationRequest, type ImageJob, type Photo } from "./imageGeneration";
+import { imageAccess, imageAccount, imageProfile, type GenerationRequest, type ImageJob, type Photo } from "./imageGeneration";
 import type { AgentProvider, Settings } from "./types";
 
 export const imageBridge = (session: string) => invoke<ImageBridge>("images_mcp", { session });
@@ -17,7 +17,8 @@ export type StudioDraft = { prompt: string; transparent?: boolean; reference?: s
 export function useImages({ session, settings, provider, cwd, mode, blocked, nativeHome }: Options) {
   const prefs = settings.imageGeneration;
   const profile = imageProfile(settings);
-  const enabled = !blocked && imagesAllowed(settings, provider, mode);
+  const access = imageAccess(settings, provider, mode, blocked);
+  const enabled = access !== "disabled";
   // Compare the binding by value. Unrelated settings saves must not interrupt a paid turn.
   const binding = enabled && profile && prefs ? JSON.stringify({
     cwd, provider, profile: imageAccount(profile), nativeHome, limit: prefs.limit, confirm: prefs.confirm,
@@ -32,19 +33,21 @@ export function useImages({ session, settings, provider, cwd, mode, blocked, nat
     if (used.current) void invoke("images_bind", { session, scope: null, release: true }).catch(() => {});
   }, [session]);
   useEffect(() => {
+    setBound(""); setDraft(null); setError(""); setJobs([]);
+  }, [session, binding]);
+  useEffect(() => {
     let stopped = false;
     let seq = 0;
     let off: (() => void) | undefined;
     if (!binding && !used.current) return;
     used.current = true;
-    setBound(""); setDraft(null); setError(""); setJobs([]);
     const refresh = async () => {
       const index = ++seq;
       const snapshot = await invoke<ImageJob[]>("images_jobs", { session });
       if (!stopped && seq === index) setJobs(snapshot);
     };
     void (async () => {
-      await invoke("images_bind", { session, scope: binding ? JSON.parse(binding) : null });
+      await invoke("images_bind", { session, scope: binding ? JSON.parse(binding) : null, fullAccess: access === "full" });
       if (!binding || stopped) return;
       off = await listen<string>("images-changed", event => {
         if (!stopped && event.payload === session) void refresh().catch(report);
@@ -54,7 +57,7 @@ export function useImages({ session, settings, provider, cwd, mode, blocked, nat
       await refresh();
     })().catch(reason => { if (!stopped) report(reason); });
     return () => { stopped = true; off?.(); };
-  }, [session, binding, report]);
+  }, [session, binding, access, report]);
   const create = useCallback(async (request: GenerationRequest) => {
     await invoke("images_create", { session, request });
     setDraft(null);

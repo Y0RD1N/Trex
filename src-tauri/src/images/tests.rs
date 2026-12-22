@@ -132,6 +132,9 @@ fn library_preserves_source_and_rejects_path_escapes() {
 fn mcp_cannot_choose_account_or_approve_itself() {
     for extra in [
         "approve",
+        "fullAccess",
+        "access",
+        "confirm",
         "command",
         "configDir",
         "profile",
@@ -155,7 +158,7 @@ fn test_chat() -> Chat {
             confirm: "session".into(),
             native_home: String::new(),
         },
-        approved: false,
+        access: Access::Confirm,
         jobs: VecDeque::new(),
         retired: HashSet::new(),
     }
@@ -169,7 +172,8 @@ fn confirmation_is_per_chat_and_a_repeated_request_never_spends_quota() {
     let (first, queued) = prepare(&mut chat, request("1"), false).unwrap();
     assert!(!queued);
     assert_eq!(chat.jobs[0].status, "approval");
-    chat.approved = true;
+    chat.remember_approval();
+    chat.set_full_access(false);
     assert_eq!(
         prepare(&mut chat, request("1"), false).unwrap(),
         (first, false)
@@ -179,7 +183,46 @@ fn confirmation_is_per_chat_and_a_repeated_request_never_spends_quota() {
     let mut other = test_chat();
     assert!(!prepare(&mut other, request("2"), false).unwrap().1);
     assert!(prepare(&mut other, request("direct"), true).unwrap().1);
-    assert!(!other.approved);
+    assert!(other.access == Access::Confirm);
+}
+#[test]
+fn full_access_is_live_scoped_and_does_not_replay_or_cancel_jobs() {
+    for policy in ["always", "session"] {
+        let mut chat = test_chat();
+        chat.scope.confirm = policy.into();
+        let (waiting, queued) = prepare(&mut chat, request("pending"), false).unwrap();
+        assert!(!queued);
+        chat.set_full_access(true);
+        assert_eq!(
+            prepare(&mut chat, request("pending"), false).unwrap(),
+            (waiting, false)
+        );
+        assert_eq!(chat.jobs[0].status, "approval");
+        let (id, queued) = prepare(&mut chat, request("active"), false).unwrap();
+        assert!(queued);
+        chat.jobs[1].status = "running";
+        assert!(
+            !prepare(&mut test_chat(), request("other"), false)
+                .unwrap()
+                .1
+        );
+        let mut too_many = request("limit");
+        too_many.count = 3;
+        assert!(prepare(&mut chat, too_many, false).is_err());
+        chat.remember_approval();
+        chat.set_full_access(false);
+        assert_eq!(chat.jobs[1].status, "running");
+        assert_eq!(
+            prepare(&mut chat, request("active"), false).unwrap(),
+            (id, false)
+        );
+        assert!(!prepare(&mut chat, request("restricted"), false).unwrap().1);
+        chat.remember_approval();
+        assert_eq!(
+            prepare(&mut chat, request("next"), false).unwrap().1,
+            policy == "session"
+        );
+    }
 }
 #[test]
 fn do_not_reissue_requests_after_trimming_history() {
