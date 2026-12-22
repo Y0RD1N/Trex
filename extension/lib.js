@@ -177,7 +177,9 @@ export function fieldBlock(field) {
   if (autocomplete.some(token => token.startsWith("cc-"))) return PAYMENT;
   if (autocomplete.includes("one-time-code")) return "No escribo códigos de verificación. Pide a la persona que lo introduzca ella.";
   const names = [field.name, field.id, field.label, field.placeholder].filter(Boolean).join(" ");
-  return PAYMENT_WORDS.some(pattern => pattern.test(names)) ? PAYMENT : null;
+  if (PAYMENT_WORDS.some(pattern => pattern.test(names))) return PAYMENT;
+  if (field.sensitive || autocomplete.some(token => ["current-password", "new-password"].includes(token)) || /\b(otp|iban)\b/i.test(names)) return "Campo sensible. Pide a la persona que lo complete.";
+  return null;
 }
 
 /** Un texto que es, entero, un número de tarjeta (13 a 19 cifras que cumplen Luhn). */
@@ -198,7 +200,7 @@ export const CARD_REFUSAL = "Eso parece un número de tarjeta: no lo escribo. Pi
 
 // --- Argumentos de las herramientas ----------------------------------------------------
 
-export const validRef = value => typeof value === "string" && /^ref_\d{1,6}$/.test(value.trim()) ? value.trim() : null;
+export const validRef = value => typeof value === "string" && /^ref_\d{1,12}$/.test(value.trim()) ? value.trim() : null;
 
 /** Los campos de fill_form: `{ ref, value }` (texto u opción) o `{ ref, checked }` (casillas). */
 export function formFields(fields) {
@@ -411,7 +413,7 @@ export function describeCapture({ title, url, tabId, width, height, view, part, 
   const lines = [`Captura ${width}×${height} de «${clip(title || "Sin título", 120)}» (tabId ${tabId} · ${clip(url, 300)}): ${where}.`];
   if (masked) lines.push(`${masked === 1 ? "Un campo sensible tapado" : `${masked} campos sensibles tapados`} (contraseñas, tarjetas, códigos o marcos de pago).`);
   if (labels) lines.push(labels.length
-    ? `Cada número de la imagen es la referencia ref_N de ese elemento (las referencias anteriores ya no valen):\n${labels.join("\n")}`
+    ? `Cada número de la imagen es la referencia ref_N de ese elemento:\n${labels.join("\n")}`
     : "No hay elementos con los que interactuar en esa zona.");
   lines.push("Coordenadas para region y click_at: píxeles de esta imagen.");
   return lines.join("\n");
@@ -467,14 +469,21 @@ export function clip(value, max) {
 /** Lo que devuelve `collect` (page.js), en texto para el agente. */
 export function describePage(page) {
   const lines = [`Título: ${clip(page.title, 200)}`, `Dirección: ${clip(page.url, 500)}`, ""];
+  if (page.accessibility) lines.push("Árbol de accesibilidad del navegador (8 niveles): " + page.accessibility, "");
   if (page.elements.length) {
     lines.push("Elementos (usa su referencia con click, type, fill_form, select_option o scroll):");
-    for (const element of page.elements) lines.push(`${element.ref} ${element.role}${element.name ? ` «${element.name}»` : ""}${element.value ? ` = ${element.value}` : ""}`);
-    if (page.moreElements) lines.push(`… y ${page.moreElements} elementos más que no caben. Desplaza la página y vuelve a leer.`);
+    let group = "";
+    for (const element of page.elements) {
+      if (element.group && element.group !== group) lines.push(`[${element.group}]`);
+      group = element.group;
+      lines.push(`${element.ref} ${element.role}${element.name ? ` «${element.name}»` : ""}${element.value ? ` = ${element.value}` : ""}${element.state ? ` (${element.state})` : ""}`);
+    }
+    if (page.moreElements) lines.push(`… y ${page.moreElements} elementos más. Continúa con offset=${page.next}.`);
     lines.push("");
-  }
-  lines.push("Texto visible:", page.text || "(sin texto)");
-  if (page.truncated) lines.push("", "… el texto sigue. Pide más con maxChars o desplaza la página.");
+  } else if (page.noText) lines.push("Sin coincidencias.");
+  if (page.removed?.length) lines.push("Ya no aparecen: " + page.removed.join(", "));
+  if (!page.noText) lines.push("Texto visible:", page.text || "(sin texto)");
+  if (page.truncated) lines.push("", `… el texto sigue. Continúa con textOffset=${page.nextText}.`);
   return lines.join("\n");
 }
 

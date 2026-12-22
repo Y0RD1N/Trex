@@ -21,6 +21,9 @@ import {
   viewInfo, shieldResize, refArea, sensitiveRects, labelRects, watchChanges, changesQuiet, changesReport, pointAt, clickedAt,
 } from "./page.js";
 
+import { sensitive, roots, safeText, verified, extractRows, gesture, downloadLink, pdfBytes, batchTarget, manualControl } from "./dom.js";
+
+const DOM_HELPERS = [sensitive, roots, safeText].map(helper => helper.toString()).join("\n");
 const VERSION = chrome.runtime.getManifest().version;
 const RECONNECT_MS = 4000;
 const LOAD_TIMEOUT_MS = 25000;
@@ -33,11 +36,38 @@ const JPEG_QUALITY = 80;
 const MAX_LABELS = 150;
 /** Tras una acción que lleva a otra página, lo que se espera a que cargue antes de capturarla. */
 const AFTER_LOAD_MS = 8000;
-/** Lo que se espera a que el navegador entregue un clic de ratón antes de darlo directamente. */
+/** Límite de confirmación del clic para no repetirlo si el navegador tarda. */
 const MOUSE_TIMEOUT_MS = 1500;
 /** Sin órdenes durante este tiempo se suelta el depurador (y desaparece el aviso de Chrome). */
 const IDLE_DETACH_MS = 2 * 60 * 1000;
 const MAX_ELEMENTS = 400;
+const sequences = new Map();
+const bounded = (value, fallback, max) => Number.isSafeInteger(value) && value >= 0 ? Math.min(max, value) : fallback;
+async function readElements(tabId, options) {
+  const { mode = "smart", maxChars, limit, offset, textOffset, query, role, within, selector } = options;
+  const key = "sequence:" + tabId;
+  if (!sequences.has(tabId)) sequences.set(tabId, (await chrome.storage.session.get(key))[key] || 0);
+  const page = await inPage(tabId, collect, Math.max(1000, bounded(maxChars, mode === "smart" || mode === "changes" ? 6000 : DEFAULT_PAGE_CHARS, MAX_PAGE_CHARS)),
+    Math.max(1, bounded(limit, mode === "find" ? 30 : mode === "smart" || mode === "changes" ? 80 : MAX_ELEMENTS, MAX_ELEMENTS)),
+    { mode, query, role, within, selector, offset: bounded(offset, 0, 1e7), textOffset: bounded(textOffset, 0, 1e8), seed: sequences.get(tabId) || 0 });
+  if (page.sequence > sequences.get(tabId)) {
+    sequences.set(tabId, page.sequence);
+    await chrome.storage.session.set({[key]:page.sequence});
+  }
+  if (mode === "accessibility") {
+    // El árbol nativo complementa el DOM sin enviar los valores de sus campos.
+    const ax = await send(tabId, "Accessibility.getFullAXTree", {depth:8}).catch(() => null);
+    if (ax) {
+      const roles = new Map();
+      for (const node of ax.nodes) {
+        const role = node.role?.value;
+        if (!node.ignored && role && !["generic","StaticText","InlineTextBox","none"].includes(role)) roles.set(role, (roles.get(role) || 0) + 1);
+      }
+      page.accessibility = Array.from(roles, ([role, count]) => `${role} ×${count}`).join(", ");
+    }
+  }
+  return page;
+}
 /** wait_for mira la página cada tanto; una mirada que tarda más se da por «aún no». */
 const WAIT_STEP_MS = 250;
 const PROBE_TIMEOUT_MS = 2000;
@@ -62,6 +92,39 @@ const dialogWaiters = new Map();
  * la imagen no se guarda.
  */
 const shots = new Map();
+
+// Solo de la sesión y propietario actuales. Nunca almacenar valores escritos,
+// argumentos de consola, cuerpos de red ni parámetros de navegación.
+const logs = new Map();
+const working = new Set();
+const logFor = (chat, id) => {
+  if (logs.get(id)?.owner !== chat.owner) {
+    shots.delete(id);
+    logs.set(id, { owner:chat.owner, actions:[], pages:[], console:[], network:{}, downloads:new Set() });
+  }
+  return logs.get(id);
+};
+function remember(list, item) {
+  list.push(item);
+  if (list.length > 40) list.shift();
+}
+function originOf(url) {
+  try { return new URL(url).origin; } catch { return ""; }
+}
+async function controls() {
+  const [global, session] = await Promise.all([
+    chrome.storage.local.get({ paused:false, blocked:[], autoPause:false, indicators:true }),
+    chrome.storage.session.get({ locked:[] }),
+  ]);
+  return { ...global, ...session };
+}
+function allowed(policy, tab) {
+  return !policy.paused && !policy.locked.includes(tab.id) && !policy.blocked.includes(originOf(tab.url)) &&
+    !policy.blocked.includes(originOf(tab.pendingUrl));
+}
+async function guard(tab) {
+  if (!allowed(await controls(), tab)) throw new Error("El control está en pausa para esta pestaña o sitio. La persona puede reanudarlo desde trex.");
+}
 
 const stored = () => chrome.storage.local.get({ token: "", port: DEFAULT_PORT, name: "" });
 const setState = (next, error = "") => { state = next; lastError = error; chrome.runtime.sendMessage({ type: "state" }).catch(() => {}); };
@@ -154,7 +217,8 @@ async function commonGroups(owners) {
 /** Las pestañas que ve un chat: las suyas y las del grupo común. */
 async function visibleTabs(chat) {
   const owners = await readOwners();
-  return splitTabs(await chrome.tabs.query({}), owners, chat.owner, await commonGroups(owners));
+  const policy = await controls();
+  return splitTabs((await chrome.tabs.query({})).filter(tab => allowed(policy, tab)), owners, chat.owner, await commonGroups(owners));
 }
 
 /** El grupo de un chat en una ventana, si ya lo tiene. Olvida de paso los grupos que ya no existen. */
@@ -207,6 +271,13 @@ function ownTab(chat, tabId) {
     const access = tab ? tabAccess(tab.groupId, owners, chat.owner, await commonGroups(owners)) : "fuera";
     if (access === "ajena") throw new Error("Esa pestaña es de otro chat: no la puedo ver ni manejar. Usa tabs_list para ver las tuyas.");
     if (access === "fuera") throw new Error("Esa pestaña no está compartida con este chat: no la puedo ver ni manejar. Usa tabs_list.");
+    await guard(tab);
+    const log = logFor(chat, tabId);
+    const pageKey = tab.url?.split(/[?#]/)[0];
+    if (pageKey && log.last !== pageKey) {
+      remember(log.pages, { time:Date.now(), origin:originOf(tab.url), title:clip(tab.title,100) });
+      log.last = pageKey;
+    }
     if (access === "comun") {
       await intoChatGroup(chat, tabId, owners);
       return chrome.tabs.get(tabId);
@@ -214,14 +285,6 @@ function ownTab(chat, tabId) {
     await retitle(chat, tab.groupId, owners);
     return tab;
   });
-}
-
-/** Si una pestaña sigue en algún grupo de trex (de un chat o el común). */
-async function stillShared(tabId) {
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab || !Number.isInteger(tab.groupId) || tab.groupId < 0) return false;
-  const owners = await readOwners();
-  return !!owners[tab.groupId] || (await commonGroups(owners)).has(tab.groupId);
 }
 
 /** Desde la ventanita: al grupo común «trex», o al de un chat concreto que ya tenga grupo. */
@@ -296,6 +359,7 @@ async function attach(tabId) {
 
 async function detach(tabId) {
   dialogs.delete(tabId);
+  shots.delete(tabId);
   if (!attached.delete(tabId)) return;
   await chrome.debugger.detach({ tabId }).catch(() => {});
 }
@@ -312,6 +376,19 @@ chrome.debugger.onDetach.addListener(source => {
 chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source.tabId;
   if (tabId === undefined || !attached.has(tabId)) return;
+  const log = logs.get(tabId);
+  if (log && method === "Page.frameNavigated" && !params.frame.parentId) log.generation = (log.generation || 0) + 1;
+  if (log && method === "Runtime.consoleAPICalled" && ["error","warning","assert"].includes(params.type)) {
+    remember(log.console, { type:params.type, line:params.stackTrace?.callFrames?.[0]?.lineNumber, time:Date.now() });
+  }
+  if (log && method === "Runtime.exceptionThrown") {
+    const detail = params.exceptionDetails;
+    remember(log.console, { type:"exception", line:detail.lineNumber, time:Date.now() });
+  }
+  if (log && ["Network.responseReceived","Network.loadingFailed"].includes(method)) {
+    const key = `${params.type || "Other"} ${params.response?.status || "fallo"}`;
+    log.network[key] = (log.network[key] || 0) + 1;
+  }
   // La pestaña navegó: el mundo aislado, sus referencias y la última captura ya no valen.
   if (method === "Runtime.executionContextsCleared") { attached.set(tabId, null); shots.delete(tabId); }
   if (method === "Page.javascriptDialogOpening") {
@@ -322,12 +399,15 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
   if (method === "Page.javascriptDialogClosed") dialogs.delete(tabId);
 });
-chrome.tabs.onRemoved.addListener(tabId => { attached.delete(tabId); dialogs.delete(tabId); shots.delete(tabId); });
-// Sale de los grupos de trex: se suelta al momento. Va en turno con los cambios de grupo, para
-// no soltarla mientras pasa del grupo común al de un chat.
+chrome.tabs.onRemoved.addListener(tabId => { sequences.delete(tabId); void chrome.storage.session.remove("sequence:" + tabId); logs.delete(tabId); attached.delete(tabId); dialogs.delete(tabId); shots.delete(tabId); });
+// Un cambio de grupo descarta la sesión anterior, incluso al pasar entre chats.
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.groupId === undefined || !attached.has(tabId)) return;
-  void exclusive(async () => { if (!await stillShared(tabId)) await detach(tabId); });
+  if (change.groupId !== undefined) {
+    logs.delete(tabId);
+    shots.delete(tabId);
+    if (attached.has(tabId)) void detach(tabId);
+  }
+  if (change.url && attached.has(tabId)) void guard({id:tabId,url:change.url}).catch(() => detach(tabId));
 });
 
 // --- Diálogos ----------------------------------------------------------------------------
@@ -391,7 +471,7 @@ async function andDialog(tabId, work) {
 async function evaluate(tabId, fn, args, byValue) {
   idle(tabId);
   await attach(tabId);
-  const expression = `(${fn.toString()})(${args.map(arg => JSON.stringify(arg)).join(", ")})`;
+  const expression = `(() => { ${DOM_HELPERS}\nreturn (${fn.toString()})(${args.map(arg => JSON.stringify(arg) ?? "undefined").join(", ")}); })()`;
   return unlessDialog(tabId, (async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       let contextId = attached.get(tabId);
@@ -577,7 +657,7 @@ async function stillOwn(chat, tabId) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab) return false;
   const owners = await readOwners();
-  return tabAccess(tab.groupId, owners, chat.owner, await commonGroups(owners)) === "propia";
+  return allowed(await controls(), tab) && tabAccess(tab.groupId, owners, chat.owner, await commonGroups(owners)) === "propia";
 }
 
 /**
@@ -593,8 +673,10 @@ async function captureArea(chat, tabId, view, wanted, maxEdge, page = null) {
   const area = { x: left, y: top, width: right - left, height: bottom - top };
   const size = captureScale(area, view.dpr, maxEdge);
   const masks = await inPage(tabId, sensitiveRects, area);
-  const boxes = page ? await inPage(tabId, labelRects, area, MAX_LABELS) : [];
-  const data = await finish(await grab(tabId, view), view, area, size, masks, boxes);
+  const boxes = page ? await inPage(tabId, labelRects, area, MAX_LABELS, page.elements.map(e => e.ref)) : [];
+  const raw = await grab(tabId, view);
+  const after = await inPage(tabId, sensitiveRects, area);
+  const data = await finish(raw, view, area, size, [...masks, ...after], boxes);
   // Si la pestaña dejó de ser de este chat mientras se capturaba, la imagen no sale.
   if (!await stillOwn(chat, tabId)) throw new Error("La pestaña dejó de estar compartida con este chat mientras la capturaba: no envío la imagen.");
   const real = jpegSize(data) ?? size;
@@ -693,10 +775,10 @@ const TOOLS = {
     return { text: describeTabs(own, common) };
   },
 
-  async read_page(chat, { tabId, maxChars }) {
+  async read_page(chat, { tabId, ...options }) {
     await ownTab(chat, tabId);
-    const limit = Math.min(MAX_PAGE_CHARS, Math.max(1000, Number.isInteger(maxChars) ? maxChars : DEFAULT_PAGE_CHARS));
-    return { text: describePage(await inPage(tabId, collect, limit, MAX_ELEMENTS)) };
+    if (options.mode === "table") return TOOLS.extract(chat, { ...options, tabId, kind: "table" });
+    return { text: describePage(await readElements(tabId, options)) };
   },
 
   async screenshot(chat, { tabId, ref, region, maxEdge, fullResolution, labels }) {
@@ -704,14 +786,14 @@ const TOOLS = {
     const spec = captureSpec({ ref, region, maxEdge, fullResolution, labels });
     idle(tabId);
     await attach(tabId);
-    // El elemento, antes de numerar: numerar vuelve a leer la página y cambia las referencias.
+    // El elemento, antes de numerar: al enfocarlo puede cambiar la zona visible.
     let area = null, part = null;
     if (spec.ref) {
       area = await inPage(tabId, refArea, spec.ref);
       if (!area) throw new Error(GONE);
       part = `el elemento ${spec.ref}`;
     }
-    const page = spec.labels ? await inPage(tabId, collect, 1000, MAX_ELEMENTS) : null;
+    const page = spec.labels ? await readElements(tabId, { mode: "viewport", maxChars: 1000 }) : null;
     const view = await inPage(tabId, viewInfo);
     if (spec.region) {
       area = regionArea(spec.region, shots.get(tabId), view);
@@ -737,6 +819,7 @@ const TOOLS = {
     }
     const deadline = Date.now() + spec.timeoutMs;
     for (;;) {
+      if (!await stillOwn(chat, tabId)) throw new Error(GONE);
       let seen;
       try {
         seen = await Promise.race([inPage(tabId, probe, spec.kind, spec.value), settle(PROBE_TIMEOUT_MS).then(() => undefined)]);
@@ -751,9 +834,87 @@ const TOOLS = {
     }
   },
 
+  async find(chat, { tabId, query, role, within, limit, offset }) {
+    await ownTab(chat, tabId);
+    if (!query && !role && !within) throw new Error("Indica query, role o within.");
+    return { text: describePage(await readElements(tabId, { mode: "find", query, role, within, limit, offset })) };
+  },
+
+  async extract(chat, { tabId, kind = "table", selector, limit, offset }) {
+    await ownTab(chat, tabId);
+    const rows = await inPage(tabId, extractRows, kind, selector, bounded(offset, 0, 1e7), Math.max(1, bounded(limit, 50, 200)));
+    return { text: JSON.stringify(rows) };
+  },
+
+  async read_pdf(chat, { tabId }) {
+    await ownTab(chat, tabId);
+    return { pdf: await inPage(tabId, pdfBytes) };
+  },
+
+  async full_page(chat, { tabId, maxEdge }) {
+    await ownTab(chat, tabId);
+    const view = await inPage(tabId, viewInfo);
+    const { cssContentSize: size } = await send(tabId, "Page.getLayoutMetrics");
+    const area = { x: 0, y: 0, width: Math.ceil(size.width), height: Math.ceil(size.height) };
+    if (area.height > 50000 || area.width > 16000) throw new Error("Página demasiado grande. Usa capturas por zonas.");
+    const output = captureScale(area, 1, captureSpec({maxEdge: maxEdge ?? 2576}).maxEdge);
+    const masks = await inPage(tabId, sensitiveRects, area);
+    const params = { format:"jpeg", quality:JPEG_QUALITY, fromSurface:true, captureBeyondViewport:true,
+      clip:{ ...area, scale: output.width / area.width / view.dpr } };
+    const raw = await shoot(tabId, params, 8000);
+    if (!raw) throw new Error("No se pudo pintar la página completa. Prueba screenshot.");
+    const actual = jpegSize(raw);
+    if (!actual || Math.abs(actual.height - actual.width * area.height / area.width) > Math.max(3, actual.height * 0.015)) {
+      throw new Error("La captura no coincide con las dimensiones del documento. Usa screenshot.");
+    }
+    const after = await inPage(tabId, sensitiveRects, area);
+    const data = await finish(raw, {x:0,y:0,outerWidth:area.width}, area, output, [...masks, ...after], []);
+    shots.delete(tabId);
+    return { text: `Página completa. ${masks.length} zonas protegidas. Usa screenshot antes de click_at.`, image:{ mimeType:"image/jpeg", data } };
+  },
+
+  async history(chat, { tabId }) {
+    await ownTab(chat, tabId);
+    return { text: JSON.stringify(logFor(chat, tabId).pages) };
+  },
+
+  async read_console(chat, { tabId }) {
+    await ownTab(chat, tabId);
+    await attach(tabId);
+    await send(tabId, "Runtime.enable");
+    return { text: JSON.stringify(logFor(chat, tabId).console) };
+  },
+
+  async network_summary(chat, { tabId }) {
+    await ownTab(chat, tabId);
+    await attach(tabId);
+    await send(tabId, "Network.enable");
+    return { text: JSON.stringify(logFor(chat, tabId).network) };
+  },
+
+  async wait_until(chat, { tabId, conditions, match = "all", timeout = 10 }) {
+    await ownTab(chat, tabId);
+    if (!Array.isArray(conditions) || !conditions.length || conditions.length > 8) throw new Error("Indica entre 1 y 8 condiciones.");
+    const specs = conditions.map(waitSpec);
+    const deadline = Date.now() + Math.max(1, bounded(timeout, 10, 30)) * 1000;
+    do {
+      const tab = await ownTab(chat, tabId);
+      const results = [];
+      for (const spec of specs) {
+        const seen = spec.kind === "load" ? tab.status === "complete" : await inPage(tabId, probe, spec.kind, spec.value);
+        if (seen === "selector-no-valido") throw new Error("Selector CSS no válido.");
+        results.push(seen !== spec.gone);
+      }
+      if (match === "any" ? results.some(Boolean) : results.every(Boolean)) return { text: JSON.stringify(results) };
+      await settle(WAIT_STEP_MS);
+    } while (Date.now() < deadline);
+    throw new Error("Tiempo agotado esperando las condiciones.");
+  },
+
   async tab_open(chat, { url }) {
     const target = webUrl(url);
     if (!target) throw new Error("Solo se pueden abrir direcciones http o https.");
+    await guard({url:target});
     const { own } = await visibleTabs(chat);
     const windowId = own[0]?.windowId ?? (await chrome.windows.getLastFocused({ windowTypes: ["normal"] })).id;
     // Sin robar el foco: la persona sigue en su pestaña.
@@ -761,8 +922,10 @@ const TOOLS = {
     await exclusive(async () => intoChatGroup(chat, tab.id, await readOwners()));
     // Con el depurador puesto desde el principio, un aviso al cargar no la deja esperando.
     await attach(tab.id).catch(() => {});
-    const dialog = await andDialog(tab.id, waitForLoad(tab.id));
-    return { text: `Abierta. ${await tabLine(tab.id)}${dialog}` };
+    let loaded;
+    const dialog = await andDialog(tab.id, waitForLoad(tab.id).then(ok => { loaded = ok; }));
+    await ownTab(chat, tab.id);
+    return { text: `Abierta. ${await tabLine(tab.id)}${dialog || (loaded ? "" : " Todavía está cargando.")}` };
   },
 
   async navigate(chat, { tabId, url }) {
@@ -775,9 +938,12 @@ const TOOLS = {
     else {
       const target = webUrl(url);
       if (!target) throw new Error("Solo se puede ir a direcciones http o https, o usar «back» y «forward».");
+      await guard({id:tabId,url:target});
       await chrome.tabs.update(tabId, { url: target });
     }
-    const dialog = await andDialog(tabId, settle(150).then(() => waitForLoad(tabId)));
+    let loaded;
+    const dialog = await andDialog(tabId, settle(150).then(() => waitForLoad(tabId)).then(ok => { loaded = ok; }));
+    if (!dialog && !loaded) return {text:"La navegación sigue en curso. Usa wait_for con load.", uncertain:true};
     if (dialog) return { text: `Aún no ha cambiado de página.${dialog}` };
     return { text: `Cargada. ${await tabLine(tabId)}` };
   },
@@ -798,12 +964,17 @@ const TOOLS = {
       })();
       pressed.catch(() => {});
       const watch = dialogOpened(tabId);
-      await Promise.race([pressed, settle(MOUSE_TIMEOUT_MS), watch.opened]).catch(() => {});
+      const outcome = await Promise.race([pressed.then(() => true, () => false), settle(MOUSE_TIMEOUT_MS).then(() => false), watch.opened]);
       watch.stop();
+      if (!outcome && !dialogs.has(tabId)) return { text:"El navegador no confirmó el clic. Comprueba la página antes de repetir.", uncertain:true };
       if (!dialogs.has(tabId)) await settle(60);
     }
     // Si el elemento no recibió el clic, se le da directamente (y si la página ya navegó, no hay nada que hacer).
-    const dialog = await andDialog(tabId, inPage(tabId, ensureClicked).catch(error => { if (error instanceof DialogOpen) throw error; return "perdido"; }));
+    let result;
+    const dialog = await andDialog(tabId, inPage(tabId, ensureClicked).then(value => { result = value; }));
+    if (!dialog && (!result || result === "perdido" || result === "bloqueado")) {
+      return { text:"Clic sin verificar. La página pudo navegar. Comprueba el estado antes de repetir.", uncertain:true };
+    }
     if (dialog) return { text: `Clic hecho en ${ref}.${dialog}` };
     await settle(250);
     return { text: `Clic hecho en ${ref}. Si la página cambió, vuelve a leerla.` };
@@ -831,12 +1002,15 @@ const TOOLS = {
       })();
       pressed.catch(() => {});
       const watch = dialogOpened(tabId);
-      await Promise.race([pressed, settle(MOUSE_TIMEOUT_MS), watch.opened]).catch(() => {});
+      const outcome = await Promise.race([pressed.then(() => true, () => false), settle(MOUSE_TIMEOUT_MS).then(() => false), watch.opened]);
       watch.stop();
+      if (!outcome && !dialogs.has(tabId)) return { text:"El navegador no confirmó el clic. Comprueba la página antes de repetir.", uncertain:true };
       if (!dialogs.has(tabId)) await settle(60);
     }
+    let result;
     const dialog = target.frame ? await andDialog(tabId, settle(100))
-      : await andDialog(tabId, inPage(tabId, clickedAt).catch(error => { if (error instanceof DialogOpen) throw error; return "perdido"; }));
+      : await andDialog(tabId, inPage(tabId, clickedAt).then(value => { result = value; }));
+    if (!dialog && (result === "perdido" || target.frame)) return { text:"Clic enviado sin confirmación. Revisa la página.", uncertain:true };
     if (dialog) return { text: `Clic hecho en (${x}, ${y}): ${what}.${dialog}` };
     await settle(250);
     return { text: `Clic hecho en (${x}, ${y}): ${what}. Si la página cambió, vuelve a leerla.` };
@@ -848,9 +1022,15 @@ const TOOLS = {
     const field = await inPage(tabId, fieldInfo, ref ? String(ref) : null);
     if (ref && !field) throw new Error(GONE);
     refuseSensitive(field, text);
+    if (!field || !["text","value"].includes(field.kind) || field.readOnly || field.disabled) throw new Error("No hay un campo editable disponible.");
     if (ref && !await inPage(tabId, focusRef, String(ref))) throw new Error(GONE);
+    refuseSensitive(await inPage(tabId, fieldInfo, null), text);
     let dialog = await andDialog(tabId, writeText(tabId, text));
     if (dialog) return { text: `Texto escrito.${dialog}` };
+    if (ref) {
+      await settle(80);
+      if (!await inPage(tabId, verified, ref, text)) throw new Error("El campo no conserva el texto completo. Comprueba su formato o longitud. No pulsé Intro.");
+    }
     if (submit) dialog = await andDialog(tabId, pressKey(tabId, parseKey("Enter")));
     if (dialog) return { text: `Texto escrito y enviado con Intro.${dialog}` };
     await settle(submit ? 400 : 100);
@@ -888,9 +1068,14 @@ const TOOLS = {
     }
     const done = [];
     for (const step of plan) {
+      if (!await stillOwn(chat, tabId)) throw new Error("La pestaña dejó de ser tuya.");
+      const current = await inPage(tabId, fieldInfo, step.ref);
+      if (!current || current.kind !== step.kind || current.disabled || current.readOnly) throw new Error(GONE);
+      refuseSensitive(current, step.value);
       let dialog = "";
       if (step.kind === "text") {
         if (!await inPage(tabId, focusRef, step.ref)) throw new Error(`${step.ref}: ${GONE}`);
+        refuseSensitive(await inPage(tabId, fieldInfo, null), step.value);
         dialog = await andDialog(tabId, writeText(tabId, step.value));
         done.push(`${step.ref} = «${clip(step.value, 60)}»`);
       } else if (step.kind === "value") {
@@ -899,6 +1084,7 @@ const TOOLS = {
         if (!dialog && set === null) throw new Error(`${step.ref}: ${GONE}`);
         done.push(`${step.ref} = «${clip(step.value, 60)}»`);
       } else if (step.kind === "select") {
+        if (pickOption(current.options, step.value) !== step.index) throw new Error("Las opciones cambiaron. Vuelve a leer.");
         let chosen = null;
         dialog = await andDialog(tabId, inPage(tabId, chooseOption, step.ref, step.index).then(value => { chosen = value; }));
         if (!dialog && chosen === null) throw new Error(`${step.ref}: ${GONE}`);
@@ -910,6 +1096,12 @@ const TOOLS = {
       if (dialog) return { text: `Rellenado a medias: ${done.join("; ")}.${dialog}` };
     }
     await settle(100);
+    const failed = [];
+    for (const step of plan) {
+      const expected = step.kind === "check" ? step.checked : step.kind === "select" ? step.index : step.value;
+      if (!await inPage(tabId, verified, step.ref, expected)) failed.push(step.ref);
+    }
+    if (failed.length) throw new Error("Rellenado parcial, sin enviar. Revisa los campos que cambiaron o rechazaron el valor: " + failed.join(", "));
     return { text: `Rellenado (sin enviar): ${done.join("; ")}.` };
   },
 
@@ -921,18 +1113,21 @@ const TOOLS = {
     const info = await inPage(tabId, fieldInfo, clean);
     if (!info) throw new Error(GONE);
     if (info.kind !== "select") throw new Error("Ese elemento no es un desplegable <select>. Si es un menú hecho a mano, ábrelo con click y elige la opción con click.");
+    refuseSensitive(info, value);
     if (info.disabled) throw new Error("Ese desplegable está desactivado.");
     const index = pickOption(info.options, value);
     if (index < 0) throw new Error(`No hay ninguna opción «${clip(value, 80)}». Opciones: ${listOptions(info.options)}.`);
     let chosen = null;
     const dialog = await andDialog(tabId, inPage(tabId, chooseOption, clean, index).then(text => { chosen = text; }));
     if (!dialog && chosen === null) throw new Error(GONE);
+    if (!dialog && !await inPage(tabId, verified, clean, index)) throw new Error("La opción no quedó seleccionada.");
     return { text: `Elegida «${clip(chosen ?? value, 80)}» en ${clean}.${dialog}` };
   },
 
   async key(chat, { tabId, key }) {
     await ownTab(chat, tabId);
     const parsed = parseKey(key);
+    if (parsed?.text || /^(ctrl|meta)\+v$/i.test(key)) refuseSensitive(await inPage(tabId, fieldInfo, null), parsed?.text);
     if (!parsed) throw new Error("No reconozco esa tecla. Ejemplos: Enter, Escape, Tab, ArrowDown, ctrl+a.");
     idle(tabId);
     await attach(tabId);
@@ -999,6 +1194,54 @@ const TOOLS = {
     return { text: `${accept ? "Aceptado" : "Descartado"} el diálogo${what}.${next || " Vuelve a leer la página si cambió."}` };
   },
 
+  async hover(chat, { tabId, ref }) {
+    await ownTab(chat, tabId);
+    const point = await inPage(tabId, locate, ref, "hover");
+    if (!point) throw new Error(GONE);
+    if (point.hidden) return { text: await inPage(tabId, gesture, "hover", ref) };
+    if (point.covered) throw new Error("Hay otro elemento sobre el objetivo.");
+    await send(tabId, "Input.dispatchMouseEvent", { type:"mouseMoved", x:point.x, y:point.y });
+    return { text: "Puntero situado sobre " + ref };
+  },
+
+  async double_click(chat, { tabId, ref }) {
+    await ownTab(chat, tabId);
+    return { text: await inPage(tabId, gesture, "double_click", ref) };
+  },
+
+  async drag_drop(chat, { tabId, ref, toRef }) {
+    await ownTab(chat, tabId);
+    return { text: await inPage(tabId, gesture, "drag_drop", ref, toRef) };
+  },
+
+  async scroll_container(chat, { tabId, ref, direction = "down" }) {
+    await ownTab(chat, tabId);
+    return { text: await inPage(tabId, gesture, "scroll_container", ref, null, direction) };
+  },
+
+  async download(chat, { tabId, ref, downloadId }) {
+    const tab = await ownTab(chat, tabId);
+    if (!await chrome.permissions.contains({permissions:["downloads"]})) throw new Error("Activa Descargas en la extensión de trex.");
+    const log = logFor(chat, tabId);
+    if (downloadId !== undefined) {
+      if (!log.downloads.has(downloadId)) throw new Error("Esa descarga no pertenece al chat en esta pestaña.");
+      const [item] = await chrome.downloads.search({id:downloadId});
+      if (!item) throw new Error("La descarga ya no está disponible.");
+      return { text: JSON.stringify({downloadId, state:item.state, filename:item.filename, bytes:item.bytesReceived}) };
+    }
+    const url = await inPage(tabId, downloadLink, ref);
+    if (new URL(url).origin !== new URL(tab.url).origin) throw new Error("Abre el sitio de destino y usa un enlace del mismo origen.");
+    if (!await stillOwn(chat, tabId)) throw new Error(GONE);
+    const id = await chrome.downloads.download({url, saveAs:true, conflictAction:"uniquify"});
+    log.downloads.add(id);
+    return { text: `Descarga solicitada. Consulta downloadId=${id} para verificarla.` };
+  },
+
+  async browser_actions(chat, { tabId, actions, observe = "smart" }) {
+    const tab = await ownTab(chat, tabId);
+    return runBatch(chat, tab, actions, observe);
+  },
+
   async tab_close(chat, { tabId }) {
     await ownTab(chat, tabId);
     await detach(tabId);
@@ -1021,9 +1264,103 @@ const OBSERVED = {
   select_option: args => [String(args.ref ?? "")],
   key: () => ["focus"],
   scroll: () => [],
+  hover: args => [args.ref],
+  double_click: args => [args.ref],
+  drag_drop: args => [args.ref, args.toRef],
+  scroll_container: args => [args.ref],
 };
 
+// Esta lista cerrada excluye operaciones sobre archivos, diálogos, navegación,
+// cierre de pestañas y otros lotes. Nunca se admite un tabId por paso.
+const BATCH = ["click","type","select_option","scroll","key","wait_for","hover","scroll_container"];
+async function runBatch(chat, tab, actions, observe) {
+  if (!Array.isArray(actions) || !actions.length || actions.length > 10) throw new Error("Indica de 1 a 10 pasos.");
+  const tabId = tab.id;
+  for (const step of actions) {
+    if (!BATCH.includes(step?.action) || step.tabId !== undefined || step.submit ||
+        (step.action === "key" && !["Tab","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Enter"].includes(step.key)) ||
+        (step.action === "type" && !validRef(step.ref))) throw new Error("Paso no permitido en browser_actions.");
+    if (step.action === "wait_for") waitSpec(step);
+    if (["click","hover","select_option","scroll_container"].includes(step.action) && !validRef(step.ref)) throw new Error("Falta una referencia para el paso.");
+    if (step.action === "type" && (typeof step.text !== "string" || step.text.length > MAX_TEXT)) throw new Error("Falta texto válido para type.");
+  }
+  const deadline = Date.now() + 40000;
+  const done = [];
+  const initial = (await inPage(tabId, viewInfo)).url;
+  const navigation = logFor(chat, tabId).generation;
+  const context = attached.get(tabId);
+  for (const step of actions) {
+    try {
+      const current = await ownTab(chat, tabId);
+      if (dialogs.has(tabId) || Date.now() > deadline || current.url !== initial || current.status === "loading" || attached.get(tabId) !== context) {
+        throw new Error("Cambió la página, hay diálogo o se agotó el tiempo.");
+      }
+      if (step.action === "click" && !await inPage(tabId, batchTarget, step.ref)) throw new Error("Acción sensible o referencia caducada. Revisa antes de actuar por separado.");
+      if (step.action === "key" && step.key === "Enter") throw new Error("Intro puede enviar datos. Pide confirmación y usa key por separado.");
+      const args = { ...step, tabId, timeout:Math.min(Number(step.timeout || 10), Math.max(1, (deadline-Date.now())/1000)) };
+      const result = await controlledStep(chat, tabId, step.action, () => TOOLS[step.action](chat, args));
+      done.push(step.action);
+      if (logFor(chat, tabId).generation !== navigation) throw new Error("La página navegó.");
+      if (result.uncertain || dialogs.has(tabId)) throw new Error(result.text);
+    } catch (error) {
+      return { text:`Secuencia detenida. Ejecutados ${done.length}/${actions.length}: ${done.join(", ")}. ${error.message} Comprueba el estado antes de repetir.`, partial:true };
+    }
+  }
+  const summary = `Ejecutados ${done.length}/${actions.length}: ${done.join(", ")}.`;
+  if (observe === "none") return {text:summary};
+  await ownTab(chat, tabId);
+  return { text:summary + "\n" + describePage(await readElements(tabId, { mode:observe, limit:35, maxChars:2500 })) };
+}
+
+async function controlledStep(chat, tabId, method, work) {
+  const {autoPause} = await controls();
+  const watch = autoPause && Object.hasOwn(OBSERVED, method) && method !== "navigate";
+  if (watch && await inPage(tabId, manualControl, "begin")) {
+    await inPage(tabId, manualControl, "resume");
+    await lockTab(tabId,true);
+    throw new Error("Se detectó intervención manual. Pestaña pausada.");
+  }
+  try { return await work(); }
+  finally { if (watch && attached.has(tabId) && !dialogs.has(tabId)) await glance(tabId, manualControl, "end"); }
+}
+
 async function run(method, params) {
+  const chat = chatOf(params);
+  if (!chat || !Object.hasOwn(TOOLS, method)) throw new Error("Orden desconocida.");
+  const tabId = params?.arguments?.tabId;
+  const policy = await controls();
+  if (policy.paused) throw new Error("La persona pausó trex en este navegador.");
+  if (method === "tabs_list" || method === "tab_open") return dispatch(method, params);
+  if (working.has(tabId)) throw new Error("La pestaña está ocupada. Espera el resultado anterior.");
+  working.add(tabId);
+  try {
+    await ownTab(chat, tabId);
+    if (policy.autoPause && ["read_page","find"].includes(method)) await inPage(tabId, manualControl, "watch");
+    const log = logFor(chat, tabId);
+    const item = { time:Date.now(), method, status:"en curso" };
+    remember(log.actions, item);
+    chrome.runtime.sendMessage({type:"activity"}).catch(()=>{});
+    if (policy.indicators) await chrome.action.setBadgeText({tabId,text:"▶"}).catch(()=>{});
+    try {
+      const result = await controlledStep(chat, tabId, method, () => dispatch(method, params));
+      if (method !== "tab_close" && !await stillOwn(chat, tabId)) throw new Error("La pestaña ya no está disponible para este chat.");
+      item.status = result.partial || result.uncertain ? "revisar" : "ok";
+      return result;
+    } catch (error) {
+      item.status = "error";
+      throw error;
+    }
+  } finally {
+    working.delete(tabId);
+    chrome.runtime.sendMessage({type:"activity"}).catch(()=>{});
+    if (policy.indicators && Number.isInteger(tabId)) {
+      const locked = (await controls()).locked.includes(tabId);
+      await chrome.action.setBadgeText({tabId,text:locked ? "Ⅱ" : null}).catch(()=>{});
+    }
+  }
+}
+
+async function dispatch(method, params) {
   const tool = Object.hasOwn(TOOLS, method) ? TOOLS[method] : null;
   if (!tool) throw new Error("Herramienta desconocida.");
   const chat = chatOf(params);
@@ -1070,8 +1407,41 @@ async function unpair() {
   setState("sin-emparejar");
 }
 
+async function lockTab(tabId, value) {
+  const locked = new Set((await controls()).locked);
+  if (value) locked.add(tabId);
+  else locked.delete(tabId);
+  await chrome.storage.session.set({locked:[...locked]});
+  if (value) await detach(tabId);
+  else if (attached.has(tabId)) await glance(tabId, manualControl, "resume");
+  await chrome.action.setBadgeText({tabId,text:value ? "Ⅱ" : null}).catch(()=>{});
+}
+
+async function setControl({key, value, tabId}) {
+  if (typeof value !== "boolean") throw new Error("Opción no válida.");
+  if (key === "locked") return lockTab(tabId, value);
+  if (key === "blocked") {
+    const tab = await chrome.tabs.get(tabId);
+    const origin = originOf(tab.url);
+    if (!/^https?:/.test(origin)) throw new Error("Elige una pestaña web.");
+    const blocked = new Set((await controls()).blocked);
+    if (value) blocked.add(origin);
+    else blocked.delete(origin);
+    await chrome.storage.local.set({blocked:[...blocked]});
+    if (value) for (const other of await chrome.tabs.query({})) if (originOf(other.url) === origin) await detach(other.id);
+    return;
+  }
+  if (!["paused","autoPause","indicators"].includes(key)) throw new Error("Opción no válida.");
+  await chrome.storage.local.set({[key]:value});
+  if (key === "paused") {
+    if (value) await detachAll();
+    await chrome.action.setBadgeText({text:value ? "Ⅱ" : ""});
+  }
+}
+
 async function popupState() {
   const { token, port, name } = await stored();
+  const policy = await controls();
   const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const owners = await readOwners();
   const common = await commonGroups(owners);
@@ -1081,10 +1451,14 @@ async function popupState() {
     const holder = owners[active.groupId];
     const where = holder ? "chat" : common.has(active.groupId) ? "comun" : "fuera";
     const group = holder ? (await chrome.tabGroups.get(active.groupId).catch(() => null))?.title || chatTitle(holder.title) : "";
-    tab = { id: active.id, where, group, shareable: !!webUrl(active.url ?? "") };
+    tab = { id: active.id, where, group, shareable: !!webUrl(active.url ?? ""), origin:originOf(active.url),
+      blocked:policy.blocked.includes(originOf(active.url)), locked:policy.locked.includes(active.id),
+      recent:logs.get(active.id)?.actions.slice(-8).reverse() || [] };
   }
   const tabs = await chrome.tabs.query({});
   return {
+    paused:policy.paused, autoPause:policy.autoPause, indicators:policy.indicators,
+    downloads:await chrome.permissions.contains({permissions:["downloads"]}),
     paired: !!token, state: token ? state : "sin-emparejar", error: lastError, port, name, version: VERSION, tab,
     sharedCount: tabs.filter(each => owners[each.groupId] || common.has(each.groupId)).length,
     chats: knownChats(owners, live),
@@ -1094,6 +1468,7 @@ async function popupState() {
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   const actions = {
     status: () => popupState(),
+    control: () => setControl(message).then(popupState),
     pair: () => pair(message.code, message.port).then(popupState),
     unpair: () => unpair().then(popupState),
     share: () => share(message.tabId, typeof message.owner === "string" && message.owner ? message.owner : null).then(popupState),

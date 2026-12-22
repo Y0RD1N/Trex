@@ -33,6 +33,21 @@ function render(view) {
   const { tab } = view;
   const where = tab?.where ?? "fuera";
   const shared = where !== "fuera";
+  $("paused").textContent = view.paused ? "Reanudar trex" : "Pausar trex";
+  $("paused").setAttribute("aria-pressed", String(view.paused));
+  $("locked").hidden = !shared;
+  $("locked").textContent = tab?.locked ? "Liberar pestaña" : "Pausar pestaña";
+  $("locked").setAttribute("aria-pressed", String(!!tab?.locked));
+  $("blocked").checked = !!tab?.blocked;
+  $("blocked").parentElement.hidden = !tab?.shareable;
+  $("site").textContent = "Bloquear " + (tab?.origin || "");
+  for (const key of ["autoPause","indicators","downloads"]) $(key).checked = view[key];
+  $("activity").hidden = !shared;
+  $("recent").replaceChildren(...(tab?.recent ?? []).map(entry => {
+    const item = document.createElement("li");
+    item.textContent = `${new Date(entry.time).toLocaleTimeString()} · ${entry.method} · ${entry.status}`;
+    return item;
+  }));
   const share = $("share");
   share.disabled = !tab || (!shared && !tab.shareable);
   share.classList.toggle("is-shared", shared);
@@ -75,6 +90,21 @@ $("share").addEventListener("click", () => {
 });
 $("retry").addEventListener("click", () => void refresh({ type: "retry" }));
 $("unpair").addEventListener("click", () => void refresh({ type: "unpair" }));
-chrome.runtime.onMessage.addListener(message => { if (message?.type === "state") void refresh({ type: "status" }); });
+for (const key of ["paused","locked","blocked","autoPause","indicators"]) {
+  const control = $(key);
+  control.addEventListener("click", () => {
+    const value = control.type === "checkbox" ? control.checked : control.getAttribute("aria-pressed") !== "true";
+    void refresh({type:"control", key, value, tabId:Number($("share").dataset.tab)});
+  });
+}
+$("downloads").addEventListener("change", async () => {
+  try {
+    const request = {permissions:["downloads"]};
+    if ($("downloads").checked) await chrome.permissions.request(request);
+    else await chrome.permissions.remove(request);
+    await refresh({type:"status"});
+  } catch (error) { showError(error.message); }
+});
+chrome.runtime.onMessage.addListener(message => { if (["state","activity"].includes(message?.type)) void refresh({ type: "status" }); });
 
 void refresh({ type: "status" });

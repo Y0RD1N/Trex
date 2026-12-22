@@ -22,7 +22,7 @@ export const CHROME_URL_ENV = "TREX_CHROME_URL";
 export type ChromeMode = "observe" | "full";
 export type ChromeHttp = { url: string; token: string };
 /** Las herramientas que solo miran. Debe coincidir con OBSERVE_TOOLS de src-tauri/src/browser_bridge.rs. */
-export const CHROME_READ_TOOLS = ["tabs_list", "read_page", "screenshot", "wait_for"] as const;
+export const CHROME_READ_TOOLS = ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until"] as const;
 /** Planificar o solo lectura: mirar. En cualquier otro modo, las acciones pasan por los permisos del propio agente. */
 export const chromeMode = (mode: string | null | undefined, planningOnly = false): ChromeMode =>
   browserMode(mode, planningOnly) === "observe" ? "observe" : "full";

@@ -65,16 +65,62 @@ deja de ser de ningún chat. Así puedes cerrarlas todas de una vez (clic derech
 Al cerrar el navegador, la extensión olvida qué grupo era de qué chat: los grupos que
 restaure el navegador ya no son de nadie.
 
+## Controles de la versión 0.7.0
+
+Desde el botón de trex se puede pausar todo el navegador, pausar una pestaña compartida o
+bloquear un sitio por origen (protocolo, dominio y puerto). La pausa general y el bloqueo
+del sitio persisten al reiniciar. La pausa individual dura hasta que se quite o cierre
+el navegador. La pausa interrumpe los pasos siguientes. Las acciones ya enviadas a la web
+pueden completarse. El bloqueo limita el acceso del agente y no impide las redirecciones
+que haga una página por su cuenta.
+
+En «Control y permisos» puedes activar la pausa al intervenir entre acciones, el indicador
+de actividad del icono y las descargas. La detección de intervención es opcional. Detecta
+teclado, pulsaciones y rueda de ratón entre acciones observadas en el mismo documento.
+«Actividad de esta pestaña» enseña las últimas operaciones en memoria sin los valores enviados.
+
 ## Lo que pueden hacer
 
-- **Mirar** (también en modo planificar o de solo lectura): `tabs_list`, `read_page`,
-  `screenshot` y `wait_for` (esperar, como mucho 30 s, a que aparezca o desaparezca un texto o
-  un elemento, o a que termine de cargar).
-- **Actuar** (solo con el chat en un modo que lo permita): `tab_open`, `navigate`, `click`,
-  `click_at` (clic en un punto de su última captura: un lienzo, un marco, un mapa), `type`,
-  `fill_form` (varios campos de una vez: texto, desplegables, casillas y botones de opción),
-  `select_option`, `key`, `scroll`, `upload_file`, `handle_dialog` (aceptar o descartar un
-  `alert`, `confirm` o `prompt`) y `tab_close`.
+### Lectura y navegación
+
+- `tabs_list`, `read_page`, `screenshot` y `wait_for` siguen disponibles en modo de lectura.
+  `wait_until` combina de una a ocho condiciones con `match` igual a `all` o `any` (hasta 30 s).
+- `read_page` usa `smart` por defecto (80 controles y 6000 caracteres). `all` ofrece una lectura
+  amplia, `viewport` solo la vista, `interactive` los controles, `forms` los campos y botones,
+  `content` el contenido principal y `section` una zona por selector CSS. `accessibility` incluye
+  encabezados, regiones y estados ARIA. `changes` compara la ventana de resultados con la
+  última lectura `smart` o `changes` del documento. `table` equivale a extraer tablas.
+- Las referencias `ref_N` se conservan al cambiar de filtro si sigue existiendo el nodo.
+  Tras navegar o reemplazar un control, vuelve a buscarlo. `offset` pagina controles (hasta 400
+  por consulta) y `textOffset` pagina el texto. También se recorren componentes Shadow DOM abiertos.
+- `find` admite `query`, `role` y `within`. Por ejemplo,
+  `{"tabId":7,"query":"Añadir","role":"button","within":"Piña"}` busca dentro de una tarjeta,
+  fila o grupo. `extract` devuelve JSON con `items` y `nextOffset` para `table`, `links`, `cards`,
+  `list` o `text`. Se puede acotar con `selector`.
+- `read_pdf` vuelve a solicitar el PDF de la pestaña al mismo origen (8 MiB máximo).
+  La app extrae texto localmente con lopdf, de una a diez páginas desde `page` (1 por defecto).
+  `pages` vale 3 por defecto. Los escaneos sin texto y los documentos protegidos pueden fallar.
+- `history` recoge solo páginas observadas por el chat en la pestaña. `read_console` recoge
+  categorías y líneas de avisos y errores. `network_summary` cuenta respuestas por tipo y
+  estado desde su activación. No se comparten cuerpos de red ni argumentos de consola.
+- `full_page` devuelve una vista general reducida de hasta 2576 px. En páginas de más de
+  50 000 px de alto o 16 000 px de ancho usa `screenshot` por zonas.
+
+### Acciones en modo completo
+
+- `tab_open`, `navigate`, `click`, `click_at`, `type`, `fill_form`, `select_option`, `key`, `scroll`,
+  `upload_file`, `handle_dialog` y `tab_close`. Si un formulario rechaza o recorta el valor,
+  comprueba los campos indicados antes de repetir. Los cambios parciales no se deshacen.
+- `hover`, `double_click`, `drag_drop` (arrastre HTML entre `ref` y `toRef`) y `scroll_container`
+  (también horizontal). Algunos sitios solo aceptan eventos físicos y requieren intervención.
+- `browser_actions` acepta hasta diez pasos en una pestaña. Comprueba propiedad y documento
+  entre pasos. Ante un cambio de página, diálogo o error, revisa el progreso antes de repetir.
+  Los pasos permitidos son `click`, `type` con referencia, `select_option`, `scroll`, `key` de
+  navegación, `wait_for`, `hover` y `scroll_container`. Evita acciones irreversibles dentro de un
+  lote. La detección de botones de confirmación depende de las etiquetas del sitio.
+- `download` requiere habilitar el permiso opcional desde la extensión. Con `ref` de un
+  enlace del mismo origen abre «Guardar como». Con `downloadId` consulta estado, bytes y ruta
+  de una descarga iniciada por el chat en la misma pestaña, mientras se conserve la sesión.
 
 Si la página abre un diálogo, las herramientas no se quedan esperando: avisan de que hay uno
 abierto y el agente lo resuelve con `handle_dialog` (o lo cierras tú).
@@ -116,7 +162,7 @@ extensión. Sin eso, todo lo demás funciona.
 - En una pestaña compartida el agente actúa **con tu sesión** de ese sitio.
 - Lo que lee (texto y capturas) se envía al proveedor del modelo.
 - No escribe contraseñas, códigos de verificación ni datos de tarjeta: la extensión lo rechaza.
-- La extensión solo habla con `127.0.0.1`, es decir, con la app de trex de este equipo.
+- La conexión con trex se limita a `127.0.0.1`. La lectura de un PDF y las descargas pueden volver a solicitar el archivo al sitio.
 - Mientras un agente maneja una pestaña, el navegador muestra su aviso de que una extensión
   la está depurando. Es correcto que se vea; desaparece a los dos minutos sin actividad.
 - Apagar «Tu navegador» en trex no la desempareja: vuelve a conectar sola cuando lo enciendes.
@@ -129,6 +175,7 @@ extensión. Sin eso, todo lo demás funciona.
 - `background.js`: conexión con trex, grupos por chat y herramientas. Cada orden trae `owner`
   (id opaco del chat) y `group` (título de su grupo); toda herramienta que nombra una pestaña
   pasa primero por `ownTab`. De quién es cada grupo se guarda en `chrome.storage.session`.
+- `dom.js` comparte las reglas de privacidad y operaciones del documento.
 - `page.js`: lo que se ejecuta dentro de la pestaña, en un mundo aislado de la página.
 - `lib.js`: piezas puras, con pruebas en `scripts/extension.test.mjs`.
 - El otro extremo es `src-tauri/src/browser_bridge.rs` (servidor local, emparejado, sesiones
@@ -141,5 +188,10 @@ extensión. Sin eso, todo lo demás funciona.
   anterior), así que siempre se pide la vista entera y se recorta y reduce con
   `OffscreenCanvas`. Con la pestaña oculta, una petición a veces no contesta hasta que llega la
   siguiente: se vuelve a pedir a los 250 ms (ver `shootHidden`).
+- Con la app anterior se mantienen las herramientas básicas. Las nuevas requieren actualizar
+  tanto la app como la extensión a la versión compatible. Tras recargar la extensión, vuelve
+  a compartir las pestañas si el navegador ha descartado el estado temporal.
+- Pruebas en un perfil desechable de Brave o Chromium con `node scripts/extension.e2e.mjs`.
+  Para elegir el ejecutable, define `TREX_TEST_BROWSER`. El perfil se borra al terminar.
 - Paquete para las tiendas: `node scripts/package-extension.mjs <carpeta fuera del repo>`;
   pasos de publicación en `docs/extension-tiendas.md`.

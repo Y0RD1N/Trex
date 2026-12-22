@@ -26,12 +26,27 @@
   </section>
 
   <section id="paired" hidden>
+    <div class="controls">
+      <button id="paused"></button>
+      <button id="locked" hidden></button>
+    </div>
     <div id="target-row" hidden>
       <label for="target">Compartir con</label>
       <select id="target"></select>
     </div>
     <button id="share" class="primary"></button>
     <p id="share-note"></p>
+    <details id="activity">
+      <summary>Actividad de esta pestaña</summary>
+      <ol id="recent"></ol>
+    </details>
+    <details>
+      <summary>Control y permisos</summary>
+      <label class="option"><input type="checkbox" id="blocked" /><span id="site"></span></label>
+      <label class="option"><input type="checkbox" id="autoPause" />Pausar si intervengo entre acciones</label>
+      <label class="option"><input type="checkbox" id="indicators" />Mostrar actividad en el icono</label>
+      <label class="option"><input type="checkbox" id="downloads" />Permitir descargas con «Guardar como»</label>
+    </details>
     <footer>
       <span id="count"></span>
       <button id="retry" class="link" hidden>Reintentar</button>

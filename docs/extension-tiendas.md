@@ -162,8 +162,9 @@ más se mira.
   Los scripts de contenido no pueden hacer nada de esto de forma fiable. Límites: solo se
   conecta a pestañas que la persona ha compartido con un chat (su grupo de pestañas), solo
   cuando un agente lo pide y se suelta a los dos minutos sin actividad; mientras está puesto,
-  Chrome muestra su aviso de depuración. No se usa para leer el tráfico de red ni para
-  pestañas que no estén compartidas.
+  Chrome muestra su aviso de depuración. En una pestaña compartida, el diagnóstico opcional cuenta
+  respuestas por tipo y estado y recoge categorías y líneas de errores sin enviar cuerpos,
+  cabeceras ni los argumentos de consola.
 - **`tabs`** — Ver el título y la dirección de las pestañas compartidas para que el agente
   sepa cuál es cuál, abrir pestañas nuevas en el grupo del chat, navegar, ir atrás y adelante
   y cerrar las pestañas del chat.
@@ -172,6 +173,8 @@ más se mira.
   cada uno. Retirar una pestaña es tan fácil como sacarla del grupo.
 - **`storage`** — Guardar el emparejado con la app (un token aleatorio y el puerto local) y,
   mientras el navegador está abierto, qué grupo es de qué chat.
+- **`downloads`** (opcional) — Permite abrir «Guardar como» para un enlace del mismo origen y
+  consultar las descargas iniciadas por ese chat en la pestaña. Lo activa la persona en el popup.
 - **`alarms`** — Despertar al service worker cada minuto para volver a conectar con la app
   trex si se cerró o se reinició.
 - **`host_permissions: http://127.0.0.1/*`** — La extensión solo habla con la app trex de
@@ -197,9 +200,13 @@ Qué datos maneja la extensión y adónde van:
 | Texto de los diálogos de la página | cuando salta uno | Igual |
 | Lo que el agente escribe o elige en formularios | `type`, `fill_form`, `select_option` | Lo escribe el agente en la página; no se guarda |
 | Rutas de archivos del proyecto | `upload_file` | Las da la app trex; los archivos los sube la propia página |
+| PDF abierto | `read_pdf` | La app local extrae el texto y envía la selección al proveedor |
+| Estado y ruta de una descarga | `download` | A trex y al proveedor del chat que la inició |
+| Categorías de errores, líneas, tipos de recurso y códigos de respuesta | `read_console` y `network_summary` | A trex y al proveedor del modelo |
+| Pausa, indicadores y orígenes bloqueados | al cambiar los controles | Solo en el navegador |
 | Token de emparejado y puerto | al emparejar | Solo en el navegador (`chrome.storage.local`) |
 
-- Nada sale del equipo por la extensión: solo habla con `127.0.0.1`. Lo que llega al
+- El puente local usa `127.0.0.1`. Para PDF y descargas el navegador puede volver a pedir el archivo al sitio. Lo que llega al
   proveedor del modelo (Anthropic, OpenAI, Google…) lo manda la app trex como parte de la
   conversación que la persona tiene con ese agente, igual que el resto del chat.
 - No lee pestañas no compartidas, ni el historial, ni las cookies, ni las contraseñas. Lo que
@@ -219,7 +226,8 @@ por ejemplo, en la web del proyecto o como página del repositorio):
 > **Política de privacidad de «trex para tu navegador»**
 >
 > La extensión conecta tu navegador con la app de escritorio trex que se ejecuta en tu mismo
-> equipo. Solo se comunica con esa app, a través de 127.0.0.1; no tiene servidores propios.
+> equipo a través de 127.0.0.1. Al leer PDF o descargar un archivo, el navegador puede
+> volver a solicitar el documento al sitio.
 >
 > Cuando compartes una pestaña con un chat de trex y el agente de ese chat lo pide, la
 > extensión lee de esa pestaña su título, su dirección, su texto visible, sus elementos
@@ -230,8 +238,10 @@ por ejemplo, en la web del proyecto o como página del repositorio):
 >
 > La extensión no lee pestañas que no hayas compartido, ni tu historial, ni tus cookies, ni
 > tus contraseñas; se niega a escribir contraseñas, códigos de verificación y datos de
-> tarjeta. Solo guarda en tu navegador el emparejado con la app y qué grupo de pestañas es de
-> qué chat. No usa analítica ni publicidad y no vende ni cede datos.
+> tarjeta. Conserva localmente el emparejado, la configuración, los sitios bloqueados y el
+> estado de los grupos y pestañas. Puede mostrar actividad reciente y compartir con el agente
+> el texto de PDF, diagnósticos resumidos de la página y el estado y ruta de las descargas
+> que solicitó el chat. Las descargas se autorizan por separado. No usa analítica ni publicidad.
 >
 > Para dejar de usarla, desvincúlala desde la propia extensión o desde trex, o desinstálala.
 
@@ -286,6 +296,7 @@ Por eso, al pasar de la versión cargada a mano a la de la tienda:
   (`owner`) y el título de su grupo (`group`). Con un trex anterior responde «Actualiza trex».
 - Al revés, trex no atiende a una extensión anterior a 0.2.0 (que pondría todos los chats en
   un único grupo): pide recargarla o actualizarla.
+- La 0.7.0 incorpora descargas opcionales y lectura local de PDF. Las funciones nuevas necesitan actualizar la app y la extensión.
 - La 0.3.0 (capturas) no pide permisos nuevos. Con una 0.2.0, trex no le manda lo que no sabe
   hacer (`click_at`, capturas por elemento, por zona, con otro tamaño o numeradas, y lo que
   cambió tras cada acción): responde al agente que pida recargarla.

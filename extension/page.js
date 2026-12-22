@@ -6,43 +6,56 @@
 
 /**
  * Lee la página: texto visible y elementos con los que se puede interactuar. A cada uno
- * le da una referencia `ref_N`, que vale hasta la siguiente lectura.
+ * le da una referencia `ref_N`, estable mientras exista el elemento.
  */
-export function collect(maxChars, maxElements) {
+export function collect(maxChars, maxElements, options = {}) {
+  const { mode = "smart", query, role, within, selector, offset = 0, textOffset = 0, seed = 0 } = options;
+  const fold = str => String(str || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const allRoots = roots(document);
+  const section = selector && allRoots.map(root => root.querySelector(selector)).find(Boolean);
+  if (selector && !section) throw new Error("No se encontró esa sección.");
+  if (mode === "section" && !section) throw new Error("Indica selector para la sección.");
+  const base = section || (mode === "content" && document.querySelector("main,article,[role=main]")) || document;
+  const scopes = base === document ? allRoots : roots(base);
   const SELECTOR = "a[href], button, input, textarea, select, summary, [contenteditable=''], [contenteditable='true'], [onclick], [tabindex]:not([tabindex='-1']), " +
-    "[role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=textbox], [role=combobox], [role=searchbox]";
+    "[role=slider], [role=treeitem], [role=spinbutton], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=textbox], [role=combobox], [role=searchbox]";
   const clip = (value, max) => {
     const text = String(value ?? "").replace(/\s+/g, " ").trim();
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
   };
   const visible = element => {
     const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return false;
+    if (rect.width < 1 || rect.height < 1 || element.closest("[inert],[aria-hidden=true]")) return false;
+    if (mode === "viewport" && (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth)) return false;
     const style = getComputedStyle(element);
     return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) !== 0;
   };
   const roleOf = element => {
+    if (element.matches("h1,h2,h3,h4,h5,h6")) return "heading";
     const explicit = element.getAttribute("role");
     if (explicit) return explicit;
     const tag = element.tagName.toLowerCase();
+    if (["main","article","section","dialog","nav"].includes(tag)) return tag === "nav" ? "navigation" : tag;
     if (tag === "a") return "link";
     if (tag === "input") return element.type === "password" ? "contraseña" : element.type || "text";
     if (tag === "textarea") return "textarea";
     if (tag === "select") return "select";
     if (tag === "summary") return "summary";
     if (element.isContentEditable) return "editor";
+    if ((tag === "div" || tag === "ul") && element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY)) return "region";
     return "button";
   };
   const nameOf = element => {
-    const labelled = element.getAttribute("aria-labelledby")?.split(/\s+/).map(id => document.getElementById(id)?.innerText).filter(Boolean).join(" ");
-    const label = element.labels?.[0]?.innerText;
-    return clip(element.getAttribute("aria-label") || labelled || label || element.getAttribute("placeholder") || element.innerText
+    const labelled = element.getAttribute("aria-labelledby")?.split(/\s+/).map(id => safeText(element.getRootNode().getElementById(id))).filter(Boolean).join(" ");
+    const label = safeText(element.labels?.[0]);
+    return clip(element.getAttribute("aria-label") || labelled || label || element.getAttribute("placeholder") || (!sensitive(element) && safeText(element))
       || element.getAttribute("alt") || element.getAttribute("title") || element.getAttribute("name") || "", 90);
   };
   const valueOf = element => {
     const tag = element.tagName.toLowerCase();
     // Lo que hay escrito en un campo de contraseña no se lee nunca.
     if (tag === "input" && element.type === "password") return element.value ? "(oculto)" : "";
+    if (sensitive(element) || element.type === "file") return "(oculto)";
     if (tag === "input" && (element.type === "checkbox" || element.type === "radio")) return element.checked ? "marcado" : "sin marcar";
     if (tag === "input" || tag === "textarea") return clip(element.value, 90);
     if (tag === "select") return clip(element.selectedOptions?.[0]?.innerText, 90);
@@ -50,22 +63,78 @@ export function collect(maxChars, maxElements) {
     return "";
   };
 
-  const refs = new Map();
+  // El contador nunca se rebobina al filtrar, paginar o recargar. Los nodos
+  // desconectados se descartan sin reasignar su número a un elemento distinto.
+  const refs = globalThis.__trexRefs ??= new Map();
+  const ids = globalThis.__trexIds ??= new WeakMap();
+  globalThis.__trexSeq = Math.max(globalThis.__trexSeq || 0, seed);
+  for (const [ref, el] of refs) if (!el.isConnected) refs.delete(ref);
   const elements = [];
-  let more = 0;
-  for (const element of document.querySelectorAll(SELECTOR)) {
-    if (element.disabled || element.getAttribute("aria-hidden") === "true" || !visible(element)) continue;
-    if (elements.length >= maxElements) { more++; continue; }
-    const ref = `ref_${elements.length + 1}`;
+  const accessible = mode === "accessibility" || mode === "find";
+  const candidates = SELECTOR + (accessible ? ",h1,h2,h3,h4,h5,h6,[role],main,nav,article,section[aria-label],dialog" : "");
+  let count = 0;
+  if (mode !== "content") for (const scope of scopes) for (const element of scope.querySelectorAll(candidates + (accessible ? ",div,ul" : ""))) {
+    if (!element.matches(candidates) && !(element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY))) continue;
+    if (mode === "forms" && !element.matches("input,textarea,select,button,[contenteditable],[role=textbox],[role=combobox],[role=checkbox],[role=radio],[role=switch]")) continue;
+    if (!visible(element)) continue;
+    if (!query && !role && !within && (count < offset || elements.length >= maxElements)) { count++; continue; }
+    const kind = roleOf(element);
+    if (role && fold(kind) !== fold(role) && !(role === "textbox" && ["text","textarea","email","search","tel","url","editor"].includes(kind))) continue;
+    const name = nameOf(element);
+    if (query && !fold(name).includes(fold(query))) continue;
+    const parent = element.closest("article,li,tr,fieldset,form,section,[role=row],[role=group],[role=listitem]");
+    if (within && (!parent || !fold(safeText(parent)).includes(fold(within)))) continue;
+    if (count++ < offset || elements.length >= maxElements) continue;
+    let ref = ids.get(element);
+    if (!ref) {
+      ref = `ref_${++globalThis.__trexSeq}`;
+      ids.set(element, ref);
+    }
     refs.set(ref, element);
-    elements.push({ ref, role: roleOf(element), name: nameOf(element), value: valueOf(element) });
+    const state = [];
+    if (element.matches(":disabled,[aria-disabled=true]")) state.push("desactivado");
+    if (element.required || element.getAttribute("aria-required") === "true") state.push("obligatorio");
+    if (element.readOnly) state.push("solo lectura");
+    for (const attr of ["expanded","selected","pressed","invalid","level"]) {
+      if (element.hasAttribute("aria-" + attr)) state.push(attr + "=" + element.getAttribute("aria-" + attr));
+    }
+    const group = parent && parent !== element && (parent.getAttribute("aria-label") || safeText(parent.querySelector("legend,h1,h2,h3,h4,th")));
+    elements.push({ ref, role: clip(kind, 50), name, value: valueOf(element), state: clip(state.join(", "), 120), group: clip(group, 65) });
   }
-  globalThis.__trexRefs = refs;
-  const text = (document.body?.innerText ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-  return {
-    title: document.title, url: location.href, elements, moreElements: more,
-    text: text.slice(0, maxChars), truncated: text.length > maxChars,
-  };
+  const noText = ["interactive","forms","find","accessibility"].includes(mode);
+  let text = "";
+  if (mode === "viewport") {
+    const visibleText = [];
+    for (const scope of scopes) {
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (walker.nextNode()) {
+        const node = walker.currentNode, el = node.parentElement;
+        if (!el || !node.data.trim() || el.closest("textarea,select,script,style,[autocomplete],[contenteditable]") || !visible(el)) continue;
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        if (rect.bottom > 0 && rect.top < innerHeight && rect.left < innerWidth && rect.right > 0) visibleText.push(node.data);
+      }
+    }
+    text = visibleText.join("\n");
+  } else if (!noText) text = scopes.map(safeText).join("\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const moreElements = Math.max(0, count - offset - elements.length);
+  const page = { title: document.title, url: location.href, elements, moreElements, next: offset + elements.length,
+    text: text.slice(textOffset, textOffset + maxChars), truncated: text.length > textOffset + maxChars,
+    nextText: textOffset + maxChars, noText, sequence: globalThis.__trexSeq };
+  if (["smart","changes"].includes(mode) && !offset && !textOffset && !selector) {
+    const last = globalThis.__trexLast;
+    globalThis.__trexLast = page;
+    if (mode === "changes" && last) {
+      const before = new Set(last.elements.map(e => JSON.stringify(e)));
+      const lines = new Set(last.text.split("\n"));
+      const current = new Set(page.elements.map(e => e.ref));
+      return { ...page, elements: elements.filter(e => !before.has(JSON.stringify(e))),
+        removed: last.elements.filter(e => !current.has(e.ref)).map(e => e.ref),
+        text: page.text.split("\n").filter(line => !lines.has(line)).join("\n") };
+    }
+  }
+  return page;
 }
 
 /**
@@ -86,7 +155,9 @@ export function locate(ref, arm) {
   const y = Math.min(Math.max(rect.top + rect.height / 2, 1), innerHeight - 1);
   const point = { x, y, password: element.tagName === "INPUT" && element.type === "password" };
   if (!arm) return point;
-  const hit = document.elementFromPoint(x, y);
+  if (element.matches(":disabled,[aria-disabled=true]")) throw new Error("El control está desactivado.");
+  const hit = element.getRootNode().elementFromPoint(x, y);
+  if (arm === "hover") return { ...point, hidden: document.hidden, covered: !hit || !element.contains(hit) };
   const pending = { element, clicked: false };
   element.addEventListener("click", () => { pending.clicked = true; }, { capture: true, once: true });
   globalThis.__trexClick = pending;
@@ -103,8 +174,9 @@ export function ensureClicked() {
   if (!pending) return "perdido";
   if (pending.clicked) return "raton";
   if (!pending.element.isConnected) return "perdido";
+  if (pending.element.matches(":disabled,[aria-disabled=true]")) return "bloqueado";
   pending.element.click();
-  return "directo";
+  return pending.clicked ? "directo" : "bloqueado";
 }
 
 /**
@@ -116,6 +188,7 @@ export function focusRef(ref) {
   if (!element || !element.isConnected) return null;
   element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   element.focus();
+  if (element.getRootNode().activeElement !== element || sensitive(element)) return null;
   if (typeof element.select === "function" && element.tagName !== "SELECT") {
     try { element.select(); } catch { /* campos sin selección */ }
   } else if (element.isContentEditable) {
@@ -150,7 +223,7 @@ export function fieldInfo(ref) {
     : element.isContentEditable ? "text" : "other";
   const cut = value => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   return {
-    tag, type, kind,
+    tag, type, kind, sensitive: sensitive(element),
     name: cut(element.getAttribute("name")), id: cut(element.id), autocomplete: cut(element.getAttribute("autocomplete")),
     label: cut(element.labels?.[0]?.innerText || element.getAttribute("aria-label")), placeholder: cut(element.getAttribute("placeholder")),
     checked: !!element.checked, multiple: !!element.multiple, disabled: !!element.disabled || element.getAttribute("aria-disabled") === "true",
@@ -210,10 +283,10 @@ export function probe(kind, value) {
     const style = getComputedStyle(element);
     return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) !== 0;
   };
-  if (kind === "text") return (document.body?.innerText ?? "").replace(/\s+/g, " ").includes(value.replace(/\s+/g, " "));
+  if (kind === "text") return roots(document).some(root => safeText(root).replace(/\s+/g, " ").includes(value.replace(/\s+/g, " ")));
   if (kind === "ref") return shown(globalThis.__trexRefs?.get(value));
   try {
-    return shown(document.querySelector(value));
+    return roots(document).some(root => Array.from(root.querySelectorAll(value)).some(shown));
   } catch {
     return "selector-no-valido";
   }
@@ -295,43 +368,26 @@ export function refArea(ref) {
  * pago. Mira también dentro de los componentes con DOM propio (shadow DOM abierto).
  */
 export function sensitiveRects(area) {
-  const PAYMENT = [/card.?(num|no\b)/i, /cardnumber/i, /\b(cvc|cvv2?|csc)\b/i, /security.?code/i, /n[uú]mero de (la )?tarjeta/i,
-    /c[oó]digo de seguridad/i, /\bcc.?(num|number|exp|csc|cvv|cvc)/i, /(card|tarjeta).?(exp|caducidad|vencimiento)/i, /\b(iban|otp)\b/i];
-  const PAYMENT_HOSTS = /(^|\.)(stripe\.com|stripe\.network|paypal\.com|paypalobjects\.com|braintreegateway\.com|braintree-api\.com|adyen\.com|adyenpayments\.com|checkout\.com|squareup\.com|squarecdn\.com|klarna\.com|mercadopago\.com|redsys\.es|worldpay\.com|authorize\.net|recurly\.com|chargebee\.com)$/i;
-  const sensitive = element => {
-    const tag = element.tagName;
-    if (tag === "IFRAME" || tag === "FRAME" || tag === "EMBED" || tag === "OBJECT") {
-      if (/\bpayment\b/i.test(element.getAttribute("allow") ?? "")) return true;
-      try { return PAYMENT_HOSTS.test(new URL(element.getAttribute("src") || element.getAttribute("data") || "", location.href).hostname); } catch { return false; }
-    }
-    if (tag === "INPUT" && element.type === "password") return true;
-    const autocomplete = String(element.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
-    if (autocomplete.some(token => token.startsWith("cc-")) || ["one-time-code", "current-password", "new-password"].some(token => autocomplete.includes(token))) return true;
-    if (tag !== "INPUT" && tag !== "TEXTAREA") return false;
-    const names = [element.getAttribute("name"), element.id, element.labels?.[0]?.innerText, element.getAttribute("aria-label"), element.getAttribute("placeholder")].filter(Boolean).join(" ");
-    return PAYMENT.some(pattern => pattern.test(names));
-  };
   const found = [];
-  const visit = (root, depth) => {
-    for (const element of root.querySelectorAll("input, textarea, iframe, frame, embed, object, [autocomplete]")) {
-      if (found.length >= 200 || !sensitive(element)) continue;
+  for (const root of roots(document)) {
+    for (const element of root.querySelectorAll("input, textarea, select, iframe, frame, embed, object, [autocomplete], [contenteditable], [role=textbox]")) {
+      if (!sensitive(element)) continue;
       const rect = element.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) continue;
       const x = rect.left + scrollX - 2, y = rect.top + scrollY - 2, width = rect.width + 4, height = rect.height + 4;
       if (x + width <= area.x || y + height <= area.y || x >= area.x + area.width || y >= area.y + area.height) continue;
       found.push({ x, y, width, height });
     }
-    if (depth < 4) for (const host of root.querySelectorAll("*")) if (host.shadowRoot) visit(host.shadowRoot, depth + 1);
-  };
-  visit(document, 0);
+  }
   return found;
 }
 
 /** Dónde están, en px CSS del documento, los elementos de la última lectura que caen en `area`. */
-export function labelRects(area, max) {
+export function labelRects(area, max, selected) {
   const boxes = [];
-  for (const [ref, element] of globalThis.__trexRefs ?? []) {
-    if (boxes.length >= max || !element.isConnected) continue;
+  for (const ref of selected) {
+    const element = globalThis.__trexRefs?.get(ref);
+    if (boxes.length >= max || !element?.isConnected) continue;
     const rect = element.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
     const x = rect.left + scrollX, y = rect.top + scrollY;
@@ -362,7 +418,10 @@ export function watchChanges() {
         for (const node of record.addedNodes) { note(node); if (state.added.length < 60) state.added.push(node); }
         if (record.removedNodes.length) {
           note(record.target);
-          for (const node of record.removedNodes) if (state.removed.length < 20) state.removed.push(String(node.textContent ?? ""));
+          for (const node of record.removedNodes) if (state.removed.length < 20 && !record.target.closest?.("input,textarea,select,[autocomplete],[contenteditable]")) {
+            if (node.nodeType === 3) state.removed.push(node.data);
+            else if (node.nodeType === 1 && !sensitive(node) && !node.querySelector("input,textarea,select,[autocomplete],[contenteditable]")) state.removed.push(node.textContent);
+          }
         }
       } else if (record.target !== document.documentElement && record.target !== document.body) {
         // Las clases de <html> y <body> cambian por cualquier cosa (foco, desplazamiento): no cuentan.
@@ -370,7 +429,7 @@ export function watchChanges() {
       }
     }
   });
-  state.observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true,
+  for (const root of roots(document)) state.observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ["class", "style", "hidden", "open", "src", "disabled", "aria-expanded", "aria-hidden", "aria-selected", "aria-checked", "aria-pressed"] });
   globalThis.__trexChanges = state;
   return { hidden: document.visibilityState !== "visible" };
@@ -418,7 +477,7 @@ export function changesReport(touched) {
   for (const element of elements) {
     if (added.length >= 3 || total > 300 || !element.isConnected || elements.some(other => other !== element && other.contains(element))) continue;
     if (!shown(element)) continue;
-    const text = clip(element.innerText, 160);
+    const text = clip(safeText(element), 160);
     if (text && !added.includes(text)) { added.push(text); total += text.length; }
   }
   const removed = [...new Set(state.removed.map(text => clip(text, 100)).filter(Boolean))].slice(0, 2);
@@ -426,8 +485,8 @@ export function changesReport(touched) {
   let focus = null;
   if (active && active !== state.focus && active !== document.body && active !== document.documentElement) {
     const tag = active.tagName.toLowerCase();
-    const name = clip(active.getAttribute("aria-label") || active.labels?.[0]?.innerText || active.getAttribute("placeholder") || active.getAttribute("title")
-      || (tag === "input" || tag === "textarea" ? "" : active.innerText), 60);
+    const name = clip(active.getAttribute("aria-label") || safeText(active.labels?.[0]) || active.getAttribute("placeholder") || active.getAttribute("title")
+      || (tag === "input" || tag === "textarea" ? "" : safeText(active)), 60);
     focus = `${active.getAttribute("role") || (tag === "input" ? active.type || "text" : tag)}${name ? ` «${name}»` : ""}`;
   }
   return {
@@ -442,12 +501,17 @@ export function changesReport(touched) {
  * elemento llega a recibir el clic (lo completa `clickedAt`).
  */
 export function pointAt(x, y, arm) {
-  const element = document.elementFromPoint(x, y);
+  let element = document.elementFromPoint(x, y);
+  while (element?.shadowRoot) {
+    const child = element.shadowRoot.elementFromPoint(x, y);
+    if (!child || child === element) break;
+    element = child;
+  }
   if (!element) return null;
   const tag = element.tagName.toLowerCase();
   const text = value => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
   const name = text(element.getAttribute("aria-label") || element.getAttribute("alt") || element.getAttribute("title") || element.getAttribute("placeholder")
-    || (tag === "input" || tag === "textarea" ? "" : element.innerText));
+    || (tag === "input" || tag === "textarea" ? "" : safeText(element)));
   const frame = ["iframe", "frame", "object", "embed"].includes(tag);
   globalThis.__trexPoint = element;
   if (arm && !frame) {

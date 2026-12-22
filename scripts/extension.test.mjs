@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const lib = await import("../extension/lib.js");
 const page = await import("../extension/page.js");
+const dom = await import("../extension/dom.js");
 // Without \r: with core.autocrlf the working copy has CRLF line ends.
 const lf = text => text.replace(/\r\n/g, "\n");
 const read = async name => lf(await readFile(new URL(`../extension/${name}`, import.meta.url), "utf8"));
@@ -167,7 +168,7 @@ test("page functions are self-contained, since they are sent to the tab as text"
   const functions = [page.collect, page.locate, page.ensureClicked, page.focusRef, page.fieldInfo, page.setValue, page.setChecked, page.chooseOption, page.probe, page.refElement, page.scrollPage,
     page.viewInfo, page.shieldResize, page.refArea, page.sensitiveRects, page.labelRects, page.watchChanges, page.changesQuiet, page.changesReport, page.pointAt, page.clickedAt];
   assert.deepEqual(functions.map(fn => fn.name).sort(), Object.keys(page).sort(), "every exported page function is checked");
-  for (const fn of functions) {
+  for (const fn of [...functions, ...Object.values(dom)]) {
     const source = fn.toString();
     // Re-creating the function from its text must work: nothing from the module scope is captured.
     assert.equal(typeof new Function(`return (${source})`)(), "function", fn.name);
@@ -181,9 +182,10 @@ test("page functions are self-contained, since they are sent to the tab as text"
 test("the manifest asks for the minimum and every tool goes through the chat's own tabs", async () => {
   const manifest = JSON.parse(await read("manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.7.0");
   assert.ok(manifest.description.length <= 132, "the stores cut longer descriptions");
   assert.deepEqual(manifest.permissions.sort(), ["alarms", "debugger", "storage", "tabGroups", "tabs"]);
+  assert.deepEqual(manifest.optional_permissions, ["downloads"]);
   // Only the local trex app: no access to sites through host permissions.
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
   assert.equal(manifest.content_scripts, undefined);
@@ -192,8 +194,8 @@ test("the manifest asks for the minimum and every tool goes through the chat's o
   const background = await read("background.js");
   const tools = background.slice(background.indexOf("const TOOLS = {"), background.indexOf("async function run("));
   const bodies = [...tools.matchAll(/\n  async (\w+)\(([^)]*)\) \{([\s\S]*?)\n  \},/g)].map(([, name, args, body]) => ({ name, args, body }));
-  assert.deepEqual(bodies.map(tool => tool.name), ["tabs_list", "read_page", "screenshot", "wait_for", "tab_open", "navigate", "click", "click_at", "type", "fill_form",
-    "select_option", "key", "scroll", "upload_file", "handle_dialog", "tab_close"]);
+  assert.deepEqual(bodies.map(tool => tool.name), ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until", "tab_open", "navigate", "click", "click_at", "type", "fill_form",
+    "select_option", "key", "scroll", "upload_file", "handle_dialog", "hover", "double_click", "drag_drop", "scroll_container", "download", "browser_actions", "tab_close"]);
   for (const tool of bodies) {
     assert.match(tool.args, /^chat\b/, `${tool.name} receives the chat first`);
     if (!tool.args.includes("tabId")) continue;
@@ -205,7 +207,7 @@ test("the manifest asks for the minimum and every tool goes through the chat's o
     const start = rust.indexOf(`const ${name}:`), open = rust.indexOf("= [", start), close = rust.indexOf("];", open);
     return [...rust.slice(open, close).matchAll(/"(\w+)"/g)].map(match => match[1]);
   };
-  assert.deepEqual(listed("OBSERVE_TOOLS"), ["tabs_list", "read_page", "screenshot", "wait_for"]);
+  assert.deepEqual(listed("OBSERVE_TOOLS"), ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until"]);
   assert.deepEqual([...listed("OBSERVE_TOOLS"), ...listed("ACTION_TOOLS")], bodies.map(tool => tool.name));
   // Typing into passwords, codes or payment fields is refused by code, not just discouraged.
   for (const name of ["type", "fill_form"]) assert.match(bodies.find(tool => tool.name === name).body, /refuseSensitive\(/, name);
@@ -288,7 +290,9 @@ test("captures pick their scale, map zones and points back to the page, and desc
 
 test("what the page hides in a capture and how it reports changes stays private", () => {
   // Masks cover passwords, payment and code fields, and payment frames, like the typing refusals.
-  const masks = page.sensitiveRects.toString();
+  assert.match(page.sensitiveRects.toString(), /sensitive\(element\)/);
+  assert.match(page.collect.toString(), /sensitive\(element\)/);
+  const masks = dom.sensitive.toString();
   for (const rule of ['element.type === "password"', 'token.startsWith("cc-")', '"one-time-code"', "allow", "stripe\\.com"]) assert.ok(masks.includes(rule), rule);
   // Neither the change report nor the point under a click ever read what is typed in a field.
   for (const fn of [page.changesReport, page.pointAt, page.viewInfo, page.labelRects]) assert.doesNotMatch(fn.toString(), /\.value\b/, fn.name);
@@ -299,11 +303,11 @@ test("the store package holds only the extension files", async () => {
   const out = await mkdtemp(join(tmpdir(), "trex-extension-test-"));
   try {
     const { file, entries } = await packageExtension(out);
-    assert.match(file, /trex-extension-0\.3\.0\.zip$/);
+    assert.match(file, /trex-extension-0\.7\.0\.zip$/);
     const inside = zipEntries(await readFile(file));
     assert.deepEqual(inside.map(entry => entry.name), entries);
     assert.equal(inside[0].name, "manifest.json", "manifest at the root, first");
-    assert.deepEqual([...inside.map(entry => entry.name)].sort(), ["background.js", "icons/128.png", "icons/32.png", "icons/64.png", "lib.js", "manifest.json", "page.js", "popup.css", "popup.html", "popup.js"]);
+    assert.deepEqual([...inside.map(entry => entry.name)].sort(), ["background.js", "dom.js", "icons/128.png", "icons/32.png", "icons/64.png", "lib.js", "manifest.json", "page.js", "popup.css", "popup.html", "popup.js"]);
     // The packaged manifest is the one in the repository, with LF line ends whatever the checkout.
     assert.equal(inside[0].text(), await read("manifest.json"));
     assert.ok(inside.filter(entry => !entry.name.endsWith(".png")).every(entry => !entry.text().includes("\r")));

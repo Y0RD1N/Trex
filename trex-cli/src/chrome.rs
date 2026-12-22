@@ -24,7 +24,7 @@ pub const TOKEN_ENV: &str = "TREX_CHROME_TOKEN";
 /// Model-facing names: `browser_tabs_list`, `browser_click`…
 pub const PREFIX: &str = "browser_";
 /// Tools that only look. Must match OBSERVE_TOOLS in src-tauri/src/browser_bridge.rs.
-pub const READ_TOOLS: [&str; 4] = ["tabs_list", "read_page", "screenshot", "wait_for"];
+pub const READ_TOOLS: [&str; 12] = ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until"];
 /// The browser tool that acts on what a screenshot shows (a click on one of its points): like
 /// desktop input, only for a model that can see the image. Screenshots themselves stay for any
 /// model, as evidence a later vision model can read.

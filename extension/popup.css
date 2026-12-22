@@ -7,7 +7,7 @@
   :root { --bg: #f6f3ec; --surface: #fffdf8; --edge: #d9d3c5; --text: #23211c; --muted: #5f5b52; --dim: #8a857a; --accent: #c2365f; --accent-ink: #fff; --warn: #8a5a00; }
 }
 * { box-sizing: border-box; }
-body { width: 300px; margin: 0; padding: 14px; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, "Segoe UI", sans-serif; }
+body { width: 340px; margin: 0; padding: 14px; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, "Segoe UI", sans-serif; }
 header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 header img { image-rendering: pixelated; border-radius: 6px; }
 header div { display: flex; flex-direction: column; min-width: 0; }
@@ -37,3 +37,14 @@ footer span { flex: 1; }
 #share-note { margin-top: 8px; font-size: 12px; }
 #error { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; color: var(--warn); }
 [hidden] { display: none !important; }
+
+.controls { display: flex; gap: 6px; margin-bottom: 10px; }
+.controls button { flex: 1; padding: 7px; background: var(--surface); color: var(--text); border: 1px solid var(--edge); border-radius: 8px; }
+.controls button[aria-pressed="true"] { color: var(--warn); border-color: currentColor; }
+.controls button:hover { border-color: var(--accent); }
+#paired details { border-top: 1px solid var(--edge); padding: 7px 0; }
+#paired summary { color: var(--muted); }
+.option { display: flex; align-items: center; gap: 8px; color: var(--text); overflow-wrap: anywhere; }
+.option input { width: 15px; height: 15px; margin: 3px 0; accent-color: var(--accent); flex-shrink: 0; }
+#recent { font: 12px/1.7 ui-monospace, Consolas, monospace; list-style: none; margin: 6px 0 0; padding: 0; max-height: 126px; overflow: auto; }
+#recent:empty::after { content: "Sin actividad reciente"; color: var(--muted); }

@@ -81,13 +81,14 @@ Antes de enviar formularios, comprar, publicar o borrar algo, confirma con la pe
 // --- Herramientas ---------------------------------------------------------------
 
 /// Las que solo miran: disponibles también al planificar o en solo lectura.
-pub const OBSERVE_TOOLS: [&str; 4] = ["tabs_list", "read_page", "screenshot", "wait_for"];
+pub const OBSERVE_TOOLS: [&str; 12] = ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until"];
 /// Las que cambian algo en el navegador: solo en modo completo.
-pub const ACTION_TOOLS: [&str; 12] = [
-    "tab_open", "navigate", "click", "click_at", "type", "fill_form", "select_option", "key", "scroll", "upload_file", "handle_dialog", "tab_close",
+pub const ACTION_TOOLS: [&str; 18] = [
+    "tab_open", "navigate", "click", "click_at", "type", "fill_form", "select_option", "key", "scroll", "upload_file", "handle_dialog",
+    "hover", "double_click", "drag_drop", "scroll_container", "download", "browser_actions", "tab_close",
 ];
 /// Tras estas acciones la extensión puede contar qué cambió (si la persona lo activó en Ajustes).
-const OBSERVED_TOOLS: [&str; 8] = ["navigate", "click", "click_at", "type", "fill_form", "select_option", "key", "scroll"];
+const OBSERVED_TOOLS: [&str; 12] = ["navigate", "click", "click_at", "type", "fill_form", "select_option", "key", "scroll", "hover", "double_click", "drag_drop", "scroll_container"];
 
 /// Qué ve el agente tras cada acción. Nace apagado: así las herramientas son las de siempre.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,12 +148,31 @@ fn base_tool_specs() -> Vec<Value> {
     let tab = json!({ "type": "integer", "description": "Id de la pestaña, de tabs_list." });
     let reference = json!({ "type": "string", "description": "Referencia ref_N de un elemento, de read_page." });
     let pixel = |what: &str| json!({ "type": "integer", "minimum": 0, "description": what });
+    let page_offset = json!({"type":"integer","minimum":0});
+    let limit = json!({"type":"integer","minimum":1,"maximum":400});
+    let short = json!({"type":"string","maxLength":500});
+    let direction = json!({"type":"string","enum":["up","down","top","bottom","left","right"]});
+    let condition = json!({"type":"object","properties":{"text":short,"ref":reference,"selector":short,
+        "load":{"type":"boolean"},"gone":{"type":"boolean"}},"additionalProperties":false});
+    let step = json!({"type":"object","properties":{
+        "action":{"type":"string","enum":["click","type","select_option","scroll","key","wait_for","hover","scroll_container"]},
+        "ref":reference,"key":{"type":"string","enum":["Tab","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"]},
+        "direction":direction,"text":{"type":"string","maxLength":20000},"value":short,"selector":short,
+        "load":{"type":"boolean"},"gone":{"type":"boolean"},"timeout":{"type":"integer","minimum":1,"maximum":30}
+    },"required":["action"],"additionalProperties":false});
+    let tool = |name: &str, description: &str, mut properties: Value, required: &[&str]| {
+        properties["tabId"] = tab.clone();
+        let mut names = vec!["tabId"];
+        names.extend_from_slice(required);
+        json!({"name":name,"description":description,"annotations":{"readOnlyHint":OBSERVE_TOOLS.contains(&name)},
+            "inputSchema":{"type":"object","properties":properties,"required":names,"additionalProperties":false}})
+    };
     vec![
         json!({ "name": "tabs_list", "description": "Lista tus pestañas (las de tu grupo «trex · …») y las que la persona compartió en el grupo común «trex» (id, título, dirección y cuál está activa). Son las únicas que puedes ver y manejar.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }, "annotations": { "readOnlyHint": true } }),
-        json!({ "name": "read_page", "description": "Lee una pestaña: su título, dirección, texto visible y los elementos con los que se puede interactuar, cada uno con una referencia ref_N.",
-            "inputSchema": { "type": "object", "properties": { "tabId": tab, "maxChars": { "type": "integer", "minimum": 1000, "maximum": 100000, "description": "Tope de texto devuelto (por defecto 20000)." } },
-                "required": ["tabId"], "additionalProperties": false }, "annotations": { "readOnlyHint": true } }),
+        tool("read_page", "Lee texto y controles con referencias estables por documento. smart resume, viewport limita a la vista, section usa selector CSS, changes compara con smart. Continúa con offset para controles o textOffset para texto.",
+            json!({"mode":{"type":"string","enum":["smart","viewport","interactive","content","forms","changes","section","table","accessibility","all"]},
+                "maxChars":{"type":"integer","minimum":1000,"maximum":100000},"selector":short,"offset":page_offset,"textOffset":page_offset,"limit":limit}), &[]),
         json!({ "name": "screenshot", "description": "Captura lo que se ve en una de tus pestañas, también si está en segundo plano. Sirve para lo visual \
 (diseño, gráficos, estados, un lienzo o un marco que read_page no lee); para leer texto, read_page es más barato y exacto. Por defecto, la zona visible reducida \
 a 1280 px de lado largo (unos 1 000 tokens). Con «ref», solo ese elemento; con «region», solo una zona de tu última captura de esta pestaña, más nítida y barata; \
@@ -177,6 +197,21 @@ a 1280 px de lado largo (unos 1 000 tokens). Con «ref», solo ese elemento; con
                 "gone": { "type": "boolean", "description": "true: espera a que el texto o el elemento desaparezca." },
                 "timeout": { "type": "number", "minimum": 1, "maximum": 30, "description": "Segundos, de 1 a 30 (por defecto 10)." } },
                 "required": ["tabId"], "additionalProperties": false }, "annotations": { "readOnlyHint": true } }),
+        tool("find", "Busca controles por nombre (query), role o texto del grupo que los contiene (within). Devuelve ref_N.",
+            json!({"query":short,"role":short,"within":short,"offset":page_offset,"limit":limit}), &[]),
+        tool("extract", "Extrae filas, enlaces, listas, tarjetas o texto en JSON. selector CSS elige elementos. Continúa con nextOffset.",
+            json!({"kind":{"type":"string","enum":["table","links","list","cards","text"]},"selector":short,"offset":page_offset,
+                "limit":{"type":"integer","minimum":1,"maximum":200}}), &[]),
+        tool("read_pdf", "Lee el texto de un PDF web abierto en esta pestaña (hasta 8 MiB). page empieza en 1. Sin OCR.",
+            json!({"page":{"type":"integer","minimum":1},"pages":{"type":"integer","minimum":1,"maximum":10}}), &[]),
+        tool("full_page", "Captura el documento completo reducido, con los campos sensibles cubiertos. Para click_at usa screenshot.",
+            json!({"maxEdge":{"type":"integer","minimum":256,"maximum":2576}}), &[]),
+        tool("history", "Navegaciones observadas en esta pestaña desde que la usa este chat.", json!({}), &[]),
+        tool("read_console", "Tipos y líneas de avisos y errores de la página, sin valores ni mensajes privados.", json!({}), &[]),
+        tool("network_summary", "Activa el recuento de respuestas por tipo y estado en esta pestaña. Vuelve a consultar tras la operación.", json!({}), &[]),
+        tool("wait_until", "Espera todas o alguna de las condiciones de wait_for. Usa una condición por objeto.",
+            json!({"match":{"type":"string","enum":["all","any"]},"conditions":{"type":"array","items":condition,"minItems":1,"maxItems":8},
+                "timeout":{"type":"integer","minimum":1,"maximum":30}}), &["conditions"]),
         json!({ "name": "tab_open", "description": "Abre una pestaña nueva en tu grupo con una dirección http(s) y espera a que cargue.",
             "inputSchema": { "type": "object", "properties": { "url": { "type": "string" } }, "required": ["url"], "additionalProperties": false } }),
         json!({ "name": "navigate", "description": "Lleva una pestaña a otra dirección http(s), o atrás/adelante con «back» y «forward», y espera a que cargue.",
@@ -213,6 +248,15 @@ referencia: un lienzo, un marco, un mapa. Si la página se desplazó o cambió d
         json!({ "name": "handle_dialog", "description": "Acepta (accept: true) o descarta (accept: false) el alert, confirm o prompt que tiene abierto la pestaña; en un prompt, «promptText» es lo que se responde. Mientras haya uno abierto, la página está parada y las demás herramientas lo avisan.",
             "inputSchema": { "type": "object", "properties": { "tabId": tab, "accept": { "type": "boolean" }, "promptText": { "type": "string", "maxLength": 5000 } },
                 "required": ["tabId", "accept"], "additionalProperties": false } }),
+        tool("hover", "Pon el puntero sobre el elemento. En segundo plano envía eventos DOM.", json!({"ref":reference}), &["ref"]),
+        tool("double_click", "Envía doble clic DOM al elemento.", json!({"ref":reference}), &["ref"]),
+        tool("drag_drop", "Arrastra un elemento HTML desde ref hasta toRef.", json!({"ref":reference,"toRef":reference}), &["ref","toRef"]),
+        tool("scroll_container", "Desplaza el interior de un panel o lista por su referencia.", json!({"ref":reference,"direction":direction}), &["ref"]),
+        tool("download", "Pide guardar un enlace ref del mismo origen con el diálogo del navegador. Con downloadId consulta tu descarga.",
+            json!({"ref":reference,"downloadId":{"type":"integer","minimum":0}}), &[]),
+        tool("browser_actions", "Hasta 10 pasos en una pestaña. Usa ref para type. Detente antes de enviar, comprar, publicar o borrar. Revisa el progreso antes de repetir.",
+            json!({"actions":{"type":"array","items":step,"minItems":1,"maxItems":10},
+                "observe":{"type":"string","enum":["smart","viewport","interactive","changes","none"]}}), &["actions"]),
         json!({ "name": "tab_close", "description": "Cierra una de tus pestañas.",
             "inputSchema": { "type": "object", "properties": { "tabId": tab }, "required": ["tabId"], "additionalProperties": false } }),
     ]
@@ -553,6 +597,12 @@ impl Inner {
             return Err(format!("La extensión de trex de este navegador es antigua ({version}): pide a la persona que la recargue en chrome://extensions \
 o la actualice, para que cada chat tenga sus propias pestañas."));
         }
+        if !version_at_least(&version, [0, 7, 0]) && (matches!(method,
+            "find" | "extract" | "read_pdf" | "full_page" | "history" | "read_console" | "network_summary" | "wait_until" |
+            "hover" | "double_click" | "drag_drop" | "scroll_container" | "download" | "browser_actions")
+            || (method == "read_page" && params["arguments"].as_object().is_some_and(|args| args.keys().any(|key| key != "tabId" && key != "maxChars")))) {
+            return Err("Esta operación requiere la extensión trex 0.7.0 o posterior. Actualízala y vuelve a cargarla.".into());
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (done_tx, done_rx) = oneshot::channel();
         lock(&self.pending).insert(id, done_tx);
@@ -717,6 +767,24 @@ fn mcp_reply(status: StatusCode, body: Option<Value>) -> Response {
 }
 
 /// Lo que devuelve la extensión, en la forma que espera el agente: texto y, si hay, una imagen.
+// El PDF solo viaja por el enlace local. El agente recibe el texto de la selección.
+fn pdf_content(value: Value, start: u64, count: u64) -> Value {
+    use base64::Engine;
+    let Some(data) = value["pdf"].as_str() else { return tool_error("Falta el contenido del PDF."); };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else { return tool_error("PDF no válido."); };
+    if bytes.len() > 8 * 1024 * 1024 || !bytes.starts_with(b"%PDF-") { return tool_error("PDF no válido o mayor de 8 MiB."); }
+    let Ok(doc) = lopdf::Document::load_mem(&bytes) else { return tool_error("No pude abrir el PDF. Comprueba que no esté protegido."); };
+    let total = doc.get_pages().len() as u64;
+    if start == 0 || start > total || !(1..=10).contains(&count) { return tool_error("Elige una página válida y entre 1 y 10 páginas."); }
+    let end = (start + count - 1).min(total);
+    let pages: Vec<_> = (start as u32..=end as u32).collect();
+    let Ok(text) = doc.extract_text(&pages) else { return tool_error("No pude extraer el texto del PDF."); };
+    if text.trim().is_empty() { return tool_error("No hay texto seleccionable en estas páginas."); }
+    let mut excerpt: String = text.chars().take(50000).collect();
+    if excerpt.len() < text.len() { excerpt.push_str("\nTexto recortado. Pide menos páginas."); }
+    tool_content(&json!({"text":format!("PDF · páginas {start}–{end} de {total}\n{excerpt}")}))
+}
+
 fn tool_content(value: &Value) -> Value {
     let mut content = Vec::new();
     if let Some(text) = value["text"].as_str().filter(|text| !text.is_empty()) {
@@ -729,7 +797,7 @@ fn tool_content(value: &Value) -> Value {
         }
     }
     if content.is_empty() { content.push(json!({ "type": "text", "text": "Hecho." })); }
-    json!({ "content": content, "isError": false })
+    json!({ "content": content, "isError": value["partial"] == true })
 }
 
 fn tool_error(message: &str) -> Value {
@@ -857,7 +925,11 @@ pide a la persona que la recargue en chrome://extensions o la actualice. Mientra
             let mut params = json!({ "owner": chat.owner, "group": chat.group, "arguments": arguments });
             // Qué ver tras cada acción: solo si la persona lo activó y la extensión lo sabe hacer.
             if let Some(after) = inner.after_action().wire().filter(|_| capable && OBSERVED_TOOLS.contains(&name)) { params["after"] = json!(after); }
+            let start = params["arguments"]["page"].as_u64().unwrap_or(1);
+            let count = params["arguments"]["pages"].as_u64().unwrap_or(3);
             match inner.call(name, params).await {
+                Ok(value) if name == "read_pdf" => ok(tokio::task::spawn_blocking(move || pdf_content(value, start, count))
+                    .await.unwrap_or_else(|_| tool_error("No se pudo procesar el PDF."))),
                 Ok(value) => ok(tool_content(&value)),
                 Err(error) => ok(tool_error(&error)),
             }
@@ -1290,7 +1362,36 @@ mod tests {
             assert_eq!(refused["result"]["isError"], true, "{name}");
             assert!(refused["result"]["content"][0]["text"].as_str().unwrap().contains("antigua (0.2.0)"), "{name}");
         }
+        for (name, args) in [("read_page", json!({"mode":"viewport"})), ("browser_actions", json!({})), ("find", json!({}))] {
+            let refused = call(name, args);
+            assert_eq!(refused["result"]["isError"], true, "{name}");
+            assert!(refused["result"]["content"][0]["text"].as_str().unwrap().contains("0.7.0"));
+        }
         assert!(lock(&state.0.pending).is_empty());
+    }
+
+    #[test]
+    fn pdf_text_stays_local_and_respects_page_ranges() {
+        use base64::Engine;
+        use lopdf::{dictionary, Document, Stream};
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let font = doc.add_object(dictionary! { "Type"=>"Font", "Subtype"=>"Type1", "BaseFont"=>"Helvetica" });
+        let stream = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf (PruebaTrexPDF) Tj ET".to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type"=>"Page", "Parent"=>pages, "Contents"=>stream,
+            "Resources"=>dictionary! { "Font"=>dictionary! { "F1"=>font } },
+        });
+        doc.objects.insert(pages, dictionary! { "Type"=>"Pages", "Kids"=>vec![page.into()], "Count"=>1 }.into());
+        let root = doc.add_object(dictionary! {"Type"=>"Catalog","Pages"=>pages});
+        doc.trailer.set("Root", root);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let pdf = json!({"pdf":base64::engine::general_purpose::STANDARD.encode(bytes)});
+        let result = pdf_content(pdf.clone(), 1, 3);
+        assert!(result["content"][0]["text"].as_str().unwrap().contains("PruebaTrexPDF"), "{result}");
+        assert_eq!(pdf_content(pdf, 2, 1)["isError"], true);
+        assert_eq!(pdf_content(json!({"pdf":"invalid"}), 1, 1)["isError"], true);
     }
 
     #[test]
