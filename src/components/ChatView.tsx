@@ -29,6 +29,10 @@ import {
   shownUsage, supportedEfforts, type ChatItem, type OutgoingImage, type PermissionItem, type QuestionChoice,
 } from "../chatState";
 import { messageAttachments } from "../chatMessages";
+import { imagesAllowed } from "../imageGeneration";
+import { imageBridge, useImages } from "../images";
+import { ImageConsent, ImageContext, ImageJobs, ImageStudio, NativeImage } from "./ImageStudio";
+import { ImageIcon } from "./Icons";
 import { pendingTextQuestion, textQuestionAnswer } from "../chatQuestions";
 import {
   fileReference, imageReference, insertImageReferences, moveSelection, referenceParts, removeImageReference, splitAttachedFiles,
@@ -50,6 +54,7 @@ import { useHandoffDelivery } from "../hooks/useHandoffDelivery";
 import { useAgentWorkflow } from "../hooks/useAgentWorkflow";
 import type { AgentWorkflow } from "../agentWorkflow";
 import { dispatchQueuedMessage, INBOX_WAKE, type QueuedMessage } from "../messageQueue";
+import { useTurnDelivery } from "../hooks/useTurnDelivery";
 import { createHandoffContext, type HandoffContext, type HandoffReference } from "../handoff";
 import AgentIcon from "./AgentIcon";
 import { ChatGreeting } from "./chat/ChatGreeting";
@@ -333,9 +338,6 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     queueActionRef.current.mounted = true;
     return () => { queueActionRef.current.mounted = false; queueActionRef.current.generation++; };
   }, []);
-  const [deliveryChoice, setSendDuringWork] = useState("queue");
-  const queueOnly = provider === "trex" || provider === "antigravity";
-  const sendDuringWork = queueOnly ? "queue" : deliveryChoice;
   const queueWakeRef = useRef({ armed: false, attempted: "", sending: false });
   const summaryCacheRef = useRef<SummaryCache>(new Map());
   // Sugerencias de `@`, `/` y `$`: posición del cursor, opción resaltada y menú descartado con Esc.
@@ -573,6 +575,14 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const workflowLocked = !!props.inputLocked || props.workflow?.role === "planner" && props.workflow.status === "transferring";
   const hasDirectQueue = !!session.queue.snapshot.outbox?.length;
   const hasQueued = session.queue.snapshot.messages.length > 0 || !!session.queue.snapshot.receipt || hasDirectQueue;
+  const interrupts = provider === "trex" || provider === "antigravity";
+  // Teams and rooms own their routing. Never bypass their coordinator.
+  const automatic = settings.autoDeliverMessages && !props.onQueuedSend && !props.controlSources
+    && !!(session.steer || session.notifyInbox);
+  const delivery = useTurnDelivery(session, automatic, queueSaving || workflowLocked || submittingEdit || !!props.handoff?.pending, queueActionRef);
+  const queueOnly = interrupts && !automatic;
+  const sendDuringWork = queueOnly ? "queue" : delivery.mode;
+  const setSendDuringWork = delivery.choose;
   const wakeQueue = useStableCallback((): void => {
     if (queueWakeRef.current.sending || queueSavingRef.current || hasDirectQueue || running || handoffPending || workflowLocked || !session.queue.ready) return;
     queueWakeRef.current.sending = true;
@@ -590,10 +600,14 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     if (running && pending) wake.armed = true;
     if (running || queueSaving || hasDirectQueue || !wake.armed || !pending || wake.attempted === pending || state.process !== "ready") return;
     wake.armed = false;
-    if (state.items[state.items.length - 1]?.kind !== "turn") return;
+    // A late steering acknowledgement can append its user bubble after the
+    // terminal. Never treat a stop or error as a successful auto-continuation.
+    const last = state.items[state.items.length - 1];
+    if (state.lastCompletion && state.lastCompletion.status !== "completed") return;
+    if (last?.kind !== "turn" && !(last?.kind === "user" && last.fromQueue && state.lastCompletion?.status === "completed")) return;
     wake.attempted = pending;
     wakeQueue();
-  }, [running, queueSaving, hasDirectQueue, session.queue.snapshot.messages, session.queue.snapshot.receipt, state.items, state.process, wakeQueue]);
+  }, [running, queueSaving, hasDirectQueue, session.queue.snapshot.messages, session.queue.snapshot.receipt, state.items, state.lastCompletion, state.process, wakeQueue]);
   const consumeHandoff = useStableCallback((id: string) => callbacks.current.onHandoffConsumed?.(sessionId, id));
   const handoffDelivery = useHandoffDelivery({ reference: props.handoff, session, visible, conversationId,
     requireReview: props.handoffRestored, loadWhenConsumed: props.workflow?.role === "planner",
@@ -1053,6 +1067,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   };
 
   const mode = state.permissionMode === "manual" ? "default" : state.permissionMode ?? agent.defaultMode;
+  const studio = useImages({ session: sessionId, settings, provider, cwd, mode,
+    nativeHome: props.env?.CODEX_HOME, blocked: !!(props.planningOnly || props.peerReply || props.inputLocked) });
   // El navegador de la persona sigue al modo del chat: al entrar o salir de planificar, sus herramientas
   // pasan de mirar a manejar sin reiniciar el agente (si la función está apagada, no hace nada).
   useEffect(() => { syncChromeMode(sessionId, mode, !!props.planningOnly); }, [sessionId, mode, props.planningOnly]);
@@ -1149,6 +1165,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   };
 
   const flushingSend = useRef(false);
+  const currentTurn = useStableCallback(() => state.pendingMessageIds[0]);
   const send = (override?: string): void => {
     if (workflowLocked || handoffPending || queueSavingRef.current || flushingSend.current || composingVoice.current) return;
     if (editSendingRef.current || attachmentsRef.current.some(image => image.preparing) || docsRef.current.some(file => file.preparing)) return;
@@ -1210,18 +1227,21 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     }
     // La persona interviene: la conversación entre agentes vuelve a tener margen.
     if (props.coordination) coordinationHub.resetWakes(props.coordination.project);
-    if ((running || hasQueued) && sendDuringWork === "queue") {
+    if ((running || hasQueued) && sendDuringWork !== "now") {
       if (running) queueWakeRef.current.armed = true;
       queueSavingRef.current = true;
       editSendingRef.current = true;
       setQueueSaving(true);
-      void session.queue.enqueue(message, images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview)).then(() => {
+      void delivery.enqueue(message, images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview)).then(() => {
         setDraft(""); setAttachments([]); setDocs([]); setDismissed(null);
       }).catch(error => callbacks.current.onMessage(`No se pudo guardar el mensaje en cola: ${formatError(error)}`))
         .finally(() => { queueSavingRef.current = false; editSendingRef.current = false; setQueueSaving(false); });
       return;
     }
     const unsent = { draft: draftRef.current, images, attached };
+    const immediate = automatic && running && sendDuringWork === "now";
+    const generation = queueActionRef.current.generation;
+    if (automatic && sendDuringWork === "now") setSendDuringWork(null);
     setDraft("");
     setAttachments([]);
     setDocs([]);
@@ -1243,8 +1263,20 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       const coordination = props.coordination;
       const notes = coordination && !command ? await coordination.pending().catch(() => []) : [];
       await gitChanges.prepare();
-      const accepted = await session.send(withNotes(notes, message), images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview),
-        notes.length ? message : undefined);
+      if (immediate && (!queueActionRef.current.mounted || generation !== queueActionRef.current.generation
+        || currentTurn() !== state.pendingMessageIds[0])) {
+        if (queueActionRef.current.mounted) {
+          restoreUnsent();
+          callbacks.current.onMessage("El turno cambió. Revisa el mensaje antes de enviarlo de nuevo.");
+        }
+        return;
+      }
+      const payload = images.map(({ mediaType, data }) => ({ mediaType, data }));
+      const previews = images.map(image => image.preview);
+      const accepted = immediate && session.sendNow
+        ? await session.sendNow(withNotes(notes, message), payload, previews, notes.length ? message : undefined,
+            provider === "trex" ? workflowControl.supersedeActiveTurn : undefined)
+        : await session.send(withNotes(notes, message), payload, previews, notes.length ? message : undefined);
       if (accepted === false) restoreUnsent();
       else if (notes.length) coordination?.delivered(notes.map(note => note.id));
     })().catch(error => { restoreUnsent(); callbacks.current.onMessage(formatError(error)); });
@@ -1349,7 +1381,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   }, [running, sessionId, controlProject, props.taskAuthor, props.sessionTitle, props.controlSources, session, stopResponse]);
   // El subchat de solo lectura usa los anclajes que ya publica el equipo en su panel principal.
   const showingControls = controlRows.length > 0 || (props.controlSources?.length === 0 && running && !!activeControl(state.items));
-  const empty = state.items.length === 0;
+  const empty = state.items.length === 0 && studio.jobs.length === 0;
   // Solo la lista de tareas y el plan más recientes se muestran enteros; los anteriores quedan plegados.
   const { latestTodos, latestPlan, planIndex } = useMemo(() => {
     let todos: string | undefined, plan: string | undefined, index = -1;
@@ -1379,7 +1411,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // Control remoto: el móvil ve esta sesión y la dirige por los mismos caminos que el teclado.
   // Sin ningún móvil conectado el puente no calcula nada (ver remoteBridge.ts).
   const remoteLock = workflowLocked ? "Un flujo de trabajo controla esta sesión ahora mismo." : handoffPending ? "Esta sesión tiene un traspaso pendiente." : null;
-  const remoteQueues = (running || hasQueued) && sendDuringWork === "queue";
+  const remoteQueues = (running || hasQueued) && (automatic || sendDuringWork !== "now" || interrupts);
   const remoteSend = async (text: string, files: RemoteFile[]): Promise<void> => {
     if (remoteLock) throw new Error(remoteLock);
     if (!session.queue.ready) throw new Error("La cola de la sesión aún se está cargando. Prueba en unos segundos.");
@@ -1394,7 +1426,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     if (props.coordination) coordinationHub.resetWakes(props.coordination.project);
     if (remoteQueues) {
       if (running) queueWakeRef.current.armed = true;
-      await session.queue.enqueue(message, images, previews);
+      await delivery.enqueue(message, images, previews, "remote");
       return;
     }
     stickRef.current = true;
@@ -1556,7 +1588,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           }} />;
           return asked(item.id) ? null : <div key={item.id} data-plan-source={["TodoWrite", "TaskCreate", "TaskUpdate"].includes(item.name) ? item.id : undefined}><ToolRow item={item} cwd={cwd}
           expanded={!tasks.length && item.id === latestTodos || item.id === latestPlan}
-          onImplement={item.id === latestPlan && planReady ? implementPlan : undefined} /></div>;
+          onImplement={item.id === latestPlan && planReady ? implementPlan : undefined} />
+            {item.name === "GenerateImage" && item.status === "done" && <NativeImage item={item} />}</div>;
         }
         // Las preguntas se responden en el panel que sustituye a la caja de mensaje.
         case "permission": return item.state !== "pending" || item.toolName === "AskUserQuestion" ? null
@@ -1639,7 +1672,16 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const hasDraft = !!draft.trim() || attachments.length > 0 || docs.length > 0;
   const dictating = dictation.active || dictation.starting || dictation.finishing;
   const canDeliver = (running || hasQueued) && !editing && !question;
-  const sendLabel = editing ? "Guardar y regenerar" : canDeliver && sendDuringWork === "queue" ? "Añadir a la cola" : "Enviar";
+  const sendLabel = editing ? "Guardar y regenerar" : !canDeliver ? "Enviar"
+    : sendDuringWork === "queue" ? "Añadir a la cola" : sendDuringWork === "after" ? "Enviar cuando termine"
+    : sendDuringWork === "auto" ? "Entregar durante la tarea" : interrupts && running ? "Interrumpir y enviar" : "Enviar ahora";
+  const deliveryOptions = [
+    ...(automatic ? [
+      { value: "auto", label: "Automático", description: "Incorpora tu indicación durante la tarea, sin detenerla" },
+      { value: "after", label: "Después", description: "Guarda este mensaje para el siguiente turno" },
+    ] : [{ value: "queue", label: "En cola", description: "El agente decide cuándo leer el mensaje" }]),
+    { value: "now", label: "Enviar ahora", description: interrupts ? "Interrumpe la tarea actual para enviar el mensaje" : "Entrega el mensaje durante el trabajo en curso" },
+  ];
   const openShortcut = (char: typeof COMPOSER_HINTS[number]["char"]): void => {
     const { text, start } = insertionPoint();
     const next = insertTrigger(text, start, char);
@@ -1653,6 +1695,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   };
   const moreActions: ComposerAction[] = [
     { id: "attach", label: "Adjuntar archivo", icon: <PaperclipIcon />, disabled: locked, run: () => void attachFiles() },
+    ...(studio.enabled ? [{ id: "images", label: "Imágenes con Codex", hint: "Generar, editar y abrir la biblioteca", icon: <ImageIcon />,
+      disabled: locked || !studio.ready, run: () => studio.open({ prompt: draft }) }] : []),
     ...COMPOSER_HINTS.map(({ char, label, icon }) => ({
       id: char, label, icon, shortcut: char, disabled: locked || (char === "/" && hasDraft),
       hint: char === "/" && hasDraft ? "Los comandos se inician con el mensaje vacío." : undefined,
@@ -1660,8 +1704,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     })),
     { id: "usage", label: branch ? "Uso y rama" : "Uso y contexto", icon: <GaugeIcon />, run: () => openUsage.current?.() },
     ...(hasDraft && !dictating && !question ? [{ id: "dictate", label: "Dictar por voz", icon: <MicIcon />, disabled: locked, run: toggleDictation }] : []),
-    ...(canDeliver && !queueOnly ? [{ id: "delivery", label: sendDuringWork === "queue" ? "Cambiar a entrega inmediata" : "Cambiar a entrega en cola",
-      icon: <HistoryIcon />, run: () => { setSendDuringWork(sendDuringWork === "queue" ? "now" : "queue"); backToInput(); } }] : []),
+    ...(canDeliver && !queueOnly ? deliveryOptions.filter(o => o.value !== sendDuringWork).map(o => ({
+      id: `delivery-${o.value}`, label: o.value === "now" && interrupts ? "Interrumpir y enviar" : `Entrega · ${o.label}`,
+      icon: <HistoryIcon />, run: () => { setSendDuringWork(o.value); backToInput(); },
+    })) : []),
     ...(props.a11yEnabled || state.items.some(item => item.kind === "tool" && item.a11yEvents?.length)
       ? [{ id: "window-activity", label: "Actividad por ventana", icon: <ListIcon size={14} />,
         run: () => setWindowActivityOpen(true) }] : []),
@@ -1720,7 +1766,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     </div>
   );
 
-  return <div ref={rootRef} className={`chat${empty ? " is-empty" : ""}${dragging ? " is-dragging" : ""}${activeSide ? " has-side" : ""}`}
+  return <ImageContext.Provider value={{ studio, canAttach: !locked && attachments.length < MAX_IMAGES,
+    attach: async photo => addImages([await readImageFile(photo.path)]) }}>
+    {visible && studio.ready && studio.draft && <ImageStudio attachments={attachments} />}
+    <div ref={rootRef} className={`chat${empty ? " is-empty" : ""}${dragging ? " is-dragging" : ""}${activeSide ? " has-side" : ""}`}
     style={{ "--chat-font-size": `${settings.fontSize}px` } as CSSProperties}
     onDragOver={event => { if (hasFiles(event.dataTransfer)) { event.preventDefault(); setDragging(true); } }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -1766,6 +1815,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           Mostrar mensajes anteriores
         </button>}
         {rows}
+        <ImageJobs />
         {controlRows.map(row => <ControlRegistration key={row.sessionId} row={row} />)}
         {visible && !empty && <ControlActivity current={sessionId} project={controlProject} />}
         {running && permissions === 0 && !showingControls && <div className="chat-working" role="status">
@@ -1821,12 +1871,15 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
        <BackgroundTerminals owners={terminalOwners} />
        <ProjectQuestions requests={sessionRequests} orphans={projectOrphans} onAdopt={adoptAnswer} onDismiss={dismissAnswer} onOpenSession={props.onOpenSession} />
        <IncomingChanges requests={incoming.requests} />
+       {delivery.received && <span className="chat-delivery-confirmed" role="status">{provider === "claude" ? "Enviado" : "Recibido"}</span>}
        <QueuedMessages compact onFocusComposer={focusComposer} queue={session.queue} running={running} busy={queueSaving || submittingEdit || handoffPending || workflowLocked}
+         delivering={delivery.sending} interrupts={interrupts && running}
          onContinue={wakeQueue} onRemove={removeQueued} onEdit={editQueued} onSendNow={sendQueued} onRestoreDirect={restoreQueued}
          directDisabledReason={queuedBlockedReason} />
       </div>
      </div>
      <div className="chat-dock">
+      <ImageConsent />
       {showSuggestions && !question && <Suggestions id={`${sessionId}-suggestions`} items={suggestions} active={selectedSuggestion} loading={loadingSuggestions}
         loadingLabel={wantsSkills ? "Cargando skills…" : "Buscando archivos…"}
         emptyLabel={wantsSkills ? skillsError ?? (state.skills.length ? "No hay skills que coincidan con tu búsqueda." : "No hay skills disponibles en esta sesión.") : undefined}
@@ -1898,7 +1951,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls={showSuggestions ? `${sessionId}-suggestions` : undefined}
           aria-activedescendant={showSuggestions && suggestions.length ? `${sessionId}-suggestions-${selectedSuggestion}` : undefined}
           placeholder={running
-            ? sendDuringWork === "queue" ? "Añade un mensaje a la cola…" : "Envía una indicación…"
+            ? sendDuringWork === "queue" ? "Añade un mensaje a la cola…" : sendDuringWork === "after" ? "Escribe para el siguiente turno…" : "Envía una indicación…"
             : props.composerPlaceholder??"Escribe un mensaje…"}
           onChange={event => {
             nextSelectionRef.current = null;
@@ -1988,10 +2041,9 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
               disabled={dictation.starting || dictation.finishing || locked}
               onClick={toggleDictation}><MicIcon size={20} /></button>}
             {canDeliver && hasDraft && !dictating && (queueOnly ? <span className="chat-tray-chip chat-message-delivery" title={provider === "antigravity" ? "Los mensajes en cola se entregan con sus adjuntos al terminar la respuesta" : "El agente consulta tus mensajes en cola cuando llega a un punto adecuado"}>En cola</span> : <Select className="chat-tray-chip chat-tray-select chat-message-delivery" menuClassName="chat-glass-menu" value={sendDuringWork}
-              options={[{ value: "queue", label: "En cola", description: "El agente decide cuándo leer el mensaje" },
-                { value: "now", label: "Enviar ahora", description: "Entrega el mensaje durante el trabajo en curso" }]}
-              align="end" onChange={setSendDuringWork} data-compact-label={sendDuringWork === "now" ? "Ahora" : "En cola"}
-                aria-label={sendDuringWork === "now" ? "Entrega inmediata" : "Entrega en cola"} />)}
+              options={deliveryOptions} align="end" onChange={setSendDuringWork}
+              data-compact-label={{ now: "Ahora", queue: "En cola", auto: "Auto", after: "Después" }[sendDuringWork]}
+              aria-label={`Entrega del mensaje · ${sendLabel}`} />)}
             {running && !dictation.active && !dictation.starting && !hasDraft
               ? <button type="button" className="chat-send stop tip" aria-label="Detener" data-tip="Detener (Esc)" onClick={stopResponse}><StopIcon /></button>
               : <button type="submit" form={composerId} className="chat-send tip" aria-label={sendLabel} data-tip={sendLabel}
@@ -2025,7 +2077,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         onBranch={setBranch} onMessage={relayMessage} onClose={closeGit} />}
     </div>
     </div>
-  </div>;
+  </div></ImageContext.Provider>;
 }
 
 /** Cómo se ve este chat desde fuera (otras sesiones, el navegador): perfil y título. */
@@ -2062,7 +2114,10 @@ function ChatView(input: ChatViewProps) {
   const [awake, setAwake] = useState(false);
   const wake = useCallback(() => setAwake(true), []);
   // Una pestaña normal: recibe respuestas y encargos de otros proyectos, así que puede pedirlos.
-  const props = { ...input, chatLabel: chatLabel(input), desktopEnabled, desktopFast, desktopAssist, a11yEnabled, integrations: input.settings.integrations, autoCompact: input.settings.autoCompact,
+  const imageServer = input.provider !== "codex" && !input.planningOnly && !input.peerReply && imagesAllowed(input.settings, input.provider)
+    ? () => imageBridge(input.sessionId).catch(reason => { input.onMessage("No se conectaron las imágenes. " + formatError(reason)); return null; })
+    : undefined;
+  const props = { ...input, imageServer, chatLabel: chatLabel(input), desktopEnabled, desktopFast, desktopAssist, a11yEnabled, integrations: input.settings.integrations, autoCompact: input.settings.autoCompact,
     awake, onWake: wake, projectRequests: true, worktreeRoot: input.settings.worktreeRoot };
   return props.provider === "antigravity" ? <AntigravityChat {...props} /> : props.provider === "trex" ? <TrexChat {...props} /> : props.provider === "codex" ? <CodexChat {...props} /> : <ClaudeChat {...props} />;
 }

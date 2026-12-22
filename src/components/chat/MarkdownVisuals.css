@@ -53,6 +53,12 @@
   background: var(--bg-inset);
 }
 
+.chat-html-preview[data-dynamic] {
+  aspect-ratio: auto;
+  height: 3rem;
+  font-size: var(--fs-sm);
+}
+
 .chat-html-preview iframe {
   display: block;
   width: 800px;

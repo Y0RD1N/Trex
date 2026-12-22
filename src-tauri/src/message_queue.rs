@@ -36,6 +36,13 @@ pub struct QueueImage {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum Delivery {
+    Auto,
+    After,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct QueueMessage {
     pub id: String,
     pub text: String,
@@ -44,6 +51,9 @@ pub struct QueueMessage {
     #[serde(default)]
     pub previews: Vec<String>,
     pub created_at: u64,
+    /// Missing on legacy entries, which remain available to trex_read_messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<Delivery>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -574,19 +584,38 @@ pub(crate) fn remove_in(
     })
 }
 
-/// Claim every currently unread message in FIFO order, or replay the existing
-/// receipt. Receipt IDs are generated here, never supplied/reused by callers.
+/// MCP cannot take an automatic dispatch or a message reserved for the next turn.
 pub(crate) fn read_in(data_dir: &Path, queue_id: &str) -> Result<QueueSnapshot, String> {
-    with_queue(data_dir, queue_id, |snapshot| {
+    read_matching(data_dir, queue_id, |message| message.delivery.is_none())
+}
+
+fn read_matching(
+    data_dir: &Path,
+    queue_id: &str,
+    eligible: impl Fn(&QueueMessage) -> bool,
+) -> Result<QueueSnapshot, String> {
+    let mut result = with_queue(data_dir, queue_id, |snapshot| {
         if snapshot.receipt.is_some() || snapshot.messages.is_empty() {
+            return Ok(false);
+        }
+        let (selected, pending): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut snapshot.messages).into_iter().partition(&eligible);
+        snapshot.messages = pending;
+        if selected.is_empty() {
             return Ok(false);
         }
         snapshot.receipt = Some(QueueReceipt {
             id: unique_id(),
-            messages: std::mem::take(&mut snapshot.messages),
+            messages: selected,
         });
         Ok(true)
-    })
+    })?;
+    // Replaying an older, broader receipt would bypass the delivery preference.
+    // Mask it for this reader only, leaving its durable owner and ack intact.
+    if result.receipt.as_ref().is_some_and(|r| !r.messages.iter().all(eligible)) {
+        result.receipt = None;
+    }
+    Ok(result)
 }
 
 /// Stale and repeated acknowledgements are no-ops, even if another batch has
@@ -697,8 +726,18 @@ pub async fn message_queue_remove(
 }
 
 #[tauri::command]
-pub async fn message_queue_read(app: AppHandle, queue_id: String) -> Result<QueueSnapshot, String> {
-    with_app(app, move |dir| read_in(dir, &queue_id)).await
+pub async fn message_queue_read(
+    app: AppHandle, queue_id: String, during_turn: Option<bool>, include_auto: Option<bool>,
+) -> Result<QueueSnapshot, String> {
+    with_app(app, move |dir| {
+        if during_turn != Some(true) {
+            read_matching(dir, &queue_id, |_| true)
+        } else if include_auto == Some(true) {
+            read_matching(dir, &queue_id, |m| m.delivery != Some(Delivery::After))
+        } else {
+            read_in(dir, &queue_id)
+        }
+    }).await
 }
 
 #[tauri::command]
@@ -741,8 +780,33 @@ mod tests {
             images: vec![],
             previews: vec![],
             created_at: 123,
+            delivery: None,
         }
     }
+    #[test]
+    fn delivery_survives_reopen_and_only_eligible_messages_can_be_claimed() {
+        let storage = TestDir::new();
+        let dir = storage.0.clone();
+        let queue = "t-delivery";
+        for (id, delivery) in [("a", Some(Delivery::After)), ("b", Some(Delivery::Auto)),
+            ("c", None), ("d", Some(Delivery::After))] {
+            enqueue_in(&dir, queue, QueueMessage { delivery, ..message(id) }).unwrap();
+        }
+        let first = read_in(&dir, queue).unwrap().receipt.unwrap();
+        assert_eq!(first.messages, vec![message("c")]);
+        ack_in(&dir, queue, &first.id).unwrap();
+        assert!(read_in(&dir, queue).unwrap().receipt.is_none());
+        let live = read_matching(&dir, queue, |m| m.delivery != Some(Delivery::After)).unwrap().receipt.unwrap();
+        assert_eq!(live.messages.len(), 1);
+        assert_eq!(live.messages[0].id, "b");
+        assert!(read_in(&dir, queue).unwrap().receipt.is_none());
+        ack_in(&dir, queue, &live.id).unwrap();
+        let next = read_matching(&dir, queue, |_| true).unwrap().receipt.unwrap();
+        assert_eq!(next.messages.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "d"]);
+        assert!(read_in(&dir, queue).unwrap().receipt.is_none());
+        assert_eq!(list_in(&dir, queue).unwrap().receipt, Some(next));
+    }
+
     fn image(bytes: usize) -> QueueImage {
         QueueImage {
             media_type: "image/png".into(),

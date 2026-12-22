@@ -9,6 +9,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { nodeText, type HastNode } from "./chatMarkdown";
 import { IS_WINDOWS } from "./platform";
+import { PLAN_DIAGRAM_INSTRUCTIONS } from "./planDiagram";
 
 /**
  * Lo que se añade a las instrucciones del asistente para que sepa adjuntar
@@ -17,11 +18,13 @@ import { IS_WINDOWS } from "./platform";
  * `/C:/…` o `/c/…` (Git Bash).
  */
 export const FILE_SHARING_INSTRUCTIONS = [
-  "When you make a file for the user, attach it with a Markdown link to its absolute local path on a line of its own.",
+  "For each file, attach it by Markdown link to its absolute local path on a line of its own.",
   IS_WINDOWS
-    ? "Use the drive letter and angle brackets, e.g. [CV.pdf](<C:/My Files/CV.pdf>), never /C:/ or /c/."
-    : "Use angle brackets for spaces, e.g. [CV.pdf](</home/me/My Files/CV.pdf>).",
-  "Use Mermaid fences for diagrams, Markdown images for local project images, and self-contained HTML attachments for mockups.",
+    ? "Use [CV.pdf](<C:/My Files/CV.pdf>), never /C:/ or /c/."
+    : "Use [CV.pdf](</home/me/My Files/CV.pdf>).",
+  PLAN_DIAGRAM_INSTRUCTIONS,
+  "Other diagrams: Mermaid. Local images: Markdown.",
+  "Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript).",
 ].join(" ");
 
 export type FileInfo = { path: string; name: string; exists: boolean; isDir: boolean; size: number };

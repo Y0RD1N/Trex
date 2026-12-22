@@ -87,6 +87,9 @@ pub struct Settings {
     pub worktree_root: String,
     pub integrations: ApplicationIntegrations,
     pub auto_compact: AutoCompactSettings,
+    pub auto_deliver_messages: bool,
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub image_generation: Option<serde_json::Value>,
     pub project_launcher: ProjectLauncherSettings,
     pub desktop_enabled: bool,
     pub desktop_fast: bool,
@@ -151,6 +154,8 @@ impl Default for Settings {
             worktree_root: String::new(),
             integrations: ApplicationIntegrations::default(),
             auto_compact: AutoCompactSettings::default(),
+            auto_deliver_messages: false,
+            image_generation: None,
             project_launcher: ProjectLauncherSettings::default(),
             desktop_enabled: false,
             desktop_fast: false,
@@ -262,6 +267,10 @@ mod settings_tests {
     fn automatic_context_summary_is_opt_in_and_roundtrips_per_assistant() {
         let old: AppConfig = serde_json::from_value(serde_json::json!({"settings":{}})).unwrap();
         assert!(!old.settings.auto_compact.claude.enabled && !old.settings.auto_compact.codex.enabled && !old.settings.auto_compact.trex.enabled);
+        assert!(!old.settings.auto_deliver_messages);
+        let queued: AppConfig = serde_json::from_str(r#"{"settings":{"autoDeliverMessages":true}}"#).unwrap();
+        assert!(queued.settings.auto_deliver_messages);
+        assert_eq!(serde_json::to_value(queued).unwrap()["settings"]["autoDeliverMessages"], true);
         let config: AppConfig = serde_json::from_value(serde_json::json!({"settings":{"autoCompact":{"claude":{"enabled":true,"tokens":400000},"codex":{"tokens":250000}}}})).unwrap();
         assert!(config.settings.auto_compact.claude.enabled);
         assert!(!config.settings.auto_compact.codex.enabled, "a saved threshold alone does not turn the option on");

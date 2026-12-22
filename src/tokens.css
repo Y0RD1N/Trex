@@ -55,6 +55,15 @@
     --danger-border: rgb(224 103 79 / .32);
     --danger-solid: #b8442f;
     --danger-ink: #ffffff;
+    /* Planes visuales. El periódico conserva el contraste de la tinta. */
+    --pd-mint: #64dac7;
+    --pd-gold: #ffba70;
+    --pd-blue: #96baff;
+    --pd-rose: #fa9cae;
+    --pd-violet: #c5acff;
+    --pd-ink: #eadfca;
+    --pd-newsprint: #26231f;
+
     --info: #84a3c8;
     --info-text: #a3bddb;
     --info-bg: rgb(132 163 200 / .1);
@@ -146,6 +155,14 @@
     --danger-border: rgb(168 64 44 / .28);
     --danger-solid: #a8402c;
     --danger-ink: #ffffff;
+    --pd-mint: #00786c;
+    --pd-gold: #995209;
+    --pd-blue: #345cba;
+    --pd-rose: #ac3552;
+    --pd-violet: #7350aa;
+    --pd-ink: #302d26;
+    --pd-newsprint: #f3ecdb;
+
     --info: #345f93;
     --info-text: #284d7a;
     --info-bg: rgb(52 95 147 / .08);

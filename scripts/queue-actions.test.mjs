@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import test from "node:test";
 import { load } from "./ts-loader.mjs";
 
-const { MessageQueue, dispatchQueuedMessage } = await load("messageQueue");
+const { MessageQueue, dispatchQueuedMessage, deliverDuringTurn } = await load("messageQueue");
 const { roomQueueAddress, roomQueueSnapshot } = await load("agentRoom");
 const item = (id, text = `Mensaje ${id}`) => ({ id, text, createdAt: 123, images: [{ mediaType: "image/png", data: "aW1hZ2U=" }], previews: ["data:image/png;base64,aW1hZ2U="] });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -51,6 +51,46 @@ function storage(messages) {
   return { queue: () => new MessageQueue(transport, () => {}), calls, failures,
     get snapshot() { return structuredClone(stored); } };
 }
+
+test("an early read cannot see or hide a receipt reserved for the next turn", async () => {
+  const full = { messages: [], receipt: { id: "next", messages: [{ ...item("later"), delivery: "after" }] } };
+  let visible;
+  const queue = new MessageQueue({
+    list: async () => full,
+    read: async scope => scope ? { ...full, receipt: null } : full,
+  }, value => { visible = value; });
+  await queue.load();
+  assert.equal((await queue.read("early")).receipt, null);
+  assert.deepEqual(visible, full);
+  assert.deepEqual(queue.snapshot, full);
+  assert.deepEqual(await queue.read(), full);
+});
+
+test("only new automatic messages can steer and each outcome has a durable state", async () => {
+  const next = { ...item("after"), delivery: "after" }, correction = { ...item("now"), delivery: "auto" };
+  for (const status of ["accepted", "defer", "uncertain"]) {
+    const store = storage([next, correction]), queue = store.queue();
+    assert.equal(await deliverDuringTurn(queue, next, assert.fail, () => true), "defer");
+    assert.deepEqual(store.calls, []);
+    assert.equal(await deliverDuringTurn(queue, correction, async message => {
+      assert.deepEqual(message, correction);
+      assert.deepEqual(store.snapshot.messages, [next]);
+      return status;
+    }, () => true), status);
+    assert.deepEqual(store.snapshot.outbox.map(d => d.message), status === "uncertain" ? [correction] : []);
+    assert.deepEqual(store.snapshot.messages, status === "defer" ? [next, correction] : [next]);
+  }
+});
+
+test("a stopped turn restores an unissued reservation, uncertain writes never replay", async () => {
+  const correction = { ...item("a"), delivery: "auto" }, store = storage([correction]), queue = store.queue();
+  let checks = 0;
+  assert.equal(await deliverDuringTurn(queue, correction, assert.fail, () => ++checks === 1), "defer");
+  assert.deepEqual(store.snapshot.messages, [correction]);
+  await assert.rejects(deliverDuringTurn(queue, correction, async () => { throw Error("connection lost"); }, () => true));
+  assert.deepEqual(store.snapshot.outbox[0].message, correction);
+  await assert.rejects(deliverDuringTurn(store.queue(), correction, assert.fail, () => true), /already read/);
+});
 
 test("direct delivery reserves before provider input and acknowledges only accepted payloads", async () => {
   const first = item("first"), store = storage([first, item("second")]), queue = store.queue();

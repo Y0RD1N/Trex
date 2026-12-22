@@ -1,0 +1,185 @@
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { mermaidPlan, parseVisualPlan, type VisualPlan, type PlanStep } from "../../planDiagram";
+import { planMap } from "../../planMap";
+import { ArrowRightIcon, ChevronIcon, CloseIcon } from "../Icons";
+import PlanArt from "./PlanArt";
+import "./PlanDiagram.css";
+
+type View = "map" | "paper";
+const preference = "trex:plan-view";
+function preferredView(): View {
+  try { return localStorage.getItem(preference) === "paper" ? "paper" : "map"; } catch { return "map"; }
+}
+const number = (i: number) => String(i + 1).padStart(2, "0");
+
+function Mark({ kind }: { kind: View | "expand" }) {
+  return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {kind === "map" ? <>
+      <rect x="2" y="9" width="6" height="6" rx="1.4" /><rect x="16" y="3" width="6" height="6" rx="1.4" />
+      <rect x="16" y="15" width="6" height="6" rx="1.4" /><path d="M8 12h2q2 0 2-2V8q0-2 2-2h2m-6 6q2 0 2 2v2q0 2 2 2h2" />
+    </> : kind === "paper" ? <path d="M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M7 8h6M7 12h6m-6 4h2m3 0h1" />
+      : <path d="M3 9V4q0-1 1-1h5m6 0h5q1 0 1 1v5m0 6v5q0 1-1 1h-5M9 21H4q-1 0-1-1v-5" />}
+  </svg>;
+}
+
+type Selection = { plan: VisualPlan; active: number; select: (index: number) => void };
+
+function Stage({ step, index, active, select, style, paper }: Omit<Selection, "plan"> & {
+  step: PlanStep; index: number; style?: CSSProperties; paper?: boolean;
+}) {
+  return <button type="button" className="pd-step" data-step={index} data-tone={step.color} style={style}
+    aria-label={`Etapa ${index + 1}. ${step.label}`} aria-pressed={index === active} onClick={() => select(index)}>
+    <span className="pd-number">{number(index)}</span>
+    <PlanArt icon={step.icon} />
+    <span className="pd-label">{step.label}</span>
+    {paper && (step.caption || step.detail) && <span className="pd-caption">{step.caption || step.detail}</span>}
+  </button>;
+}
+
+function Newspaper({ plan, ...selection }: Selection) {
+  return <div className="pd-paper">
+    <div className="pd-mast"><span>El proceso</span><b>{plan.headline}</b><span>{plan.steps.length} etapas</span></div>
+    <div className="pd-columns" style={{ "--pd-count": Math.min(5, plan.steps.length) } as CSSProperties}>
+      {plan.steps.map((step, i) => <Stage key={i} step={step} index={i} paper {...selection} />)}
+    </div>
+  </div>;
+}
+
+function Destinations({ plan, index, select }: { plan: VisualPlan; index: number; select: Selection["select"] }) {
+  return <div className="pd-targets">
+    {plan.links.map(({ from, to, label }, i) => from === index && <button type="button" key={i}
+      onClick={() => select(to)} data-tone={plan.steps[to].color}>
+      {label && <span>{label}</span>}<ArrowRightIcon size={14} />{number(to)} · {plan.steps[to].label}
+    </button>)}
+  </div>;
+}
+
+function MapView({ plan, ...selection }: Selection) {
+  const canvas = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = canvas.current!;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const layout = useMemo(() => planMap(plan, width), [plan, width]);
+  return <div className="pd-map" ref={canvas}>
+    {layout ? <div className={layout.vertical ? "pd-chart pd-vertical" : "pd-chart"} style={{ height: layout.height }}>
+      <svg className="pd-lines" width="100%" height="100%" fill="none" stroke="currentColor" strokeWidth="1.65"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {layout.routes.map(({ path, arrow, back }, i) => <g key={i} data-tone={back ? "gold" : plan.steps[plan.links[i].to].color}>
+          <path d={path} strokeDasharray={back ? "4 5" : undefined} /><path d={arrow} />
+        </g>)}
+      </svg>
+      {layout.routes.map(({ tag, back }, i) => tag && <span key={i} className="pd-link" aria-hidden="true"
+        data-tone={back ? "gold" : plan.steps[plan.links[i].to].color} style={{ left: tag.x, top: tag.y, maxWidth: tag.width }}>{tag.label}</span>)}
+      {plan.steps.map((step, i) => {
+        const { x, y, width, height } = layout.boxes[i];
+        return <Stage key={i} step={step} index={i} style={{ left: x, top: y, width, height }} {...selection} />;
+      })}
+    </div> : <div className="pd-directory">
+      {plan.steps.map((step, i) => <div key={i} className="pd-route">
+        <Stage step={step} index={i} {...selection} />
+        <Destinations plan={plan} index={i} select={selection.select} />
+      </div>)}
+    </div>}
+  </div>;
+}
+
+function PlanPanel({ plan, view, change, active, select, onExpand, expanded }: Selection & {
+  view: View; change: (view: View) => void; onExpand: () => void; expanded: boolean;
+}) {
+  const step = plan.steps[active];
+  const outgoing = plan.links.filter(link => link.from === active);
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = (event.target as HTMLElement).closest<HTMLElement>(".pd-step")?.dataset.step;
+    if (current === undefined || event.altKey || event.metaKey || event.ctrlKey) return;
+    const last = plan.steps.length - 1;
+    const next = ({ ArrowRight: Math.min(last, +current + 1), ArrowDown: Math.min(last, +current + 1),
+      ArrowLeft: Math.max(0, +current - 1), ArrowUp: Math.max(0, +current - 1), Home: 0, End: last } as Record<string, number>)[event.key];
+    if (typeof next !== "number") return;
+    event.preventDefault();
+    event.stopPropagation();
+    select(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-step="${next}"]`)?.focus();
+  };
+  const showLinks = outgoing.length > 1 || outgoing.some(e => e.label || e.to !== active + 1) || !step.detail;
+  return <div className="pd-panel" role="group" aria-label={plan.title} onKeyDown={onKey}>
+    <div className="pd-header">
+      <span className="pd-title"><Mark kind="map" />{plan.title}</span>
+      <div className="pd-switch" role="group" aria-label="Vista del plan">
+        <button type="button" aria-pressed={view === "map"} onClick={() => change("map")}><Mark kind="map" />Mapa</button>
+        <button type="button" aria-pressed={view === "paper"} onClick={() => change("paper")}><Mark kind="paper" />Periódico</button>
+      </div>
+      <button type="button" className="pd-tool" aria-label={expanded ? "Cerrar vista ampliada" : "Ampliar el plan"} onClick={onExpand}>
+        {expanded ? <CloseIcon /> : <Mark kind="expand" />}
+      </button>
+    </div>
+    {view === "map" ? <MapView plan={plan} active={active} select={select} /> : <Newspaper plan={plan} active={active} select={select} />}
+    <div className="pd-detail" data-tone={step.color}>
+      <div className="pd-reading" aria-live="polite" aria-atomic="true">
+        <div className="pd-heading"><span className="pd-number">{number(active)}</span>{step.label}
+          {step.owner && <span className="pd-owner">{step.owner}</span>}
+        </div>
+        {(step.detail || step.caption) && <div className="pd-text">{step.detail || step.caption}</div>}
+      </div>
+      <div className="pd-controls">
+        <button type="button" aria-label="Etapa anterior" disabled={!active} onClick={() => select(active - 1)}><ChevronIcon direction="left" /></button>
+        <span>{active + 1} / {plan.steps.length}</span>
+        <button type="button" aria-label="Etapa siguiente" disabled={active === plan.steps.length - 1} onClick={() => select(active + 1)}><ChevronIcon /></button>
+      </div>
+      {showLinks && outgoing.length > 0 && <Destinations plan={plan} index={active} select={select} />}
+    </div>
+  </div>;
+}
+
+function Enlarged({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    window.dispatchEvent(new Event("trex:dialog-open"));
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>(".pd-tool")?.focus({ preventScroll: true });
+    return () => dialog.close();
+  }, []);
+  return <dialog ref={ref} className="pd-dialog" role="dialog" aria-label={title}
+    onKeyDown={e => { if (e.key === "Escape") e.stopPropagation(); }}
+    onCancel={e => { e.preventDefault(); close(); }}
+    onClick={e => { if (e.target === e.currentTarget) close(); }}>
+    {children}
+  </dialog>;
+}
+
+function InteractivePlan({ plan }: { plan: VisualPlan }) {
+  const [view, setView] = useState(preferredView);
+  const [active, select] = useState(plan.focus);
+  const [expanded, expand] = useState(false);
+  const change = (next: View) => {
+    setView(next);
+    try { localStorage.setItem(preference, next); } catch { /* También funciona sin almacenamiento. */ }
+  };
+  const props = { plan, active, select, view, change };
+  return <>
+    <PlanPanel {...props} expanded={false} onExpand={() => expand(true)} />
+    {expanded && <Enlarged title={plan.title} close={() => expand(false)}>
+      <PlanPanel {...props} expanded onExpand={() => expand(false)} />
+    </Enlarged>}
+  </>;
+}
+
+/** El bloque original queda disponible incluso si el plan es inválido o no se puede convertir. */
+export default function PlanDiagram({ source, mermaid, children }: { source: string; mermaid: boolean; children: ReactNode }) {
+  const plan = useMemo(() => mermaid ? mermaidPlan(source) : parseVisualPlan(source), [source, mermaid]);
+  const [original, setOriginal] = useState(false);
+  if (!plan) return <>{children}</>;
+  return <div className="pd-block">
+    <InteractivePlan key={source} plan={plan} />
+    <details className="pd-source" onToggle={e => setOriginal(e.currentTarget.open)}>
+      <summary>{mermaid ? "Ver original Mermaid" : "Ver código del plan"}</summary>
+      {original && children}
+    </details>
+  </div>;
+}

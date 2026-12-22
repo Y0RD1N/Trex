@@ -12,6 +12,7 @@ const { chatReducer, claudeChatFlags, controlLine } = await load("claudeChat");
 const { codexReducer, resultLine } = await load("codexChat");
 const { integrationInstructions } = await load("integrations");
 const { taskInstructions } = await load("chatTasks");
+const { FILE_SHARING_INSTRUCTIONS } = await load("sharedFiles");
 const { taskTool } = await load("taskTools");
 
 const message = (id, extra = {}) => ({ id, text: `instrucción ${id}`, images: [], previews: [], createdAt: 100, ...extra });
@@ -333,7 +334,7 @@ for (const protocolVersion of ["2024-11-05", "2025-03-26", "2025-06-18", "2025-1
     assert.equal(outer.response.request_id, "outer-initialize");
     assert.deepEqual(mcp, { jsonrpc: "2.0", id: 7, result: {
       protocolVersion, capabilities: { tools: {} }, serverInfo: { name: INBOX_SERVER, version: "1.0.0" },
-      instructions: `${integrationInstructions("claude")} ${taskInstructions("claude")}`,
+      instructions: `${integrationInstructions("claude")} ${FILE_SHARING_INSTRUCTIONS} ${taskInstructions("claude")}`,
     } });
     assert.equal(reply.receipt, null);
     assert.equal(reads, 0);
@@ -677,8 +678,8 @@ test("Claude's MCP server repeats only a brief line when the launch already appe
   assert.ok(Buffer.byteLength(CLAUDE_INBOX_BRIEF) < 200);
   assert.doesNotMatch(appended.mcp.result.instructions, /GitHub|Blender|desktop_status/);
   const custom = wireReply(await claudeInboxReply("custom", mcpRequest("initialize", { protocolVersion: "2025-06-18" }), assert.fail, {}, { appended: false }));
-  assert.equal(custom.mcp.result.instructions, `${integrationInstructions("claude")} ${taskInstructions("claude")}`);
+  assert.equal(custom.mcp.result.instructions, `${integrationInstructions("claude")} ${FILE_SHARING_INSTRUCTIONS} ${taskInstructions("claude")}`);
   const flags = claudeChatFlags(null, null);
   const prompt = flags[flags.indexOf("--append-system-prompt") + 1];
-  for (const block of [INBOX_INSTRUCTIONS, taskInstructions("claude")]) assert.equal(prompt.split(block).length, 2, "each block appears once");
+  for (const block of [INBOX_INSTRUCTIONS, FILE_SHARING_INSTRUCTIONS, taskInstructions("claude")]) assert.equal(prompt.split(block).length, 2, "each block appears once");
 });

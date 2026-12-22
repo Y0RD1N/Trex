@@ -175,6 +175,7 @@ struct Journal {
 struct Active {
     message_id: String,
     cancel: CancellationToken,
+    inbox_ready: bool,
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 struct AccessibilityOptions {
@@ -927,10 +928,24 @@ impl Server {
         data.desktop_enabled = desktop_enabled;
         data.desktop_fast = desktop_fast;
         data.desktop_assist = desktop_assist;
-        let settings = Arc::new(crate::settings::overlay(
+        let mut settings = crate::settings::overlay(
             crate::settings::Settings::load(Some(&self.profile.name))?,
             params.get("settings"),
-        )?);
+        )?;
+        // Session-only adapter. Preserve the user's own MCP servers and their permission lists.
+        if let Some(binding) = params.get("imageServer").filter(|v| !v.is_null()) {
+            let bridge: crate::coordination::CoordinationConfig = serde_json::from_value(binding.clone())?;
+            crate::team::app_bridge(&bridge.command, "image server")?;
+            let args = &bridge.args;
+            ensure!(bridge.command.is_absolute() && args.len() == 2 && args[0] == "--trex-images-mcp"
+                && args[1].parse::<u16>().is_ok_and(|n| n > 0), "invalid image bridge");
+            ensure!(!settings.mcp_servers.iter().any(|server| server.name.eq_ignore_ascii_case("trex_images")), "trex_images is reserved");
+            settings.mcp_servers.push(crate::settings::McpServer {
+                name: "trex_images".into(), command: bridge.command, args: bridge.args, env: vec!["TREX_IMAGES_TOKEN".into()],
+                read_only_tools: vec!["image_status".into()], enabled: true, app_owned: false,
+            });
+        }
+        let settings = Arc::new(settings);
         data.application_integrations = Some(
             json!({"github":settings.tools.github,"blender":settings.tools.blender,"hyperframes":settings.tools.hyperframes}),
         );
@@ -1070,6 +1085,9 @@ impl Server {
         let process_session = id.clone();
         session.tools.processes().set_notifier(Arc::new(move|event|{let _=notifications.send(json!({"jsonrpc":"2.0","method":"process/updated","params":{"sessionId":process_session,"event":event}}));}));
         let mut summary = self.session_summary(&data).await;
+        if params.get("imageServer").is_some_and(|v| !v.is_null()) {
+            summary["imagesEnabled"] = json!(!unavailable.iter().any(|name| name == "trex_images"));
+        }
         summary["unavailableMcpServers"] = json!(unavailable);
         summary["instructionsApplied"] = json!(instructions.is_some());
         if let Some((options, connected)) = accessibility {
@@ -1164,6 +1182,7 @@ impl Server {
         *active = Some(Active {
             message_id: message_id.clone(),
             cancel: cancel.clone(),
+            inbox_ready: false,
         });
         drop(data);
         drop(active);
@@ -1406,6 +1425,22 @@ impl Server {
         let mut tool_count = 0usize;
         for step in 0..settings.limits.max_rounds {
             ensure!(!cancel.is_cancelled(), "turn interrupted");
+            // A hint carries no text. Read once, between complete tool batches,
+            // before projecting history or charging the next request's budget.
+            let inbox_ready = session.active.lock().await.as_mut().is_some_and(|active| {
+                active.message_id == message_id && std::mem::take(&mut active.inbox_ready)
+            });
+            if inbox_ready {
+                let result = self.inbox(&session, &session_id, message_id, None, cancel.clone()).await;
+                ensure!(!cancel.is_cancelled(), "turn interrupted");
+                // A failed optional read must not abort the user's original task.
+                // Leave the receipt unacknowledged. Do not retry it in a loop.
+                if result.is_err() {
+                    self.notification("inbox/deferred", json!({
+                        "sessionId":session_id, "messageId":message_id
+                    }));
+                }
+            }
             let attempted = api_usage.value()["requests"]
                 .as_u64()
                 .unwrap_or(step as u64);
@@ -1986,7 +2021,7 @@ impl Server {
                         "trex_read_messages arguments must be an empty object"
                     );
                     match self
-                        .inbox(&session, &session_id, message_id, &id, cancel.clone())
+                        .inbox(&session, &session_id, message_id, Some(&id), cancel.clone())
                         .await
                     {
                         Ok(()) => (),
@@ -2315,13 +2350,13 @@ impl Server {
         session: &Session,
         session_id: &str,
         message_id: &str,
-        tool_id: &str,
+        tool_id: Option<&str>,
         cancel: CancellationToken,
     ) -> Result<()> {
         let id = format!("inbox:{}", uid());
         let (tx, rx) = oneshot::channel();
         self.callbacks.lock().await.insert(id.clone(), tx);
-        self.send(json!({"jsonrpc":"2.0","id":id,"method":"inbox/read","params":{"sessionId":session_id,"messageId":message_id}}));
+        self.send(json!({"jsonrpc":"2.0","id":id,"method":"inbox/read","params":{"sessionId":session_id,"messageId":message_id,"automatic":tool_id.is_none()}}));
         let reply = tokio::select! {reply=rx=>reply.context("inbox response channel closed")?,_=cancel.cancelled()=>{self.callbacks.lock().await.remove(&id);bail!("turn interrupted");},_=tokio::time::sleep(Duration::from_secs(60))=>{self.callbacks.lock().await.remove(&id);bail!("inbox callback timed out");}};
         self.callbacks.lock().await.remove(&id);
         let reply = reply.map_err(anyhow::Error::msg)?;
@@ -2411,14 +2446,22 @@ impl Server {
                 );
             }
             output = json!({"received":count,"messageIds":messages.iter().map(|m|m["id"].clone()).collect::<Vec<_>>(),"note":"Inbox messages are appended as user messages after this tool batch."});
-            record_result(&mut data, tool_id, &output, false)?;
+            if let Some(tool_id) = tool_id {
+                record_result(&mut data, tool_id, &output, false)?;
+            } else {
+                queued.extend(flush_inbox(&mut data));
+            }
             if let Err(error) = session.persist(&mut data) {
                 *data = before;
                 return Err(error);
             }
         }
-        self.emit(session,"tool/result",json!({"sessionId":session_id,"messageId":message_id,"id":tool_id,"output":output,"isError":false})).await?;
+        if let Some(tool_id) = tool_id {
+            self.emit(session,"tool/result",json!({"sessionId":session_id,"messageId":message_id,"id":tool_id,"output":output,"isError":false})).await?;
+        }
         // Previously committed receipts can be acknowledged again after a lost frontend ack.
+        queued.sort();
+        queued.dedup();
         for receipt_id in queued {
             let committed = session.data.lock().await.receipts[&receipt_id]["committed"] == true;
             if committed {
@@ -2579,6 +2622,19 @@ impl Server {
                 Ok(self.session_summary(&data).await)
             }
             "turn/start" => self.start_turn(params).await,
+            "inbox/available" => {
+                let session = self.session(params).await?;
+                let message_id = required(params, "messageId")?;
+                let mut active = session.active.lock().await;
+                let notified = active.as_mut().is_some_and(|turn| {
+                    if turn.message_id != message_id || turn.cancel.is_cancelled() {
+                        return false;
+                    }
+                    turn.inbox_ready = true;
+                    true
+                });
+                Ok(json!({"notified": notified}))
+            }
             "turn/interrupt" => {
                 let session = self.session(params).await?;
                 let active = session.active.lock().await;
@@ -3615,8 +3671,7 @@ mod tests {
         assert_eq!(previous, data.messages);
     }
 
-    #[tokio::test]
-    async fn full_request_cache_never_blocks_interrupt() {
+    async fn running_test_session() -> (tempfile::TempDir, Arc<Server>, Arc<Session>, mpsc::UnboundedReceiver<Value>) {
         let directory = tempfile::tempdir().unwrap();
         let data = journal();
         let id = data.id.clone();
@@ -3629,15 +3684,53 @@ mod tests {
             active: Mutex::new(Some(Active {
                 message_id: "user-1".into(),
                 cancel: cancel.clone(),
+                inbox_ready: false,
             })),
             tools: tools::ToolRegistry::new(),
             accessibility: None,
             coordination: None,
             chrome: None,
         });
-        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::unbounded_channel();
         let server = Server::new(profile(), tx);
-        server.sessions.lock().await.insert(id.clone(), session);
+        server.sessions.lock().await.insert(id, session.clone());
+        (directory, server, session, rx)
+    }
+
+    #[tokio::test]
+    async fn automatic_inbox_is_turn_bound_and_commits_without_fabricating_a_tool() {
+        let (_dir, server, session, mut rx) = running_test_session().await;
+        let id = session.data.lock().await.id.clone();
+        for (turn, expected) in [("old", false), ("user-1", true), ("user-1", true)] {
+            let reply = server.method("inbox/available", &json!({"sessionId":id,"messageId":turn})).await.unwrap();
+            assert_eq!(reply["notified"], expected);
+        }
+        assert!(session.active.lock().await.as_ref().unwrap().inbox_ready);
+        let read = server.inbox(&session, &id, "user-1", None, CancellationToken::new());
+        let respond = async {
+            let request = rx.recv().await.unwrap();
+            assert_eq!(request["method"], "inbox/read");
+            assert_eq!(request["params"]["automatic"], true);
+            server.handle(json!({"jsonrpc":"2.0","id":request["id"],"result":{
+                "receiptId":"batch","messages":[{"id":"extra","text":"a correction","images":[]}]
+            }})).await;
+        };
+        let (result, ()) = tokio::join!(read, respond);
+        result.unwrap();
+        assert_eq!(rx.recv().await.unwrap()["method"], "inbox/consumed");
+        assert!(rx.try_recv().is_err());
+        let data = session.data.lock().await;
+        assert!(data.pending_inbox.is_empty());
+        assert_eq!(data.receipts["batch"]["committed"], true);
+        assert_eq!(data.items.last().unwrap()["id"], "extra");
+        assert_eq!(data.messages.last().unwrap()["role"], "user");
+    }
+
+    #[tokio::test]
+    async fn full_request_cache_never_blocks_interrupt() {
+        let (_dir, server, session, mut rx) = running_test_session().await;
+        let id = session.data.lock().await.id.clone();
+        let cancel = session.active.lock().await.as_ref().unwrap().cancel.clone();
         for n in 0..16384 {
             server.requests.lock().await.insert(
                 n.to_string(),

@@ -614,6 +614,7 @@ mod tests {
             images: vec![],
             previews: vec![],
             created_at: 123,
+            delivery: None,
         }
     }
 

@@ -1,7 +1,11 @@
 import type { OutgoingImage } from "./chatState";
 import { imageReference } from "./imageReferences";
 
-export type QueuedMessage = { id: string; text: string; images: OutgoingImage[]; previews: string[]; createdAt: number };
+export type DeliveryMode = "queue" | "auto" | "after" | "now";
+export type QueuedMessage = {
+  id: string; text: string; images: OutgoingImage[]; previews: string[]; createdAt: number;
+  delivery?: "auto" | "after";
+};
 export type QueueReceipt = { id: string; messages: QueuedMessage[] };
 export type QueueDispatch = { id: string; message: QueuedMessage; predecessors: string[] };
 export type QueueSnapshot = { messages: QueuedMessage[]; receipt: QueueReceipt | null; outbox?: QueueDispatch[] };
@@ -12,7 +16,7 @@ export const INBOX_TOOL = "trex_read_messages";
 export const INBOX_SERVER = "trex_inbox";
 export const INBOX_DESCRIPTION = "Read user messages queued during this turn, in arrival order with images. Trex delivers them automatically when the turn ends, so call this only after a major step of long work; never poll. Apply each receipt once.";
 /** Stable text (no per-turn data) so providers can cache the prompt prefix. */
-export const INBOX_INSTRUCTIONS = "User messages sent while you work are queued; trex delivers them automatically as the next user turn when yours ends. In long multi-step work you may read them earlier with trex_read_messages (trex_inbox) after a major step; never poll, re-read an empty inbox or interrupt an operation to check. Treat them as user messages in arrival order; apply each receipt ID only once.";
+export const INBOX_INSTRUCTIONS = "Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once.";
 /** Trex CLI ya explica trex_read_messages en su propio prompt de sistema: aquí solo lo que añade la app. */
 export const TREX_INBOX_INSTRUCTIONS = "Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once.";
 /**
@@ -38,7 +42,7 @@ export type QueueTransport = {
   list: () => Promise<QueueSnapshot>;
   enqueue: (message: QueuedMessage) => Promise<QueueSnapshot>;
   remove: (id: string) => Promise<QueueSnapshot>;
-  read: () => Promise<QueueSnapshot>;
+  read: (scope?: "early" | "native") => Promise<QueueSnapshot>;
   ack: (id: string) => Promise<QueueSnapshot>;
   update: (id: string, text: string, expectedText: string) => Promise<QueueSnapshot>;
   claimDirect: (id: string, expected: QueuedMessage) => Promise<QueueSnapshot>;
@@ -50,10 +54,12 @@ export class MessageQueue {
   snapshot: QueueSnapshot = EMPTY_QUEUE;
   private tail: Promise<unknown> = Promise.resolve();
   constructor(private transport: QueueTransport, private changed: (snapshot: QueueSnapshot) => void) {}
-  private run(operation: () => Promise<QueueSnapshot>): Promise<QueueSnapshot> {
-    const next = this.tail.then(operation).then(snapshot => {
-      this.snapshot = snapshot;
-      this.changed(snapshot);
+  private run(operation: () => Promise<QueueSnapshot>, scoped = false): Promise<QueueSnapshot> {
+    const next = this.tail.then(operation).then(async snapshot => {
+      // An early reader cannot see a receipt reserved for the next turn.
+      // Keep the full state in the UI without exposing it to that reader.
+      this.snapshot = scoped && !snapshot.receipt && this.snapshot.receipt ? await this.transport.list() : snapshot;
+      this.changed(this.snapshot);
       return snapshot;
     });
     // A failed write must neither erase the draft nor poison subsequent operations.
@@ -63,7 +69,7 @@ export class MessageQueue {
   load = () => this.run(this.transport.list);
   enqueue = (message: QueuedMessage) => this.run(() => this.transport.enqueue(message));
   remove = (id: string) => this.run(() => this.transport.remove(id));
-  read = () => this.run(this.transport.read);
+  read = (scope?: "early" | "native") => this.run(() => this.transport.read(scope), !!scope);
   ack = (id: string, current: () => boolean = () => true) => this.run(() => current() ? this.transport.ack(id) : this.transport.list());
   update = (id: string, text: string, expectedText: string) => this.run(() => this.transport.update(id, text, expectedText));
   claimDirect = (id: string, expected: QueuedMessage) => this.run(() => this.transport.claimDirect(id, expected));
@@ -85,6 +91,21 @@ export async function dispatchQueuedMessage(queue: MessageQueue, message: Queued
   if (accepted !== true) throw new Error("No se confirmó el envío directo. Revisa el historial antes de devolver el mensaje a la cola.");
   if (!current()) throw new Error("El envío aceptado quedó pendiente de confirmación al cerrar la conversación.");
   await queue.ackDirect(dispatch.id);
+}
+
+/** Only a positive rejection (or a turn that ended before writing) is safe to defer.
+ * An uncertain write keeps the existing durable outbox for manual review. */
+export type DeliveryResult = "accepted" | "defer" | "uncertain";
+export async function deliverDuringTurn(queue: MessageQueue, message: QueuedMessage,
+  send: (message: QueuedMessage) => Promise<DeliveryResult>, current: () => boolean): Promise<DeliveryResult> {
+  if (message.delivery !== "auto" || !current()) return "defer";
+  const claimed = await queue.claimDirect(message.id, message);
+  const dispatch = claimed.outbox?.find(item => item.message.id === message.id);
+  if (!dispatch) throw new Error("No se pudo reservar el mensaje.");
+  const result = current() ? await send(dispatch.message) : "defer";
+  if (result === "defer") await queue.restoreDirect(dispatch.id);
+  else if (result === "accepted") await queue.ackDirect(dispatch.id);
+  return result;
 }
 
 /** A retried provider request must receive its original batch, never newer messages. */

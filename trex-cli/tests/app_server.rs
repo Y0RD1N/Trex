@@ -1405,6 +1405,60 @@ fn uncertain_mutation_is_never_replayed_and_requires_durable_recovery_acknowledg
 }
 
 #[test]
+fn automatic_message_joins_next_request_in_same_turn_without_polling_or_interrupt() {
+    let f = Fixture::new();
+    fs::write(f.workspace.path().join("a.txt"), "Test").unwrap();
+    let mut agent = f.agent();
+    let started = agent.start(f.workspace.path(), "full", None);
+    let session = started["sessionId"].as_str().unwrap();
+    agent.turn(session, "active", "Inspect a.txt.");
+    let first = f.api.chat();
+    for _ in 0..2 {
+        let reply = agent.rpc("inbox/available", json!({"sessionId":session,"messageId":"active"}));
+        assert_eq!(reply["notified"], true);
+    }
+    first.completion(calls(vec![tool("read-a", "read_file", json!({"path":"a.txt"}))]), "tool_calls");
+    let callback = agent.event("inbox/read", "active");
+    assert_eq!(callback["params"]["automatic"], true);
+    agent.send(json!({"jsonrpc":"2.0","id":callback["id"],"result":{"receiptId":"auto-1","messages":[
+        {"id":"followup","text":"Also check the length."}
+    ]}}));
+    let ack = agent.event("inbox/consumed", "active");
+    assert_eq!(ack["params"]["receiptId"], "auto-1");
+    let second = f.api.chat();
+    assert_eq!(messages(&second).last().unwrap()["content"], "Also check the length.");
+    assert_eq!(messages(&second).iter().filter(|m| m["content"] == "Also check the length.").count(), 1);
+    second.final_text("Four characters.");
+    agent.completed("active", "completed");
+    assert_eq!(agent.seen.iter().filter(|v| v["method"] == "inbox/read").count(), 1);
+    f.api.assert_quiet();
+}
+
+#[test]
+fn automatic_message_read_error_does_not_abort_or_retry_the_active_task() {
+    let f = Fixture::new();
+    fs::write(f.workspace.path().join("a.txt"), "Test").unwrap();
+    let mut agent = f.agent();
+    let started = agent.start(f.workspace.path(), "full", None);
+    let session = started["sessionId"].as_str().unwrap();
+    agent.turn(session, "active", "Inspect a.txt.");
+    let first = f.api.chat();
+    let reply = agent.rpc("inbox/available", json!({"sessionId":session,"messageId":"active"}));
+    assert_eq!(reply["notified"], true);
+    first.completion(calls(vec![tool("read-a", "read_file", json!({"path":"a.txt"}))]), "tool_calls");
+    let callback = agent.event("inbox/read", "active");
+    agent.send(json!({"jsonrpc":"2.0","id":callback["id"],"error":{"code":-32000,"message":"Storage unavailable"}}));
+    agent.event("inbox/deferred", "active");
+    let next = f.api.chat();
+    assert_eq!(messages(&next).last().unwrap()["role"], "tool");
+    next.final_text("The file contains Test.");
+    agent.completed("active", "completed");
+    assert_eq!(agent.seen.iter().filter(|v| v["method"] == "inbox/read").count(), 1);
+    assert!(!agent.seen.iter().any(|v| v["method"] == "inbox/consumed"));
+    f.api.assert_quiet();
+}
+
+#[test]
 fn inbox_rejects_partial_snapshots_and_commits_receipts_before_ack_without_double_apply() {
     let f = Fixture::new();
     let mut agent = f.agent();

@@ -1,5 +1,6 @@
 import ChromeBridgeSettings from "./ChromeBridgeSettings";
 import IntegrationSettings, { ApplicationSettings } from "./IntegrationSettings";
+import ImageSettings from "./ImageSettings";
 import RemoteSettings from "./RemoteSettings";
 import VoiceSettings from "./VoiceSettings";
 /** Ajustes por tema, con cambios en borrador y opciones técnicas desplegables. */
@@ -391,6 +392,11 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 appInfo={appInfo} claudeInfo={claudeInfo} codexInfo={codexInfo} onRedetect={onRedetect}
                 onBusyChange={changeProfileBusy}
                 onChange={(profiles, defaultProfileId) => patch({ profiles, defaultProfileId })} />}
+              {item.id === "messages" && <div className="settings-toggles settings-surface">
+                <SettingToggle label="Entrega automática" checked={draft.autoDeliverMessages}
+                  hint="Haz llegar tus indicaciones mientras el agente trabaja, sin detenerlo. En el chat puedes elegir «Después» para reservar un mensaje para el próximo turno."
+                  onChange={autoDeliverMessages => patch({ autoDeliverMessages })} />
+              </div>}
               {item.id === "summary" && <AutoCompactSettings value={draft.autoCompact} onChange={autoCompact => patch({ autoCompact })} />}
               {item.id === "memory" && section === "memory" && <MemorySettings />}
 
@@ -414,7 +420,10 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 onA11yWindowCaptureChange={a11yWindowCapture => patch({ a11yWindowCapture })}
               />}
 
-              {item.id === "apps" && section === "apps" && <ApplicationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} />}
+              {item.id === "apps" && section === "apps" && <>
+                <ImageSettings settings={draft} onChange={imageGeneration => patch({ imageGeneration })} />
+                <ApplicationSettings cwd={cwd} integrations={draft.integrations} onIntegrationsChange={integrations => patch({ integrations })} />
+              </>}
               {item.id === "remote" && section === "remote" && <RemoteSettings />}
               {section === item.id && (item.id === "voice" || item.id === "audio" || item.id === "orb") && <VoiceSettings page={item.id} />}
               {item.id === "shortcuts" && <ShortcutSettings settings={draft} onChange={patch} />}

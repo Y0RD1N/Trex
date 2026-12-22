@@ -22,7 +22,8 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   Asistentes, instala el componente ACP oficial de Google y conecta tu cuenta
   al abrir el chat. Los modelos y permisos se consultan al servidor. Incluye
   entrega de imágenes y archivos, tareas y «Tu navegador» si lo activas.
-  Sus mensajes en cola se envían como turnos completos al terminar la respuesta.
+  Por defecto, recibe la cola al terminar la respuesta. Con la entrega
+  automática activa, TREX intenta incorporar las indicaciones en la misma sesión.
   Uso y contexto muestra la ocupación informada por ACP, los tokens del chat y
   las cuotas por grupo de modelos de `/usage`, consultadas con la misma cuenta.
   La planificación de solo lectura, los equipos y el control de sus terminales
@@ -55,9 +56,9 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
 - **Planificar e implementar**: elige un perfil y un modelo para cada etapa;
   Claude Code y Codex pueden desempeñar cualquiera de los dos roles. El plan
   definitivo se entrega automáticamente al ejecutor en otra conversación.
-- **Mensajes en cola**: escribe mientras Claude, Codex o Trex trabajan; cada
-  agente decide cuándo consultar su bandeja. Puedes editar, enviar directamente
-  o cancelar los mensajes pendientes.
+- **Mensajes en cola**. Mientras Claude Code, Codex, Trex CLI o Antigravity
+  trabajan, puedes enviarles una corrección o reservar una petición para el
+  siguiente turno. Puedes editar o cancelar los mensajes pendientes.
 - **Vista previa de capturas**: revisa la imagen y la sesión de destino antes de
   adjuntarla. El texto se pega directamente.
 - **Atajos personalizables**: cambia las combinaciones en Ajustes → Atajos,
@@ -195,26 +196,53 @@ puedes elegir uno o conservar el predeterminado del perfil. La elección se
 aplica desde el primer mensaje y se guarda con la pestaña.
 Si el asistente está trabajando, detén la respuesta antes de transferirla.
 
-Mientras un agente trabaja, el envío usa **En cola** de forma predeterminada.
-El texto, las imágenes y las referencias a archivos se guardan localmente por
-pestaña. Al terminar el turno, TREX entrega los pendientes como el siguiente
-mensaje, en una sola petición y sin llamadas extra a herramientas. En tareas
-largas el agente puede adelantarse con `trex_read_messages` tras un paso
-importante; no consulta la cola en bucle ni antes de cada respuesta. La bandeja
-muestra los pendientes y permite editarlos o cancelarlos hasta que comience su
-lectura. Cada mensaje tiene un botón **Enviar ahora** que conserva sus adjuntos;
-en Trex CLI detiene el turno anterior antes de entregar la corrección. Editar un
-mensaje conserva su posición y no altera el borrador del campo principal.
+### Imágenes con Codex
+
+Activa **Ajustes → Conexiones → Aplicaciones → Imágenes con Codex** y elige
+un perfil con sesión de ChatGPT. **Comprobar** consulta la cuenta y sus límites
+sin generar imágenes. Guarda los cambios y abre un chat nuevo. Desde **+ → Imágenes
+con Codex** puedes generar imágenes, editar una referencia y abrir la biblioteca
+del proyecto. Cada generación puede consumir cuota o créditos de Codex.
+
+Consulta la [guía de imágenes](imagenes.md) para configurar los cuatro agentes,
+controlar las confirmaciones y saber qué se guarda en el equipo.
+
+### Mensajes en cola
+
+Mientras un agente trabaja, TREX usa **En cola** de forma predeterminada.
+Guarda el texto, las imágenes y las referencias a archivos localmente por
+pestaña. En tareas largas, los agentes con acceso a `trex_read_messages`
+pueden consultar su bandeja después de un paso importante.
+
+En **Ajustes → Asistentes → Mensajes en cola**, activa **Entrega automática**
+y guarda los cambios. En los chats individuales, al escribir mientras el
+agente trabaja verás un selector que se aplica solo a ese mensaje.
+
+- **Automático** intenta incorporar tu indicación sin detener el trabajo.
+  Codex, Claude Code y Antigravity la reciben a través de la sesión activa.
+  Trex CLI comprueba los avisos entre pasos. Si el agente rechaza la entrega
+  o el turno ya terminó, la indicación queda pendiente para el siguiente turno.
+- **Después** reserva el mensaje para el próximo turno, aunque el agente
+  consulte la bandeja antes. Úsalo para pedir otra tarea independiente.
+- **Enviar ahora** solicita el envío inmediato. En Trex CLI y Antigravity
+  interrumpe la tarea en curso. El selector te avisa antes de elegirlo.
+
+Después de enviar, el selector vuelve a **Automático**. La confirmación de
+entrega indica que la sesión recibió el mensaje. El agente puede tardar en
+aplicar el cambio, por ejemplo, si ya está ejecutando una herramienta.
+
+Puedes editar, cancelar o enviar directamente un mensaje pendiente con sus
+adjuntos hasta que comience la entrega. Editarlo conserva su posición y no
+altera el borrador del campo principal.
 
 Si no se puede confirmar un envío directo, el mensaje permanece guardado para
-revisión. Comprueba la conversación antes de restaurarlo a la cola: reenviarlo
-sin revisar podría repetir una instrucción ya recibida.
+revisión. Comprueba la conversación antes de restaurarlo a la cola para evitar
+que el agente reciba dos veces la misma instrucción.
 
-Si termina correctamente con mensajes pendientes, TREX los envía juntos como
-un único mensaje con su recibo, una vez por lote; el recibo solo se confirma
-cuando el asistente acepta el turno. Al detenerlo, fallar o restaurar
-la aplicación, los mensajes quedan pendientes: pulsa **Continuar con la cola**
-para retomarlos. La lectura depende del agente y no tiene un plazo garantizado.
+Si el turno termina correctamente con mensajes pendientes, TREX los envía
+juntos como un único mensaje y confirma el recibo cuando el asistente lo acepta.
+Si detienes la tarea, falla el turno o restauras la aplicación, los mensajes
+quedan pendientes. Pulsa **Continuar con la cola** para retomarlos.
 Lee o cancela la cola antes de empezar una conversación nueva o transferirla.
 Esta función pertenece a la vista de chat; los perfiles que abren terminal usan
 los controles propios de su CLI.
@@ -275,13 +303,33 @@ igual al pulsarlo.
 El asistente también puede mostrar diseños dentro de una respuesta o de un
 documento Markdown que abras en el visor:
 
-- Los bloques `mermaid` dibujan diagramas. «Ver código Mermaid» abre la fuente.
+- Claude Code, Codex, Antigravity y Trex CLI pueden presentar [planes visuales](planes-visuales.md)
+  en bloques `trex-map`. Elige **Mapa** o **Periódico** y pulsa una etapa para ver
+  su detalle. También funcionan en el control remoto.
+- Los flujos sencillos de `mermaid` admiten ambas vistas y conservan el original.
+  Los demás diagramas de Mermaid siguen usando su visor y «Ver código Mermaid».
 - La sintaxis `![Descripción](./assets/captura.png)` muestra imágenes del
   proyecto junto al texto. Al pulsar una imagen se amplía.
-- Un enlace a un HTML autocontenido del proyecto, en su propia línea, muestra
-  una miniatura en la tarjeta. Al pulsarla se abre la maqueta en el visor. Usa estilos en el
-  propio archivo y recursos incrustados como datos. El visor aísla la página e
-  bloquea los scripts y la carga de recursos externos.
+- Un enlace a una maqueta HTML del proyecto, en su propia línea, muestra una
+  miniatura si el archivo ocupa hasta 256 KiB. Al pulsarla se abre **Página**.
+  En **Código** puedes consultar el HTML original.
+
+**Maquetas que se pueden explorar en el chat**
+
+La miniatura y el visor muestran la página sin ejecutar JavaScript ni cargar
+recursos externos. Los cuatro agentes reciben la misma indicación para preparar
+un único HTML y comprobar que se vea sin conexión y con los scripts desactivados.
+
+Incluye el diseño desde el principio en el cuerpo del HTML, los estilos en
+`<style>` y los gráficos como SVG integrado o imágenes de datos. Usa
+`<details>` para desplegar información y botones de opción con `:checked`
+para cambiar de vista. Si el navegador genera la interfaz con JavaScript,
+incluye una versión navegable en `<noscript>` dentro del cuerpo. Prueba también
+la miniatura a 800 × 480 píxeles.
+
+Si un HTML antiguo solo contiene un contenedor vacío y un script que lo rellena,
+Trex muestra un aviso. Puedes abrirlo en el navegador si confías en el archivo
+o pedir al agente que añada la versión sin scripts.
 
 Pulsa el nombre de la **rama de Git** junto a la caja del chat para buscar entre
 las ramas locales y las remotas conocidas, cambiar de rama o **Crear y cambiar**

@@ -10,6 +10,7 @@ export const SECTION_NAMES = {
   palette: "Colores",
   shortcuts: "Atajos",
   profiles: "Perfiles",
+  messages: "Mensajes en cola",
   summary: "Resumen automático",
   memory: "Memoria",
   projects: "Proyectos",
@@ -30,7 +31,7 @@ export const GROUPS: SettingsGroup[] = [
   { label: "General", category: "Preferencias", pages: ["appearance", "window", "sessions", "notifications"] },
   { label: "Terminal", category: "Preferencias", pages: ["terminal", "cursor", "palette"] },
   { label: "Atajos", category: "Preferencias", pages: ["shortcuts"] },
-  { label: "Asistentes", category: "Trabajo", pages: ["profiles", "summary", "memory"] },
+  { label: "Asistentes", category: "Trabajo", pages: ["profiles", "messages", "summary", "memory"] },
   { label: "Proyectos", category: "Trabajo", pages: ["projects"] },
   { label: "Voz", category: "Trabajo", pages: ["voice", "audio", "orb"] },
   { label: "Control del equipo", category: "Conexiones", pages: ["integrations"] },
@@ -81,6 +82,7 @@ const entries: Record<SectionId, Entry[]> = {
   shortcuts: [...SHORTCUT_ACTIONS.map(({ id, label }) => [label, id] as Entry), ["Pegar texto e imágenes", "paste"]],
   profiles: [["Asistentes y conexiones", undefined, "claude code codex antigravity trex cli api proveedor predeterminado argumentos"]],
   summary: [["Umbral de tokens", undefined, "compactación contexto claude codex trex cli"]],
+  messages: [["Entrega automática", undefined, "mensajes en cola durante la tarea después enviar ahora"]],
   memory: [["Memoria global y por proyecto", undefined, "recuerdos"]],
   projects: [
     ["Carpetas de proyectos", "folders"],
@@ -112,6 +114,7 @@ const entries: Record<SectionId, Entry[]> = {
   ],
   browser: [["Extensión del navegador", undefined, "chrome brave edge emparejar desvincular puerto pestaña perfil captura"]],
   apps: [
+    ["Imágenes con Codex", "images", "integraciones generar editar galería prompt chatgpt"],
     ["GitHub CLI", "github", "integraciones"],
     ["Blender en vivo", "blender", "integraciones puente"],
     ["HyperFrames", "hyperframes", "integraciones vídeo"],

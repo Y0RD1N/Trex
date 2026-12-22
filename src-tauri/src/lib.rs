@@ -6,6 +6,7 @@ mod a11y_permission;
 mod accounts;
 mod antigravity;
 mod agent;
+mod images;
 mod agent_terminal;
 mod agent_team;
 mod attachments;
@@ -395,6 +396,7 @@ async fn desktop_notification(app: AppHandle, title: String, body: String) -> Re
 
 /// Termina las sesiones antes de salir: terminales, asistentes y la esfera de voz.
 pub(crate) fn shutdown_sessions(app: &AppHandle) {
+    app.state::<images::Images>().shutdown();
     // La esfera, aunque esté oculta, no debe mantener viva la app.
     if let Some(state) = app.try_state::<voice::VoiceState>() {
         state.shutdown_orb();
@@ -418,7 +420,7 @@ fn single_instance() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if agent_team::run_if_requested() || queue_mcp::run_if_requested() || browser_bridge_stdio::run_if_requested() {
+    if images::run_if_requested() || agent_team::run_if_requested() || queue_mcp::run_if_requested() || browser_bridge_stdio::run_if_requested() {
         return;
     }
     #[allow(unused_mut)]
@@ -435,6 +437,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(PtyState::default())
         .manage(AgentState::default())
+        .manage(images::Images::default())
         .manage(remote::RemoteState::default())
         .manage(browser_bridge::BridgeState::default())
         .manage(voice::VoiceState::default())
@@ -449,6 +452,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            images::images_bind,
+            images::images_jobs,
+            images::images_check,
+            images::images_library,
+            images::images_import,
+            images::images_create,
+            images::images_decide,
+            images::bridge::images_mcp,
             agent_team::agent_team_open,
             agent_team::agent_team_poll,
             agent_team::agent_team_snapshot,

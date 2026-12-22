@@ -69,6 +69,15 @@ export function closedCodeFence(source: string, node: HastNode | undefined): boo
   return nodeText(node).trimEnd().split(/\r?\n/).pop()?.trim() !== last;
 }
 
+/** La misma regla de cierre para el chat de escritorio y el cliente remoto. */
+export function diagramFence(source: string, node: HastNode | undefined) {
+  const code = node?.children?.find(child => child.tagName === "code");
+  const language = codeLanguage(code);
+  const kind = language && language.toLowerCase();
+  if (kind !== "mermaid" && kind !== "trex-map") return null;
+  return { mermaid: kind === "mermaid", closed: closedCodeFence(source, node), text: nodeText(code) };
+}
+
 /** Una línea que empieza un elemento de lista: no se corta una lista entre sus elementos. */
 const LIST_ITEM = /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
 /**

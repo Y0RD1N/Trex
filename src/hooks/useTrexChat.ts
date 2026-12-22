@@ -35,7 +35,7 @@ const timedTrexReducer = withChatTimes(trexReducer);
 export const RECOVERY_NOTICE = "Una acción se cortó sin confirmar si llegó a hacerse (archivos, navegador o un servicio externo), así que no se repetirá sola. Revisa su efecto y escribe /recover para continuar.";
 export const RECOVERY_BLOCKED = "Escribe /recover para confirmar que revisaste la acción interrumpida; después podrás continuar.";
 type Pending = { process: string; resolve: (value: Json) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> };
-type ActiveTurn = { id: string; process: string; session: string; settled: Promise<void>; settle: () => void };
+type ActiveTurn = { id: string; process: string; session: string; settled: Promise<void>; settle: () => void; inboxWake?: boolean };
 async function cancellable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   signal.throwIfAborted();
   let abort: () => void = () => undefined;
@@ -91,7 +91,11 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
         void (async () => {
           try {
             if (params.sessionId !== nativeConversation.current || !stateRef.current.pendingMessageIds.includes(text(params.messageId))) throw new Error("La petición pertenece a un turno que ya no está activo.");
-            const snapshot = await inboxRequests.current.read(JSON.stringify([procId, typeof id, id]), queue.client.read);
+            const turn = activeTurn.current;
+            const wake = turn?.id === params.messageId && turn?.inboxWake;
+            const read = () => queue.client.read(wake ? undefined : params.automatic === true ? "native" : "early");
+            const snapshot = await inboxRequests.current.read(JSON.stringify([procId, typeof id, id]), read);
+            if (wake && turn) turn.inboxWake = false;
             if (!isCurrent.current(procId)) return;
             if (snapshot.receipt) receipts.current.set(snapshot.receipt.id, { process: procId, messageId: text(params.messageId), snapshot });
             await agentWrite(procId, trexResult(id, { receiptId: snapshot.receipt?.id ?? null, messages: snapshot.receipt?.messages ?? [] }));
@@ -112,6 +116,10 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
         return;
       }
       const turn = activeTurn.current;
+      if (method === "inbox/deferred" && params.sessionId === nativeConversation.current && turn?.id === params.messageId) {
+        notice("warn", "No se pudo leer la indicación. La tarea continúa y el mensaje sigue en la cola.");
+        return;
+      }
       if (method === "provider/retry" && params.sessionId === nativeConversation.current && turn?.id === params.messageId)
         notice("info", `La API está temporalmente ocupada. Próximo intento en ${Math.ceil(Number(params.delayMs ?? 0) / 1000)} s.`);
       const terminal = turn !== null && method === "turn/completed" && turn.id === params.messageId
@@ -163,8 +171,11 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       // Las versiones anteriores del CLI solo reconocen el acento de Ajustes.
       const accent = globalThis.document?.documentElement?.dataset?.accent;
       const controls = current.desktopEnabled || current.a11yEnabled;
-      const env = chrome || accent || controls
-        ? { ...current.env, ...(chrome ? trexCliChromeEnv(chrome) : {}), ...(accent ? { TREX_ACCENT: accent } : {}), ...(controls ? { TREX_AURA_AGENT: "trex" } : {}) }
+      const images = planningOnly || current.peerReply ? null : await current.imageServer?.();
+      if (!mounted.current || startupGeneration.current !== token) throw new Error("Se canceló el arranque de Trex CLI.");
+      const env = chrome || images || accent || controls
+        ? { ...current.env, ...(chrome ? trexCliChromeEnv(chrome) : {}), ...(images ? { TREX_IMAGES_TOKEN: images.token } : {}),
+          ...(accent ? { TREX_ACCENT: accent } : {}), ...(controls ? { TREX_AURA_AGENT: "trex" } : {}) }
         : current.env;
       const procId = await agent.spawn({ cwd: current.cwd, command: current.command ?? "trex-agent", profileArgs: current.args,
         flags: ["app-server"], shell: current.shell, env });
@@ -209,6 +220,7 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
         instructions: [FILE_SHARING_INSTRUCTIONS, TREX_INBOX_INSTRUCTIONS, taskInstructions("trex"), integrationInstructions("trex", integrations),
           memoryInstructions(coordination ? await loadMemory(current.cwd) : null)].filter(Boolean).join(" "),
         ...(current.planningInstruction ? { roleInstructions: current.planningInstruction } : {}),
+        ...(images ? { imageServer: { command: images.command, args: images.args } } : {}),
         settings: { ...integrationRestrictions(current.integrations), ...trexAutoCompactSettings(autoCompactAt.current = autoCompactTokens(current.autoCompact, "trex")), ...(current.peerReply ? { mcpServers: [] } : {}) }, desktopEnabled: current.desktopEnabled === true,
         ...(current.desktopEnabled && current.desktopFast ? { desktopFast: true, desktopAssist: current.desktopAssist === true } : {}), ...(accessibility ? { accessibility } : {}), ...(team ? { team: { command: team.command, args: team.callArgs } } : {}),
         ...(coordination ? { coordination } : {}) });
@@ -216,6 +228,7 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       assertIntegrationRestrictions(result, current.integrations);
       if (result.instructionsApplied !== true) throw new Error("Trex CLI no confirmó las instrucciones de las herramientas. Actualiza el CLI antes de iniciar esta conversación.");
       if (current.desktopEnabled && current.desktopFast && current.desktopAssist && result.desktopAssist !== true) startupNotices.push("Actualiza Trex CLI para activar la percepción local del escritorio.");
+      if (images && result.imagesEnabled === undefined) startupNotices.push("Actualiza Trex CLI para usar las herramientas de imágenes en este chat.");
       if (current.desktopEnabled && current.desktopFast && result.desktopFast !== true) startupNotices.push("Actualiza Trex CLI para usar el modo rápido. Este chat usa la velocidad normal.");
       if (current.desktopEnabled && result.desktopEnabled !== true) throw new Error("Este Trex CLI no confirmó el control de computadora. Actualiza el CLI antes de activarlo.");
       if (windowScope && result.accessibilityEnabled === true && result.accessibilityWindowScope !== true)
@@ -295,7 +308,8 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
       }
       attempt.issued = true;
       let settle!: () => void;
-      activeTurn.current = { id: attempt.id, process: procId, session: nativeConversation.current!, settled: new Promise<void>(resolve => { settle = resolve; }), settle };
+      activeTurn.current = { id: attempt.id, process: procId, session: nativeConversation.current!, inboxWake: value === INBOX_WAKE,
+        settled: new Promise<void>(resolve => { settle = resolve; }), settle };
       const result = await cancellable(rpc(procId, "turn/start", { sessionId: nativeConversation.current, messageId: attempt.id, text: value, display: display ?? value,
         images, model: choices.current.model, effort: choices.current.effort }), attempt.controller.signal);
       assertCurrent();
@@ -319,9 +333,12 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
     if (!mounted.current) return false;
     const snapshot = queue.snapshot, batch = snapshot.receipt?.messages ?? snapshot.messages;
     const images = batch.flatMap(message => message.images);
-    if (images.length > 16 || images.reduce((total, image) => total + image.data.length, 0) > 24 * 1024 * 1024)
-      return submit(INBOX_WAKE, [], [], "Leer los mensajes en cola", false);
     try {
+      if (images.length > 16 || images.reduce((total, image) => total + image.data.length, 0) > 24 * 1024 * 1024) {
+        // Freeze the batch before the wake so a new «Después» cannot join it.
+        if (!snapshot.receipt) await queue.client.read();
+        return submit(INBOX_WAKE, [], [], "Leer los mensajes en cola", false);
+      }
       return await deliverInbox(queue.client, delivery => submit(delivery.text, delivery.images, delivery.previews, delivery.display, false),
         () => mounted.current, message => notice("warn", message));
     } catch (error) { notice("error", `No se pudo leer la cola: ${formatError(error)}`); return false; }
@@ -372,6 +389,13 @@ export function useTrexChat(options: ChatSessionOptions): ChatSession {
     activeTurn.current = null; ready.current = null; processId.current = null; startupGeneration.current++;
     await start();
   }, send, sendNow, interrupt, notice, recover: recoverSession,
+    async notifyInbox() {
+      const turn = activeTurn.current;
+      if (!turn || !mounted.current || turn.process !== processId.current || recovery.current)
+        throw new Error("Sin turno activo.");
+      const result = await rpc(turn.process, "inbox/available", { sessionId: turn.session, messageId: turn.id });
+      if (!result.notified) throw new Error("El turno ya terminó.");
+    },
     reset() {
       if (activeTurn.current) { notice("info", "Detén el agente antes de empezar otra conversación."); return; }
       cancelDeferred();

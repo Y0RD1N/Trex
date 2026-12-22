@@ -206,6 +206,8 @@ for (const [provider, choices] of Object.entries(modes)) for (const mode of choi
       assert.match(instructions, /completed only after verifying/);
       assert.match(instructions, /never execute a mutation in read-only planning mode/);
     }
+    assert.equal(instructions.split("trex-map").length, 2, "the plan diagram format is advertised once");
+    assert.equal(instructions.split("offline without JS").length, 2, "mockup guidance is included once");
     assert.match(instructions, /Blender/);
     assert.match(instructions, /HyperFrames/);
     assert.match(instructions, /GitHub/);
@@ -225,7 +227,8 @@ test("Claude with a custom system prompt still gets capability guidance through 
   assert.equal(claudeChatFlags('--append-system-prompt "My workflow"',null).includes("--append-system-prompt"),false);
   const reply=await claudeInboxReply("init-tools",{subtype:"mcp_message",server_name:"trex_inbox",message:{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-06-18"}}},()=>assert.fail("initialization must not read queued messages"), { desktop: true });
   const result=JSON.parse(reply.line).response.response.mcp_response.result;
-  for (const term of ["GitHub","Blender","HyperFrames","trex_desktop","desktop_screenshot"]) assert.ok(result.instructions.includes(term),term);
+  assert.match(result.instructions, /offline without JS/);
+  for (const term of ["GitHub","Blender","HyperFrames","trex_desktop","desktop_screenshot","trex-map"]) assert.ok(result.instructions.includes(term),term);
 });
 
 test("normal Claude history restores incremental tasks without a live turn or fabricated completion", () => {

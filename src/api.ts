@@ -3,6 +3,7 @@ import type { HyperframesAction, HyperframesStatus } from "./hyperframesStatus";
 import type { BrowserConfig, BrowserMode } from "./browser";
 import { DEFAULT_INTEGRATIONS, normalizeIntegrations } from "./integrations";
 import { normalizeAutoCompact } from "./autoCompact";
+import { imagePreferences } from "./imageGeneration";
 import { normalizeProjectLauncher } from "./projectLauncher";
 /**
  * Capa de acceso al backend: envoltorios de `invoke`/`listen` y utilidades
@@ -244,6 +245,8 @@ export const DEFAULT_SETTINGS: Settings = {
   worktreeRoot: "",
   integrations: { ...DEFAULT_INTEGRATIONS },
   autoCompact: normalizeAutoCompact(null),
+  autoDeliverMessages: false,
+  imageGeneration: imagePreferences(),
   // Sin carpetas raíz: el atajo del lanzador no hace nada hasta que la persona elija una.
   projectLauncher: normalizeProjectLauncher(null),
   desktopEnabled: false,
@@ -497,6 +500,8 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     worktreeRoot: asString(settingsRaw.worktreeRoot, ""),
     integrations: normalizeIntegrations(settingsRaw.integrations),
     autoCompact: normalizeAutoCompact(settingsRaw.autoCompact),
+    autoDeliverMessages: settingsRaw.autoDeliverMessages === true,
+    imageGeneration: imagePreferences(settingsRaw.imageGeneration),
     projectLauncher: normalizeProjectLauncher(settingsRaw.projectLauncher),
     desktopEnabled: asBool(settingsRaw.desktopEnabled, false),
     desktopFast: asBool(settingsRaw.desktopFast, false),

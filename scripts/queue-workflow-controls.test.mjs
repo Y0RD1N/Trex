@@ -7,7 +7,7 @@ import { load } from "./ts-loader.mjs";
 // Run the actual components, workflow/provider hooks and reducers. Only React's
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
-  "chatImages", "chatFiles", "sharedFiles", "imageReferences", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
+  "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict"].map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
@@ -23,7 +23,9 @@ dependencies["../browserConnection"] = { syncChromeMode: () => {}, chromeAvailab
 // Trex memory stays off (MEMORY_OFF): no native call, no wait before spawning and no sync after turns.
 dependencies["../memory"] = (memory => ({ ...memory, loadMemory: async () => memory.MEMORY_OFF, loadedMemory: () => memory.MEMORY_OFF, syncMemorySoon: () => {} }))(await load("memory"));
 const sources = {
+  images: "images.ts",
   stable: "hooks/useStableCallback.ts", workflow: "hooks/useAgentWorkflow.ts", trex: "hooks/useTrexChat.ts",
+  delivery: "hooks/useTurnDelivery.ts",
   panel: "components/ChatView.tsx", room: "components/AgentRoomView.tsx", peerReply: "components/PeerReply.tsx", motion: "motion.ts",
 };
 const compiled = Object.fromEntries(await Promise.all(Object.entries(sources).map(async ([name, path]) => {
@@ -166,6 +168,14 @@ function panelModule(env, overrides = {}) {
   const stable = evaluate("stable", env);
   const workflow = evaluate("workflow", env, { "../api": api, "./useStableCallback": stable });
   return evaluate("panel", env, { "react-dom": { createPortal: (children, host) => ({ type: "portal", props: { children, host } }) }, "../api": api, "../motion": evaluate("motion", env), "../hooks/useStableCallback": stable, "../hooks/useAgentWorkflow": workflow,
+    "../hooks/useTurnDelivery": evaluate("delivery", env, { "../api": api }),
+    "../imageGeneration": dependencies["../imageGeneration"],
+    "../images": evaluate("images", env, {
+      "./api": api, "./imageGeneration": dependencies["../imageGeneration"],
+      "@tauri-apps/api/core": { invoke: forbidden("image IPC while disabled") },
+      "@tauri-apps/api/event": { listen: forbidden("image events while disabled") },
+    }),
+    "./ImageStudio": { ImageContext: { Provider: "ImageProvider" }, ImageJobs: "ImageJobs", ImageConsent: "ImageConsent" },
     "./chat/WindowScopeDialog": { default: forbidden("window sharing outside its own dialog") },
     "./chat/WindowActivityDialog": { default: forbidden("window activity outside its own dialog") },
     "../hooks/useHandoffDelivery": { useHandoffDelivery: () => ({ prepared: { content: "Original request" }, loading: false, sending: false }) },
@@ -241,7 +251,8 @@ function queueStore(messages = [], trace = []) {
         outbox: [{ id: "offline-dispatch", message, predecessors: [] }] };
     }),
     ackDirect: mutate("ackDirect", id => { snapshot.outbox = snapshot.outbox.filter(value => value.id !== id); }),
-    read: forbidden("inbox read"), ack: forbidden("inbox ack"), enqueue: forbidden("queue enqueue"),
+    read: forbidden("inbox read"), ack: forbidden("inbox ack"),
+    enqueue: mutate("enqueue", message => { snapshot.messages.push(message); }),
     update: forbidden("queue update"), remove: forbidden("queue remove"), restoreDirect: forbidden("queue restore"),
   };
   const queue = { ready: true, error: null, snapshot,
@@ -249,6 +260,42 @@ function queueStore(messages = [], trace = []) {
     reload: () => queue.client.load() };
   return queue;
 }
+
+test("automatic delivery is opt-in, applies to the next correction only and wakes deferred work once", async t => {
+  const env = environment(), panel = host(t), { ChatPanel } = panelModule(env), props = baseProps();
+  const trace = [], queue = queueStore([], trace), initial = dependencies["../chatState"].initialChatState();
+  const session = {
+    provider: "codex", queue, notice: noop, refreshSkills: noop,
+    state: { ...initial, process: "ready", pendingTurns: 1, pendingMessageIds: ["running"] },
+    steer: async m => { trace.push(m.text); return "accepted"; },
+    send: async text => { trace.push(text); return true; },
+  };
+  const render = () => panel.render(() => ChatPanel({ ...props, provider: "codex", session }));
+  const mode = () => find(render(), n => n.props.className?.includes?.("chat-message-delivery")).props;
+  const input = text => find(render(), n => n.type === "textarea").props.onChange({ target: { value: text, selectionStart: text.length } });
+  const submit = async () => {
+    find(render(), n => n.type === "form").props.onSubmit({ preventDefault: noop });
+    for (let i = 0; i < 4; i++) { await flush(); render(); }
+  };
+  input("For later");
+  assert.equal(mode().value, "queue");
+  props.settings.autoDeliverMessages = true;
+  assert.deepEqual(mode().options.map(o => o.value), ["auto", "after", "now"]);
+  mode().onChange("after");
+  await submit();
+  assert.equal(queue.snapshot.messages[0].delivery, "after");
+  input("Correction");
+  assert.equal(mode().value, "auto");
+  await submit();
+  assert.deepEqual(trace, ["enqueue","enqueue","claimDirect","Correction","ackDirect"]);
+  assert.equal(queue.snapshot.messages.length, 1);
+  assert.equal(queue.snapshot.messages[0].text, "For later");
+  session.state = { ...session.state, pendingTurns: 0, pendingMessageIds: [],
+    lastCompletion: { id: "terminal", status: "completed", messageIds: ["running"], itemIds: [] },
+    items: [{ kind: "turn", id: "end" }, { kind: "user", fromQueue: true, id: "delivered", text: "Correction", previews: [], images: 0 }] };
+  render(); await flush(); render();
+  assert.deepEqual(trace.slice(5), [dependencies["../messageQueue"].INBOX_WAKE]);
+});
 
 function trexWorkflow(t, role = "executor", { holdInitialize = false } = {}) {
   const env = environment(), nativeHost = host(t), panelHost = host(t), trace = [], writes = [], statuses = [], plans = [];

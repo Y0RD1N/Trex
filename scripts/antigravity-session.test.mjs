@@ -89,6 +89,16 @@ function harness(t, extra = {}) {
     requestPermission(id, toolCall, permissionOptions) { connections.at(-1).callbacks.request(id, "session/request_permission", { sessionId: "opaque-session", toolCall, options: permissionOptions }); render(); },
   };
 }
+test("Antigravity includes the scoped image bridge on session creation", async t => {
+  const server = { command: "C:/Trex/trex.exe", args: ["--trex-images-mcp", "15555"], token: "test-only" };
+  const h = harness(t, { options: { imageServer: async () => server } });
+  await h.start();
+  const images = h.writes.find(w => w.method === "session/new").params.mcpServers.filter(s => s.name === "trex_images");
+  assert.equal(images.length, 1);
+  assert.equal(images[0].command, server.command);
+  assert.deepEqual(images[0].args, server.args);
+  assert.deepEqual(images[0].env, [{ name: "TREX_IMAGES_TOKEN", value: server.token }]);
+});
 test("Antigravity starts without inference and binds only the selected chat's tools", async t => {
   const h = harness(t, { options: { desktopEnabled: true } }); await h.start();
   assert.equal(h.writes.some(w => w.method === "session/prompt"), false);
@@ -196,6 +206,40 @@ test("Unmounted or replaced processes cannot confirm a receipt through late resp
   const h = harness(t, { receipt: { id: "r", messages: [{ id: "q", text: "Keep", images: [], previews: [] }] } }); await h.start(); await h.session.send(INBOX_WAKE, [], []);
   h.dispose(); await tick(); assert.deepEqual(h.acks, []); assert.equal(h.connections[0].closed, true);
 });
+test("automatic ACP follow-up retains the original turn and never cancels it", async t => {
+  const h = harness(t); await h.start();
+  const message = { id: "q1", text: "Extra", images: [{ mediaType: "image/png", data: "aGVsbG8=" }], previews: ["preview"] };
+  assert.equal(await h.session.steer(message), "defer");
+  await h.session.send("A", [], []);
+  const original = h.writes.at(-1);
+  const pending = h.session.steer(message);
+  await tick();
+  const follow = h.writes.at(-1);
+  assert.equal(follow.method, "session/prompt");
+  assert.notEqual(follow.id, original.id);
+  assert.equal(follow.params.sessionId, original.params.sessionId);
+  assert.equal(follow.params.prompt.find(p => p.type === "image").data, message.images[0].data);
+  assert.ok(!h.writes.some(w => w.method === "session/cancel"));
+  await h.complete();
+  assert.equal(await pending, "accepted");
+  assert.equal(h.state.pendingTurns, 1);
+  assert.equal(h.state.items.filter(i => i.id === message.id).length, 1);
+  h.connections[0].rpc.accept(JSON.stringify({ jsonrpc:"2.0", id:original.id, result:{stopReason:"end_turn"} }));
+  await tick();
+  assert.equal(h.state.pendingTurns, 0);
+});
+
+test("a busy ACP runtime defers safely for the next turn", async t => {
+  const h = harness(t); await h.start();
+  await h.session.send("A", [], []);
+  const pending = h.session.steer({ id: "q1", text: "B", images: [], previews: [] });
+  await tick();
+  h.connections[0].rpc.accept(JSON.stringify({ jsonrpc:"2.0", id:h.writes.at(-1).id, error:{code:-32600,message:"Agent busy"} }));
+  assert.equal(await pending, "defer");
+  assert.equal(h.state.pendingTurns, 1);
+  assert.ok(!h.writes.some(w => w.method === "session/cancel"));
+});
+
 test("Send-now waits for the cancelled turn before issuing its replacement", async t => {
   const h = harness(t, { autoCancel: true }); await h.start(); await h.session.send("Old", [], []); assert.equal(await h.session.sendNow("Replacement", [], []), true);
   assert.deepEqual(h.writes.filter(w => w.method === "session/prompt").map(w => w.params.prompt.at(-1).text), ["Old", "Replacement"]);
@@ -250,6 +294,9 @@ test("the trex context is sent with the first prompt of each ACP session, not wi
   await h.session.send("Primero", [], []); await h.complete();
   await h.session.send("Segundo", [], []); await h.complete();
   assert.deepEqual(contextPrompts(h), [true, false]);
+  const context = h.writes.find(w => w.method === "session/prompt").params.prompt[0].text;
+  assert.equal(context.split("trex-map").length, 2, "the plan diagram format is advertised once");
+  assert.equal(context.split("offline without JS").length, 2, "mockup guidance is included once");
   await h.session.start(); await h.session.send("Tras reconectar", [], []); await h.complete();
   assert.deepEqual(contextPrompts(h), [true, false, true], "a reloaded session receives it again");
 });

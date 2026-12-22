@@ -6,8 +6,10 @@
  * permisos (D) y preguntas (E). El PC manda: aquí solo se pinta lo que publica y se
  * le envían órdenes.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import { diagramFence, type HastNode } from "../chatMarkdown";
+import PlanDiagram from "../components/chat/PlanDiagram";
 import remarkGfm from "remark-gfm";
 import ProjectCore from "../components/ProjectCore";
 import { AlertIcon, ArrowUpIcon, CheckIcon, ChevronIcon, CloseIcon, DotIcon, FileIcon, ImageIcon, LinesIcon, MapIcon, PencilIcon, PhoneIcon, PlusIcon, QuestionIcon, StopIcon } from "../components/Icons";
@@ -70,9 +72,21 @@ const safeUrl = (url: string): string => {
   return /^(https?:|mailto:|#)/i.test(value) ? value : "";
 };
 
+const RemoteSource = createContext("");
+const markdownComponents: Components = {
+  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+  img: () => null,
+  pre: function Code({ node, children }) {
+    const diagram = diagramFence(useContext(RemoteSource), node as HastNode | undefined);
+    const code = <pre>{children}</pre>;
+    return diagram?.closed ? <PlanDiagram source={diagram.text} mermaid={diagram.mermaid}>{code}</PlanDiagram> : code;
+  },
+};
+
 const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <div className="r-md"><ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={safeUrl}
-    components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>, img: () => null }}>{text}</ReactMarkdown></div>;
+  return <RemoteSource.Provider value={text}><div className="r-md">
+    <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={safeUrl} components={markdownComponents}>{text}</ReactMarkdown>
+  </div></RemoteSource.Provider>;
 });
 
 function useNow(interval = 30_000): number {

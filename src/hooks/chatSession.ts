@@ -15,6 +15,7 @@ import type { ChatState, OutgoingImage, PermissionItem, QuestionChoice } from ".
 import type { AgentProvider, ApplicationIntegrations } from "../types";
 import type { AutoCompactSettings } from "../autoCompact";
 import type { ChatMessageQueue } from "./useMessageQueue";
+import type { DeliveryResult, QueuedMessage } from "../messageQueue";
 import { AgentTerminals, type TerminalSession } from "../agentTerminals";
 
 /** Datos de la pestaña que necesita una sesión de chat. */
@@ -37,6 +38,7 @@ export type ChatSessionOptions = {
   /** Control por accesibilidad (experimental): motor propio de Trex, servidor `trex_a11y`. */
   a11yEnabled?: boolean;
   integrations?: ApplicationIntegrations;
+  imageServer?: () => Promise<import("../imageGeneration").ImageBridge | null>;
   /** Resumen automático que la persona activó en Ajustes; se aplica al arrancar el proceso. */
   autoCompact?: AutoCompactSettings;
   sessionId: string;
@@ -73,6 +75,10 @@ export type ChatSession = {
   provider: AgentProvider;
   state: ChatState;
   queue: ChatMessageQueue;
+  /** Add input to the current turn only. Never interrupt or launch a replacement. */
+  steer?: (message: QueuedMessage) => Promise<DeliveryResult>;
+  /** Trex CLI claims its inbox itself between model requests. */
+  notifyInbox?: () => Promise<void>;
   terminals?: TerminalSession;
   /** Native provider choices are discovered rather than guessed. */
   modes?: { value: string; label: string; description?: string }[];

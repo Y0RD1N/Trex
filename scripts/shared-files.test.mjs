@@ -77,6 +77,7 @@ test("files are described by kind, size and folder", () => {
 test("the agents are told how to attach files in a single shell-safe line", () => {
   assert.ok(!/["\n\r\\]/.test(files.FILE_SHARING_INSTRUCTIONS));
   assert.match(files.FILE_SHARING_INSTRUCTIONS, /absolute local path on a line of its own/);
+  assert.match(files.FILE_SHARING_INSTRUCTIONS, /self-contained project HTML.*256 KiB.*offline without JS.*noscript/);
 });
 
 test("Windows drives written as Unix paths point to the real file", () => {

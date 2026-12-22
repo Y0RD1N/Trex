@@ -49,7 +49,7 @@ export const UserMessage = memo(function UserMessage({ id, text, images, preview
       <span className="chat-user-who">Tú</span>
       {at !== undefined && Number.isFinite(at) && <time className="chat-user-time tip" data-tip={formatDateTime(at, timeFormat)}
         dateTime={new Date(at).toISOString()}>{formatClock(at, timeFormat)}</time>}
-      {fromQueue && <small className="chat-queue-read">Leído desde la cola</small>}
+      {fromQueue && <small className="chat-queue-read">Recibido desde la cola</small>}
       <div className="chat-user-actions" role="group" aria-label="Acciones del mensaje">
         <button type="button" className="chat-copy tip" aria-label="Editar mensaje" data-tip={editHint}
           aria-pressed={editing} disabled={disabled || !available || !editable} onClick={() => onEdit(id)}><PencilIcon size={14} /></button>

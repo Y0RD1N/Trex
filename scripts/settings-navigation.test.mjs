@@ -31,4 +31,6 @@ test("settings search covers former Integraciones, advanced fields and keyboard 
   assert.equal(searchSettings("nueva terminal", true)[0].target, "newShellTab");
   assert.equal(searchSettings("voz dictado", true)[0].page, "audio");
   assert.equal(searchSettings("resumen", true)[0].page, "summary");
+  assert.equal(searchSettings("mensajes en cola", true)[0].page, "messages");
+  assert.equal(groupOf("messages"), groupOf("profiles"));
 });

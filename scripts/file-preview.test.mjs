@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
 import { load } from "./ts-loader.mjs";
 
 const preview = await load("filePreview");
@@ -57,4 +62,43 @@ test("HTML previews cannot reach the network", () => {
   assert.match(isolated, /^<!doctype html><meta http-equiv="Content-Security-Policy"/);
   assert.ok(isolated.endsWith(html), "the policy precedes every supplied byte of markup");
   assert.match(preview.isolatedHtml("<p>sin cabecera</p>"), policy);
+});
+
+test("static mockups retain their CSS controls and isolated document", () => {
+  const html = '<style>details[open]{color:red}</style><details><summary>Plan</summary>Etapas</details>';
+  assert.deepEqual(preview.htmlPreview(html), { srcDoc: preview.isolatedHtml(html), needsScript: false });
+});
+
+// Optional real DOM test. TREX_TEST_CHROMIUM points to Chrome, Chromium or Edge.
+test("the HTML viewer distinguishes empty JS shells from offline previews", {
+  skip: !process.env.TREX_TEST_CHROMIUM,
+}, async t => {
+  const profile = await mkdtemp(join(tmpdir(), "trex-preview-"));
+  t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 4 }));
+  const shell = '<title>Demo</title><style>body{color:red}</style><div id="root"></div>'
+    + '<script>document.body.textContent="unexpected"<\/script>';
+  const cases = [
+    [shell, true],
+    ['<canvas></canvas><script type="module" src="app.js"></script>', true],
+    [shell + '<template><p>Template</p></template><p hidden>Hidden</p>', true],
+    [shell + '<noscript><details open><summary>Plan</summary>Steps</details></noscript>', false],
+    [shell + '<noscript><img src="data:,"></noscript>', false],
+    [shell + '<svg><circle r="20"/></svg>', false],
+    [shell + '<main>Plan</main>', false],
+  ];
+  const page = `<!doctype html><body><script>
+    ${preview.isolatedHtml}
+    ${preview.htmlPreview}
+    const cases = ${JSON.stringify(cases).replaceAll("<", "\\u003c")};
+    const ok = cases.every(([html, expected]) => {
+      const result = htmlPreview(html);
+      return result.needsScript === expected && result.srcDoc === isolatedHtml(html);
+    });
+    document.body.textContent = ok ? "pass" : "fail";
+  </script>`;
+  const { stdout } = await promisify(execFile)(process.env.TREX_TEST_CHROMIUM, [
+    "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+    `--user-data-dir=${profile}`, "--dump-dom", "data:text/html;base64," + Buffer.from(page).toString("base64"),
+  ], { windowsHide: true, timeout: 20_000 });
+  assert.match(stdout, /<body>pass<\/body>/);
 });

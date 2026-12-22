@@ -1,5 +1,5 @@
 /**
- * Markdown de las respuestas del asistente (Claude Code y Codex).
+ * Markdown de las respuestas de todos los agentes.
  *
  * react-markdown genera elementos de React (nunca HTML crudo), así que el
  * texto del modelo no puede inyectar scripts en la ventana de la app. Los
@@ -18,10 +18,11 @@ import { createContext, createElement, memo, useContext, useEffect, useMemo, use
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { closedCodeFence, codeLanguage, markdownBlocks, nodeText, rehypeCallouts, type HastNode } from "../../chatMarkdown";
+import { codeLanguage, diagramFence, markdownBlocks, nodeText, rehypeCallouts, type HastNode } from "../../chatMarkdown";
 import { attachmentsOf, isLocalFileHref, localFilePath, remarkLocalPaths } from "../../sharedFiles";
 import { FileCards, FileLink, InlineImage, SharedFilesContext } from "./SharedFiles";
 import MermaidDiagram from "./MermaidDiagram";
+import PlanDiagram from "./PlanDiagram";
 import "./MarkdownVisuals.css";
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, SparkIcon } from "../Icons";
 import { writeClipboard } from "../../api";
@@ -49,6 +50,7 @@ export function CopyButton({ text, label = "Copiar" }: { text: string; label?: s
 
 /** Nombre legible y color (el de GitHub) de cada lenguaje. */
 const LANGUAGES: Record<string, [name: string, color: string]> = {
+  "trex-map": ["Plan de Trex", "#64dac7"],
   ts: ["TypeScript", "#3178c6"], typescript: ["TypeScript", "#3178c6"], tsx: ["TSX", "#3178c6"],
   js: ["JavaScript", "#f1e05a"], javascript: ["JavaScript", "#f1e05a"], jsx: ["JSX", "#f1e05a"], mjs: ["JavaScript", "#f1e05a"],
   json: ["JSON", "#cbcb41"], jsonc: ["JSON", "#cbcb41"],
@@ -172,13 +174,15 @@ const LinkedContent = createContext(false);
 const components: Components = {
   pre: function Code({ node, children }) {
     const source = useContext(MarkdownSource);
+    const { streaming } = useContext(SharedFilesContext);
     const block = node as HastNode | undefined;
-    const code = block?.children?.find(child => child.tagName === "code");
+    const diagram = diagramFence(source, block);
     const codeView = <CodeBlock node={block}>{children}</CodeBlock>;
-    if (codeLanguage(code) === "mermaid" && closedCodeFence(source, block)) {
-      return <MermaidDiagram source={nodeText(code)} codeView={codeView} />;
-    }
-    return codeView;
+    if (!diagram) return codeView;
+    if (!diagram.closed) return streaming && !diagram.mermaid ? <span role="status">Preparando el mapa…</span> : codeView;
+    return <PlanDiagram source={diagram.text} mermaid={diagram.mermaid}>
+      {diagram.mermaid ? <MermaidDiagram source={diagram.text} codeView={codeView} /> : codeView}
+    </PlanDiagram>;
   },
   blockquote: ({ className, children }) => {
     const kind = className?.split(" ").find(name => CALLOUTS[name]);

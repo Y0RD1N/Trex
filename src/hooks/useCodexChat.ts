@@ -287,7 +287,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
         try {
           const params = record(message.params);
           if (!record(params?.arguments) || Object.keys(params!.arguments as object).length) throw new Error("La herramienta de cola no acepta argumentos.");
-          snapshot = await inboxRequests.current.read(JSON.stringify([procId, id]), queue.client.read);
+          snapshot = await inboxRequests.current.read(JSON.stringify([procId, id]), () => queue.client.read("early"));
         } catch (error) {
           if (isCurrentRef.current(procId)) writeOrReport(resultLine(id as string | number,
             { contentItems: [{ type: "inputText", text: `No se pudo leer la cola: ${formatError(error)}` }], success: false }));
@@ -693,14 +693,17 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
 
   const thread = (): Promise<string> => threadRef.current ?? Promise.reject(new Error("La conversación no está abierta."));
 
-  const markIssued = (id: string, signal?: AbortSignal, turnId?: string): void => {
-    signal?.throwIfAborted();
+  const checkDelivery = (): void => {
     if (stopRequestedRef.current) throw new Error("Espera a que termine el turno detenido antes de volver a enviar.");
     if (browserBindingRef.current && (browserBindingRef.current.pending || !browserThreadRef.current
       || browserThreadRef.current.process !== readyProcessRef.current || browserThreadRef.current.id !== activeThreadRef.current
       || browserThreadRef.current.generation !== threadGenerationRef.current)) {
       throw new CodexBrowserPermissionsError("Codex todavía no confirmó los permisos de las herramientas conectadas. No se enviarán mensajes.");
     }
+  };
+  const markIssued = (id: string, signal?: AbortSignal, turnId?: string): void => {
+    signal?.throwIfAborted();
+    checkDelivery();
     for (const entry of submissionsRef.current.values()) if (entry.id === id) {
       entry.issued = true;
       entry.generation = threadGenerationRef.current;
@@ -801,6 +804,34 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
   };
   const send = (text: string, images: OutgoingImage[], previews: string[], display?: string): Promise<boolean> => text === INBOX_WAKE ? deliverQueued()
     : submit(display ?? text, previews, (id, signal) => deliver(text, images, id, signal));
+
+  const steer: NonNullable<ChatSession["steer"]> = message => {
+    const epoch = deliveryEpochRef.current, expected = turnIdRef.current;
+    const proc = readyProcessRef.current, threadId = activeThreadRef.current;
+    const operation = deliveryTailRef.current.then(async () => {
+      const expectedTurnId = turnIdRef.current;
+      if (!mountedRef.current || !proc || !threadId || !expectedTurnId || (expected && expected !== expectedTurnId)
+        || epoch !== deliveryEpochRef.current || readyProcessRef.current !== proc || !agent.isCurrent(proc)
+        || activeThreadRef.current !== threadId || completedTurnsRef.current.has(expectedTurnId)) return "defer" as const;
+      try { checkDelivery(); } catch { return "defer" as const; }
+      // Do not create an optimistic turn: a rejected steer belongs to the next
+      // batch. A lost transport acknowledgement must never trigger a resend.
+      try {
+        const result = await request<{ turnId: string }>("turn/steer", {
+          threadId, expectedTurnId, clientUserMessageId: message.id,
+          input: userInput(message.text, message.images, mentionedSkills(message.text, stateRef.current.skills)),
+        }, proc);
+        if (result.turnId !== expectedTurnId) return "uncertain" as const;
+        if (mountedRef.current && readyProcessRef.current === proc && activeThreadRef.current === threadId)
+          dispatch({ type: "queuedRead", messages: [message] });
+        return "accepted" as const;
+      } catch (error) {
+        return error instanceof CodexRequestRejected ? "defer" as const : "uncertain" as const;
+      }
+    });
+    deliveryTailRef.current = operation.then(() => undefined, () => undefined);
+    return operation;
+  };
 
   const edit: ChatSession["edit"] = async (id, text, images, previews) => {
     const epoch = deliveryEpochRef.current;
@@ -940,6 +971,7 @@ export function useCodexChat(options: ChatSessionOptions): ChatSession {
     start: async () => { deliveryEpochRef.current++; cancelDeferred(); await start(); },
     send,
     sendNow: send,
+    steer,
     edit,
     reset,
     runCommand,

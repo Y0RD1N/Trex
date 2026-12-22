@@ -12,7 +12,8 @@ export function useMessageQueue(queueId: string) {
     const call = (command: string, args = {}) => invoke<QueueSnapshot>(`message_queue_${command}`, { queueId, ...args });
     queueRef.current = new MessageQueue({
       list: () => call("list"), enqueue: message => call("enqueue", { message }),
-      remove: messageId => call("remove", { messageId }), read: () => call("read"),
+      remove: messageId => call("remove", { messageId }),
+      read: scope => call("read", { duringTurn: !!scope, includeAuto: scope === "native" }),
       ack: receiptId => call("ack", { receiptId }),
       update: (messageId, text, expectedText) => call("update", { messageId, text, expectedText }),
       claimDirect: (messageId, expected) => call("claim_direct", { messageId, expected }),

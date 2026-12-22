@@ -14,7 +14,7 @@ import { formatError, writeClipboard } from "../api";
 import { usePresence } from "../hooks/usePresence";
 import { fileInfoNow, fileKindLabel, folderLabel, formatBytes, openFile, revealFile, saveFileCopy } from "../sharedFiles";
 import {
-  HIGHLIGHT_CHARS, MARKDOWN_RENDER_CHARS, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, decodePreview, hasSourceView, isolatedHtml,
+  HIGHLIGHT_CHARS, MARKDOWN_RENDER_CHARS, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, decodePreview, hasSourceView, htmlPreview,
   numericColumns, parseDelimited, previewKind, previewLanguage, readPreview, tableDelimiter, type PreviewKind,
 } from "../filePreview";
 import Markdown, { useHighlightedCode } from "./chat/Markdown";
@@ -103,14 +103,28 @@ function TableView({ text, path }: { text: string; path: string }) {
   </div>;
 }
 
-function Body({ loaded, mode, path, name, projectRoot }: { loaded: Loaded; mode: Mode; path: string; name: string; projectRoot: string }) {
+function HtmlView({ text, name, onOpen }: { text: string; name: string; onOpen: () => void }) {
+  const { srcDoc, needsScript } = useMemo(() => htmlPreview(text), [text]);
+  const [showAnyway, setShowAnyway] = useState(false);
+  if (needsScript && !showAnyway) return <div className="file-viewer-state" role="status">
+    <strong>Esta página parece necesitar JavaScript</strong>
+    <p>Trex muestra los adjuntos sin ejecutar scripts. Para ver la maqueta aquí, pide al agente que incluya el diseño en HTML y CSS desde el inicio.</p>
+    <button type="button" className="btn" onClick={onOpen}><ExternalIcon size={14} />Abrir en el navegador</button>
+    <button type="button" className="btn" onClick={() => setShowAnyway(true)}>Ver sin scripts</button>
+  </div>;
+  return <iframe className="file-viewer-frame html" sandbox="" referrerPolicy="no-referrer" srcDoc={srcDoc} title={name} />;
+}
+
+function Body({ loaded, mode, path, name, projectRoot, onOpen }: {
+  loaded: Loaded; mode: Mode; path: string; name: string; projectRoot: string; onOpen: () => void;
+}) {
   const filesContext = useMemo(() => ({ cwd: folderOf(path), projectRoot, streaming: false }), [path, projectRoot]);
   if (loaded.status === "loading") return <div className="file-viewer-state"><span className="file-viewer-spinner" aria-hidden="true" />Cargando…</div>;
   if (loaded.status !== "ready") {
     return <div className="file-viewer-state">
       <AlertIcon size={18} />
       <p>{loaded.message}</p>
-      {loaded.status === "unsupported" && <button type="button" className="btn" onClick={() => void openFile(path).catch(() => undefined)}>
+      {loaded.status === "unsupported" && <button type="button" className="btn" onClick={onOpen}>
         <ExternalIcon size={14} />Abrir con la aplicación del sistema
       </button>}
     </div>;
@@ -126,7 +140,7 @@ function Body({ loaded, mode, path, name, projectRoot }: { loaded: Loaded; mode:
     </article>;
   }
   if (kind === "table") return <TableView text={text} path={path} />;
-  if (kind === "html") return <iframe className="file-viewer-frame html" sandbox="" srcDoc={isolatedHtml(text)} title={name} />;
+  if (kind === "html") return <HtmlView key={path} text={text} name={name} onOpen={onOpen} />;
   if (kind === "svg" && url) return <div className="file-viewer-picture"><img src={url} alt={name} /></div>;
   return <CodeView text={text} language={previewLanguage(path)} />;
 }
@@ -222,7 +236,7 @@ export default function FileViewerDialog({ session, onClose }: { session: FileVi
           <button type="button" onClick={() => run(() => openFile(path))}>Abrir completo</button>
         </div>}
         <div ref={bodyRef} className="file-viewer-body" data-kind={kind ?? "text"} data-mode={mode} tabIndex={0}>
-          <Body loaded={loaded} mode={mode} path={path} name={name} projectRoot={shown?.cwd ?? ""} />
+            <Body loaded={loaded} mode={mode} path={path} name={name} projectRoot={shown?.cwd ?? ""} onOpen={() => run(() => openFile(path))} />
         </div>
       </section>
     </div>,

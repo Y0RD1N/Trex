@@ -35,6 +35,10 @@ import { withChatTimes } from "../chatTimes";
 import { claudeAutoCompact, claudeAutoCompactEnv } from "../autoCompact";
 const timedChatReducer = withChatTimes(chatReducer);
 
+const claudeImageServer = ({ command, args }: import("../imageGeneration").ImageBridge, shell: string) => ({
+  ...browserConfigForShell({ command, args }, shell), env: { TREX_IMAGES_TOKEN: "${TREX_IMAGES_TOKEN}" },
+});
+
 /** El uso del plan se pide al servidor de Claude: como mucho una vez por minuto. */
 const USAGE_INTERVAL_MS = 60_000;
 // A shell or unknown tool approval can escape plan mode; only known readers may be approved.
@@ -370,7 +374,7 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         const guidance = launchGuidanceRef.current;
         const peer = options.queueId ?? sessionId;
         const reply = await claudeInboxReply(message.request_id!, request,
-          () => inboxRequests.current.read(`${procId}:${message.request_id}`, queue.client.read), guidance.integrations, { appended: guidance.appended,
+          () => inboxRequests.current.read(`${procId}:${message.request_id}`, () => queue.client.read("early")), guidance.integrations, { appended: guidance.appended,
             // Preguntas y encargos a otros proyectos: solo en un chat normal (quien recibe la respuesta), con la
             // función encendida y fuera de un chat que está atendiendo una.
             coordination: options.peerReply ? undefined : { tools: () => Promise.all([coordinationTools(), options.projectRequests ? projectRequestTools(cwd, peer).catch(() => []) : []])
@@ -500,7 +504,9 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         // El navegador de la persona (extensión de trex): solo si lo activó en Ajustes.
         const chrome = !callbacks.current.peerReply && chromeAvailable() ? await whileCurrent(connectChrome(sessionId, chosenMode, planningOnly, shell, { label: callbacks.current.chatLabel, cwd }), startup.signal) : null;
         if (callbacks.current.peerReply) flags.push("--strict-mcp-config", "--no-session-persistence", "--tools", "Read,Glob,Grep");
-        if (desktop || a11y || apps || teamConfig || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: {
+        const imageServer = planningOnly || callbacks.current.peerReply ? null : await callbacks.current.imageServer?.();
+        if (desktop || a11y || apps || teamConfig || chrome || imageServer) flags.push("--mcp-config", JSON.stringify({ mcpServers: {
+          ...(imageServer ? { trex_images: claudeImageServer(imageServer, shell) } : {}),
           ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}),
           ...(desktop ? { trex_desktop: { ...desktop, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(a11y ? { [A11Y_SERVER]: { ...a11y, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}), ...(teamConfig ? { trex_team: { command: teamConfig.command, args: teamConfig.args, timeout: 1900000 } } : {}),
         } }));
@@ -511,7 +517,8 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
         if (accessEnabled) initialization ??= initializationWait();
         const procId = await whileCurrent(agent.spawn({
           cwd, command: command?.trim() || "claude", profileArgs, shell,
-          env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory), ...(teamConfig ? { CLAUDE_AUTO_BACKGROUND_TASKS: "0" } : {}) },
+          env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory),
+            ...(imageServer ? { TREX_IMAGES_TOKEN: imageServer.token } : {}), ...(teamConfig ? { CLAUDE_AUTO_BACKGROUND_TASKS: "0" } : {}) },
           flags: planningOnly ? claudePlanningFlags(flags) : flags,
         }), startup.signal);
         if (!procId) { initialization?.ready("El arranque de Claude fue sustituido."); return null; }
@@ -679,7 +686,10 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       if (accessEnabled && chosenMode && ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"].includes(chosenMode)
         && !flags.includes("--permission-mode") && !(chosenMode === "bypassPermissions" && /(^|\s)--restricted(\s|=|$)/.test(profileArgs ?? ""))) flags.push("--permission-mode", chosenMode);
       const chrome = chromeAvailable() ? await whileCurrent(connectChrome(sessionId, chosenMode, planningOnly, shell, { label: callbacks.current.chatLabel, cwd }), request.signal) : null;
-      if (desktop || a11y || apps || chrome) flags.push("--mcp-config", JSON.stringify({ mcpServers: { ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}), ...(desktop ? { trex_desktop: { ...desktop, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(a11y ? { [A11Y_SERVER]: { ...a11y, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}) } }));
+      const imageServer = planningOnly || callbacks.current.peerReply ? null : await callbacks.current.imageServer?.();
+      if (desktop || a11y || apps || chrome || imageServer) flags.push("--mcp-config", JSON.stringify({ mcpServers: {
+        ...(imageServer ? { trex_images: claudeImageServer(imageServer, shell) } : {}),
+        ...(chrome ? { [CHROME_SERVER]: claudeChromeServer(chrome) } : {}), ...(desktop ? { trex_desktop: { ...desktop, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(a11y ? { [A11Y_SERVER]: { ...a11y, env: { TREX_AURA_AGENT: "claude" } } } : {}), ...(apps ? { [APPS_SERVER]: apps } : {}) } }));
       if (apps) flags.push("--allowedTools", appToolsFor(wantApps).read.map(name => `mcp__${APPS_SERVER}__${name}`).join(","));
       browserBoundMode.current = accessEnabled ? browserMode(chosenMode, planningOnly) : null;
       if (point) flags.push("--resume-session-at", point, "--fork-session");
@@ -701,7 +711,8 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
       startupRef.current = request;
       readyProcessRef.current = null;
       const procId = await whileCurrent(agent.spawn({ cwd, command: command?.trim() || "claude", profileArgs, flags, shell,
-        env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory) } }), request.signal);
+        env: { ...env, ...claudeAutoCompactEnv(autoCompactAt.current = claudeAutoCompact(callbacks.current.autoCompact, args)), ...chromeEnv(chrome), ...claudeMemoryEnv(memory),
+          ...(imageServer ? { TREX_IMAGES_TOKEN: imageServer.token } : {}) } }), request.signal);
       if (!procId) throw new Error("La sesión se cerró mientras se preparaba la edición.");
       request.signal.throwIfAborted();
       readyProcessRef.current = procId;
@@ -801,6 +812,14 @@ export function useClaudeChat(options: ChatSessionOptions): ChatSession {
     start: () => start(),
     send,
     sendNow: send,
+    async steer(message) {
+      // Default streaming priority is "next". The CLI can merge several UUIDs
+      // into one result. Keep the normal send bookkeeping for that case.
+      if (!mountedRef.current || !issuedMessagesRef.current.size || issuedCancellationRef.current) return "defer";
+      const accepted = await issue(id => userMessageLine(claudeSkillText(message.text, stateRef.current.skills), message.images, id),
+        message.text, message.previews);
+      return accepted ? "accepted" : "uncertain";
+    },
     edit,
     // El CLI no cambia de sesión en mitad del proceso: se lanza otro sin reanudar nada.
     reset: () => {

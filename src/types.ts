@@ -77,6 +77,8 @@ export type Settings = {
   integrations: ApplicationIntegrations;
   /** Resumen automático del contexto por asistente; apagado salvo que la persona lo active. */
   autoCompact: import("./autoCompact").AutoCompactSettings;
+  autoDeliverMessages: boolean;
+  imageGeneration?: import("./imageGeneration").ImagePreferences;
   /** Lanzador de proyectos: carpetas raíz, agente y si vuelve al chat abierto. */
   projectLauncher: import("./projectLauncher").ProjectLauncherSettings;
   /** Preguntas entre proyectos: apagadas salvo que la persona las active, y qué proyectos contestan. */

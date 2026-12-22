@@ -162,6 +162,7 @@ function harness(t, provider, extra = {}) {
         respond(message, provider === "trex" ? { accepted: true } : { turn: { id: turn } });
         break;
       case "turn/steer": respond(message, { turnId: turn }); break;
+      case "inbox/available": respond(message, { notified: true }); break;
       case "turn/interrupt": case "session/recover": case "permission/respond": respond(message); break;
     }
   };
@@ -276,6 +277,26 @@ function assertPayload(h, write = h.userWrites.at(-1)) {
   assert.deepEqual(user.previews, payload.previews);
 }
 const assertQueueUntouched = h => assert.deepEqual(h.queueCalls, [], "sendNow must not read, claim, acknowledge or drain any durable queue entry");
+
+for (const provider of ["claude", "trex", "codex"]) test(`${provider} connects the scoped image bridge only when needed`, async t => {
+  const server = { command: "C:/Trex/trex.exe", args: ["--trex-images-mcp", "15555"] };
+  let calls = 0;
+  const h = harness(t, provider, { mode: provider === "trex" ? "ask" : "auto", model: "offline-model",
+    imageServer: async () => { calls++; return { ...server, token: "test-only" }; } });
+  assert.equal(await h.session.send("Test", [], []), true);
+  assert.equal(calls, provider === "codex" ? 0 : 1);
+  assert.doesNotMatch(JSON.stringify([h.spawns[0].request.flags, h.writes]), /test-only/);
+  if (provider !== "codex") assert.equal(h.spawns[0].request.env.TREX_IMAGES_TOKEN, "test-only");
+  if (provider === "claude") {
+    const flags = h.spawns[0].request.flags;
+    assert.deepEqual(JSON.parse(flags[flags.indexOf("--mcp-config") + 1]).mcpServers.trex_images,
+      { ...server, env: { TREX_IMAGES_TOKEN: "${TREX_IMAGES_TOKEN}" } });
+  } else if (provider === "trex") {
+    assert.deepEqual(h.writes.find(w => w.method === "session/start").params.imageServer, server);
+  } else {
+    assert.doesNotMatch(JSON.stringify([h.spawns, h.writes]), /trex_images|--trex-images-mcp/);
+  }
+});
 
 test("Trex idle sendNow preserves full text, all images, previews and display", async t => {
   const h = harness(t, "trex");
@@ -611,6 +632,64 @@ test("Trex cached sendNow callback after unmount returns false without starting 
   assert.equal(h.spawns.length, spawnsBefore);
   assert.equal(h.writes.length, before);
   assertQueueUntouched(h);
+});
+
+const correction = { ...payload, id: "auto-1", delivery: "auto", createdAt: 1 };
+
+test("Trex signals its own active turn without sending text, interrupting or polling", async t => {
+  const h = harness(t, "trex"); await h.ready();
+  await h.session.send("A", [], []); h.render();
+  const id = h.userWrites[0].params.messageId;
+  await h.session.notifyInbox();
+  assert.deepEqual(h.writes.at(-1).params, { sessionId: h.conversation, messageId: id });
+  assert.equal(h.writes.at(-1).method, "inbox/available");
+  assertQueueUntouched(h);
+  assert.equal(h.interrupts.length, 0);
+  h.complete(id);
+  await assert.rejects(h.session.notifyInbox(), /Sin turno/);
+});
+
+test("Claude automatic input shares the live stream, attachments and combined result", async t => {
+  const h = harness(t, "claude"); await h.ready();
+  assert.equal(await h.session.steer(correction), "defer");
+  await h.session.send("A", [], []); h.render();
+  assert.equal(await h.session.steer(correction), "accepted");
+  assert.equal(h.userWrites.length, 2);
+  assert.equal(h.interrupts.length, 0);
+  const blocks = h.userWrites[1].message.content;
+  assert.deepEqual(blocks.filter(b => b.type === "image").map(b => b.source.data), correction.images.map(i => i.data));
+  assert.equal(blocks.at(-1).text, correction.text);
+  h.complete(h.userWrites[0].uuid, "completed", { user_message_uuids: h.userWrites.map(w => w.uuid) });
+  assert.equal(h.state.pendingTurns, 0);
+});
+
+test("Codex automatic messages only steer the expected turn and do not create a second turn", async t => {
+  const h = harness(t, "codex"); await h.ready();
+  assert.equal(await h.session.steer(correction), "defer");
+  await h.session.send("A", [], []); h.render();
+  const turn = h.turn;
+  assert.equal(await h.session.steer(correction), "accepted");
+  assert.equal(h.userWrites[1].method, "turn/steer");
+  assert.equal(h.userWrites[1].params.expectedTurnId, turn);
+  assert.equal(h.userWrites[1].params.input.filter(i => i.type === "image").length, correction.images.length);
+  assert.equal(h.state.items.filter(i => i.id === correction.id).length, 1);
+  h.complete(turn);
+  assert.equal(h.state.pendingTurns, 0);
+  assert.equal(await h.session.steer(correction), "defer");
+  assert.equal(h.userWrites.length, 2);
+  assert.equal(h.interrupts.length, 0);
+});
+
+test("Codex explicit refusal defers the input without a second message or new turn", async t => {
+  const h = harness(t, "codex"); await h.ready();
+  await h.session.send("A", [], []); h.render();
+  h.hold("turn/steer");
+  const result = h.session.steer(correction);
+  await h.pump();
+  h.respond(h.userWrites[1], {}, "no active turn");
+  assert.equal(await result, "defer");
+  assert.equal(h.state.items.some(i => i.id === correction.id), false);
+  assert.equal(h.userWrites.length, 2);
 });
 
 test("Claude active inputstream sendNow uses ordinary send with full images/display and no interrupt", async t => {

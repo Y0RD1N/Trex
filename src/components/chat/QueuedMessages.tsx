@@ -8,6 +8,8 @@ export type QueuedMessagesProps = {
   queue: ChatMessageQueue;
   running: boolean;
   busy: boolean;
+  delivering?: string | null;
+  interrupts?: boolean;
   onRemove: (id: string) => void;
   onContinue: () => void;
   onEdit: (id: string, text: string, expectedText: string) => Promise<void>;
@@ -22,7 +24,7 @@ type EditDraft = { message: QueuedMessage; text: string; expectedText: string; c
 type QueueRow = { message: QueuedMessage; state: "pending" | "claimed" | "outbox" | "retained"; dispatchId?: string };
 
 function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, onSendNow, onRestoreDirect,
-  directDisabledReason, compact = false, onFocusComposer }: QueuedMessagesProps) {
+  directDisabledReason, compact = false, onFocusComposer, delivering, interrupts }: QueuedMessagesProps) {
   const { messages, receipt, outbox = [] } = queue.snapshot;
   const claimed = receipt?.messages ?? [];
   const [edits, setEdits] = useState<Record<string, EditDraft>>({});
@@ -109,7 +111,8 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
     <div className={compact && running && messages.length > 0 && !claimed.length ? "chat-queue-sr" : "chat-queue-head"}>
       <ListIcon size={15} /><strong>Pendientes de lectura · {messages.length}</strong>
       <span>{messages.length > 0
-        ? `${claimed.length ? `${claimed.length} en lectura · ` : ""}${running ? "El agente los leerá cuando esté listo" : "Listos para continuar"}`
+        ? `${claimed.length ? `${claimed.length} en lectura · ` : ""}${!running ? "Listos para continuar"
+          : messages.every(message => message.delivery === "after") ? "Para el próximo turno" : "Pendientes de entrega"}`
         : claimed.length ? `${claimed.length} en lectura · esperando confirmación`
           : outbox.length ? "Seguimiento del envío directo" : "Ediciones conservadas"}</span>
       {!running && (messages.length > 0 || claimed.length > 0) && <button type="button" className="chat-queue-continue"
@@ -129,17 +132,20 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
         const key = dispatchId ? `dispatch:${dispatchId}` : `message:${message.id}`;
         const messageOperation = operations[`message:${message.id}`];
         const pending = operations[key] ?? messageOperation;
-        const sendingDirect = state === "outbox" && messageOperation === "Enviando…";
-        const disabled = busy || !queue.ready || !!pending;
+        const sendingDirect = state === "outbox" && (messageOperation === "Enviando…" || delivering === message.id);
+        const disabled = busy || !queue.ready || !!pending || delivering === message.id;
         const directReason = state === "pending" ? directDisabledReason?.(message) : null;
         const rowId = `${id}-${message.id}`;
         return <li key={message.id} className={`chat-queue-item is-${state}${draft ? " is-editing" : ""}`} aria-busy={!!pending}>
           <span className="chat-queue-number"><span className="chat-queue-sr">Mensaje </span>{String(index + 1).padStart(2, "0")}</span>
           <div className="chat-queue-message">
             {/* «En cola» es lo normal y lo dice el título del panel: solo se ve el estado cuando es otro. */}
-            <div className={`chat-queue-meta${state === "pending" ? " chat-queue-sr" : ""}`}>
+            <div className={`chat-queue-meta${state === "pending" && !message.delivery ? " chat-queue-sr" : ""}`}>
               <span className={`chat-queue-status${state === "outbox" && !sendingDirect ? " is-uncertain" : ""}`}>
-                <span aria-hidden="true" />{state === "pending" ? "En cola" : state === "claimed" ? "En lectura · esperando confirmación" : state === "outbox" ? sendingDirect ? "Enviando…" : "Revisa si se envió" : "Edición conservada"}
+                <span aria-hidden="true" />{state === "pending"
+                  ? message.delivery === "after" ? "Después · Próximo turno" : message.delivery === "auto" ? "Pendiente · Automático" : "En cola"
+                  : state === "claimed" ? "Entregando · Esperando confirmación" : state === "outbox"
+                    ? sendingDirect ? "Entregando…" : "Revisa si se envió" : "Edición conservada"}
               </span>
             </div>
             {!draft && <p title={message.text}>{message.text || "Imágenes adjuntas"}</p>}
@@ -184,10 +190,11 @@ function QueuedMessages({ queue, running, busy, onRemove, onContinue, onEdit, on
                   requestAnimationFrame(() => editFields.current.get(message.id)?.focus());
                 }}><PencilIcon size={compact ? 14 : 12} />{!compact && "Editar"}</button>
               <button type="button" className="chat-queue-action is-primary" disabled={disabled || !!directReason}
-                title={directReason || "Enviar este mensaje ahora sin esperar a que el agente lea la cola"} aria-label={`Enviar ahora mensaje en cola ${index + 1}`}
+                title={directReason || (interrupts ? "Interrumpe la tarea actual para enviar el mensaje" : "Enviar este mensaje ahora sin esperar a que el agente lea la cola")}
+                aria-label={`${interrupts ? "Interrumpir y enviar" : "Enviar ahora"} mensaje en cola ${index + 1}`}
                 aria-describedby={directReason ? `${rowId}-direct-help` : undefined}
                 onClick={() => { if (!directReason) void perform(key, "Enviando…", () => onSendNow(message)); }}>
-                <ArrowUpIcon size={12} />{pending === "Enviando…" ? pending : "Enviar ahora"}</button>
+                <ArrowUpIcon size={12} />{pending === "Enviando…" ? pending : interrupts ? "Interrumpir y enviar" : "Enviar ahora"}</button>
               <button type="button" className="chat-queue-action chat-queue-remove" disabled={disabled} title="Quitar este mensaje de la cola"
                 aria-label={`Quitar mensaje en cola ${index + 1}`} onClick={() => { void perform(key, "Quitando…", () => onRemove(message.id)); }}>
                 <CloseIcon size={13} /></button>

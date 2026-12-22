@@ -328,6 +328,15 @@
 .chat-queue-dispatch { display: grid; justify-items: start; gap: var(--sp-1-5); }
 .chat-queue-error, .chat-queue > p { margin: var(--sp-1-5) 0 0; color: var(--danger); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .chat-queue-read { color: var(--text-dim); font-size: var(--fs-xs); }
+.chat-delivery-confirmed {
+  flex: none;
+  align-self: center;
+  padding-inline: var(--sp-2);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.chat-delivery-confirmed::before { content: "✓"; margin-inline-end: var(--sp-1); }
 .chat-queue-announcement { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container (max-width: 420px) {
   .chat-queue { padding: var(--sp-2-5); }

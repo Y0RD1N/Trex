@@ -66,6 +66,7 @@ test("Official Antigravity ACP negotiates two isolated native connections withou
     await Promise.all([...processes.keys()].map(kill));
     const checked = await realpath(root);
     assert.equal(path.dirname(checked), temporary); assert.ok(path.basename(checked).startsWith("trex-acp-smoke-"));
-    await rm(checked, { recursive: true, force: true });
+    // The native helpers can briefly retain their working directory after taskkill returns.
+    await rm(checked, { recursive: true, force: true, maxRetries: windows ? 10 : 0, retryDelay: 120 });
   }
 });

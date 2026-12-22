@@ -162,7 +162,9 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       // El navegador de la persona (extensión de trex): opcional. Su token va en el entorno del adaptador.
       const chrome = chromeAvailable() ? await connectChromeStdio(current.sessionId, null, false, "", { label: current.chatLabel, cwd: current.cwd }) : null;
       const controlEnv = [{ name: "TREX_AURA_AGENT", value: "antigravity" }];
+      const images = current.peerReply ? null : await current.imageServer?.();
       const servers = [...(chrome ? [{ ...acpMcpServer(CHROME_SERVER, chrome), env: [{ name: CHROME_TOKEN_ENV, value: chrome.token }] }] : []), acpMcpServer("trex_inbox", { command: text(tasks["mcp_servers.trex_inbox.command"]), args: tasks["mcp_servers.trex_inbox.args"] as string[] }),
+        ...(images ? [{ ...acpMcpServer("trex_images", images), env: [{ name: "TREX_IMAGES_TOKEN", value: images.token }] }] : []),
         ...(current.desktopEnabled ? [{ ...acpMcpServer("trex_desktop", await trexDesktopMcpConfig("full", current.desktopFast, current.desktopAssist)), env: controlEnv }] : []),
         ...(a11y ? [{ ...acpMcpServer(A11Y_SERVER, a11y), env: controlEnv }] : []), ...(apps ? [acpMcpServer(APPS_SERVER, apps)] : [])];
       if (!isCurrent(token)) throw new Error("Se canceló la conexión.");
@@ -300,6 +302,27 @@ export function useAntigravityChat(options: ChatSessionOptions): ChatSession {
       catch (error) { notice("error", formatError(error)); } finally { if (alive.current) setSetupBusy(false); }
     } })) : [];
   return { provider: "antigravity", state, queue, start: restart, send, interrupt, notice,
+    async steer(message) {
+      const turn = active.current, native = connection.current, sessionId = session.current;
+      const token = generation.current;
+      if (!turn || turn.cancelled || !native || !sessionId || !isCurrent(token)) return "defer";
+      const imageSupported = record(record(native.init.agentCapabilities)?.promptCapabilities)?.image === true;
+      if (message.images.length && !imageSupported) return "defer";
+      const prompt = acpPrompt(message.text, message.images, imageSupported);
+      try {
+        // ACP routes a second prompt to the active turn. Its own response must
+        // never finish the original turn or dismiss its outstanding approvals.
+        const reply = await native.rpc.call("session/prompt", { sessionId, prompt }, 120_000);
+        if (!isCurrent(token) || session.current !== sessionId || turn.cancelled
+          || !["end_turn", "max_tokens", "max_turn_requests", "refusal"].includes(text(reply.stopReason))) return "uncertain";
+        dispatch({ type: "queuedRead", messages: [message] });
+        return "accepted";
+      } catch (error) {
+        // Older servers may explicitly refuse a concurrent prompt.
+        return error instanceof AcpError && /busy|in progress|already running|concurrent|unsupported/i.test(error.message)
+          ? "defer" : "uncertain";
+      }
+    },
     usageControls: { loading: usageLoading, error: usageError, refresh: refreshUsage },
     async sendNow(value, images, previews, display) {
       const previous = active.current, token = generation.current;

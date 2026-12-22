@@ -27,5 +27,7 @@ foreach ($binary in $binaries) {
   Set-Content -LiteralPath "$binary.manifest" -Value $manifest -Encoding utf8
 }
 
-& cargo @cargo
+# The storage and team tests already run competing writers and subprocesses.
+# Match the CLI suite's Windows concurrency without changing their timeouts.
+& cargo @cargo -- --test-threads=2
 exit $LASTEXITCODE

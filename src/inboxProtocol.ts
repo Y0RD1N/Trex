@@ -2,6 +2,7 @@ import { record, type Json } from "./chatState";
 import { INBOX_SERVER, INBOX_TOOL, inboxContent, inboxTool, type QueueReceipt, type QueueSnapshot } from "./messageQueue";
 import { integrationInstructions, type IntegrationContext } from "./integrations";
 import { taskInstructions } from "./chatTasks";
+import { FILE_SHARING_INSTRUCTIONS } from "./sharedFiles";
 import { TASK_TOOL, taskTool, parseTaskPlan } from "./taskTools";
 import { isCoordinationTool, PEER_INSTRUCTIONS } from "./coordination";
 import { isMemoryTool } from "./memory";
@@ -50,7 +51,7 @@ export async function claudeInboxReply(requestId: string, request: Json, read: (
     result = { protocolVersion: versions.includes(String(params.protocolVersion)) ? params.protocolVersion : versions[versions.length - 1],
       capabilities: { tools: {} }, serverInfo: { name: INBOX_SERVER, version: "1.0.0" },
       instructions: options.appended ? CLAUDE_INBOX_BRIEF
-        : [integrationInstructions("claude", integrations), taskInstructions("claude"), options.coordination ? PEER_INSTRUCTIONS : ""].filter(Boolean).join(" ") };
+        : [integrationInstructions("claude", integrations), FILE_SHARING_INSTRUCTIONS, taskInstructions("claude"), options.coordination ? PEER_INSTRUCTIONS : ""].filter(Boolean).join(" ") };
   } else if (message.method === "tools/list") {
     // Sin el registro de coordinación el buzón sigue funcionando: solo faltan esas herramientas.
     const coordination = options.coordination;

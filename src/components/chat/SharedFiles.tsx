@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { save } from "@tauri-apps/plugin-dialog";
 import { formatError, getAppInfo } from "../../api";
 import { readImageFile } from "../../chatImages";
-import { decodePreview, isolatedHtml, previewKind, readPreview } from "../../filePreview";
+import { decodePreview, htmlPreview, previewKind, readPreview } from "../../filePreview";
 import {
   baseName, canPreviewProjectFile, fileInfo, fileKind, fileKindLabel, folderLabel, formatBytes, openFile, revealFile, saveFileCopy,
   type Attachment, type FileInfo,
@@ -119,7 +119,7 @@ function HtmlThumbnail({ path, project, name, open }: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const visible = useNearViewport(ref, true);
-  const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ReturnType<typeof htmlPreview> | null>(null);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -129,25 +129,27 @@ function HtmlThumbnail({ path, project, name, open }: {
       if (!active) return;
       const { text, binary } = decodePreview(bytes);
       if (binary || bytes.length > HTML_THUMBNAIL_MAX || !text.trim()) setFailed(true);
-      else setSrcDoc(isolatedHtml(text));
+      else setPreview(htmlPreview(text));
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [visible, path, project]);
   useEffect(() => {
     const element = ref.current;
-    if (!element || failed || !srcDoc) return;
+    if (!element || failed || !preview || preview.needsScript) return;
     const measure = () => setWidth(element.clientWidth);
     measure();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [srcDoc, failed]);
+  }, [preview, failed]);
   if (failed) return null;
-  return <div ref={ref} className="chat-html-preview">
-    {srcDoc && <iframe srcDoc={srcDoc} title={name} aria-hidden="true" tabIndex={-1} sandbox="" referrerPolicy="no-referrer"
+  return <div ref={ref} className="chat-html-preview" data-dynamic={preview?.needsScript || undefined}>
+    {preview && !preview.needsScript && <iframe srcDoc={preview.srcDoc} title={name} aria-hidden="true" tabIndex={-1} sandbox="" referrerPolicy="no-referrer"
       style={{ transform: `scale(${width / HTML_THUMBNAIL_WIDTH})` }} />}
-    <button type="button" aria-label={`Ver maqueta ${name}`} onClick={open}>{srcDoc ? "" : "Vista previa HTML"}</button>
+    <button type="button" aria-label={`Ver maqueta ${name}${preview?.needsScript ? " (requiere JavaScript)" : ""}`} onClick={open}>
+      {!preview ? "Vista previa HTML" : preview.needsScript ? "Página interactiva · Requiere JavaScript" : null}
+    </button>
   </div>;
 }
 

@@ -723,6 +723,7 @@ export function describeTool(name: string, input: Json, cwd: string, running: bo
     case "Glob": return { icon: "search", verb: verb("Buscando archivos", "Buscó archivos"), target: text(input.pattern) };
     case "LS": return { icon: "search", verb: verb("Listando archivos", "Listó archivos"), target: text(input.path) === "." ? "" : path("path") };
     case "ViewImage": return { icon: "read", verb: verb("Viendo", "Vio"), target: path("file_path") };
+    case "GenerateImage": return { icon: "read", verb: verb("Generando imagen", "Imagen de Codex"), target: firstLine(text(input.prompt)) };
     case "WebFetch": {
       let host = text(input.url);
       try { host = new URL(host).host; } catch { /* se muestra tal cual */ }

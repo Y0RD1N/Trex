@@ -392,6 +392,10 @@ const mcpOutput = (item: Json, blocks: unknown): string | null => {
   return content ? clip(content) : null;
 };
 
+// Keep binary results out of serialized chat snapshots, remote mirrors and tool details.
+const nativePictures = new WeakMap<Json, Json>();
+export const nativePicture = (input: Json): Json | undefined => nativePictures.get(input);
+
 /** Elemento del hilo → herramientas del chat (vacío si no es una herramienta). */
 function itemTools(item: Json): ToolItem[] {
   const id = text(item.id);
@@ -421,6 +425,15 @@ function itemTools(item: Json): ToolItem[] {
       return action.type === "openPage" || action.type === "findInPage"
         ? [{ kind: "tool", id, name: "WebFetch", input: { url: text(action.url) }, status: "done", output: null, patch: null }]
         : [{ kind: "tool", id, name: "WebSearch", input: { query: text(item.query) || text(action.query) }, status: item.query ? "done" : "running", output: null, patch: null }];
+    }
+    case "imageGeneration": {
+      const input: Json = { prompt: text(item.revisedPrompt) };
+      const failed = item.status === "failed" || !!item.failure;
+      if (item.status === "completed" && !failed) nativePictures.set(input, item);
+      return [{ kind: "tool", id, name: "GenerateImage", input, patch: null,
+        status: failed ? "error" : item.status === "completed" ? "done" : "running",
+        output: failed ? (record(item.failure)?.type === "usageLimitExceeded"
+          ? "Se alcanzó el límite de imágenes de Codex." : "Codex no pudo generar la imagen.") : null }];
     }
     case "imageView":
       return [{ kind: "tool", id, name: "ViewImage", input: { file_path: text(item.path) }, status: "done", output: null, patch: null }];

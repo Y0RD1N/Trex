@@ -133,6 +133,26 @@ export function isolatedHtml(html: string): string {
   return `<!doctype html>${policy}${html.replace(/^\s*<!doctype html\s*>/i, "")}`;
 }
 
+/**
+ * Una app que solo trae un punto de montaje vacío se queda en blanco sin JS.
+ * Inspeccionamos una plantilla inerte, nunca el DOM de Trex ni el del iframe.
+ * El navegador sigue interpretando el HTML original (incluido <noscript>).
+ * Es una ayuda de presentación, no la barrera de seguridad del visor.
+ */
+export function htmlPreview(html: string): { srcDoc: string; needsScript: boolean } {
+  const srcDoc = isolatedHtml(html);
+  if (!/<script[\s>]/i.test(html)) return { srcDoc, needsScript: false };
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const content = template.content;
+  if (!content.querySelector("script")) return { srcDoc, needsScript: false };
+  content.querySelectorAll("script,style,title,template,[hidden]").forEach(node => node.remove());
+  const visible = content.textContent?.trim() || content.querySelector(
+    "svg,img,picture,video,audio,button,input:not([type=hidden]),select,textarea,progress,meter,hr",
+  );
+  return { srcDoc, needsScript: !visible };
+}
+
 /** Los primeros bytes de un archivo (todos si es más pequeño). */
 export async function readPreview(path: string, limit: number, project?: string): Promise<Uint8Array> {
   const data = await invoke<ArrayBuffer | number[]>("read_file_preview", { path, limit, project });
