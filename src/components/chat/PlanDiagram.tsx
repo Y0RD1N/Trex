@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { mermaidPlan, parseVisualPlan, type VisualPlan, type PlanStep } from "../../planDiagram";
+import { mermaidPlan, parseVisualPlan, planDestinations, type VisualPlan, type PlanStep } from "../../planDiagram";
 import { planMap } from "../../planMap";
 import { ArrowRightIcon, ChevronIcon, CloseIcon } from "../Icons";
 import PlanArt from "./PlanArt";
@@ -47,9 +47,13 @@ function Newspaper({ plan, ...selection }: Selection) {
 
 function Destinations({ plan, index, select }: { plan: VisualPlan; index: number; select: Selection["select"] }) {
   return <div className="pd-targets">
-    {plan.links.map(({ from, to, label }, i) => from === index && <button type="button" key={i}
+    {planDestinations(plan, index).map(({ to, label, bidirectional }, i) => <button type="button" key={i}
       onClick={() => select(to)} data-tone={plan.steps[to].color}>
-      {label && <span>{label}</span>}<ArrowRightIcon size={14} />{number(to)} · {plan.steps[to].label}
+      {label && <span>{label}</span>}
+      {bidirectional ? <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+        strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Ida y vuelta">
+        <path d="M1.5 8h13M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5" />
+      </svg> : <ArrowRightIcon size={14} />}{number(to)} · {plan.steps[to].label}
     </button>)}
   </div>;
 }
@@ -93,7 +97,7 @@ function PlanPanel({ plan, view, change, active, select, onExpand, expanded }: S
   view: View; change: (view: View) => void; onExpand: () => void; expanded: boolean;
 }) {
   const step = plan.steps[active];
-  const outgoing = plan.links.filter(link => link.from === active);
+  const outgoing = planDestinations(plan, active);
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = (event.target as HTMLElement).closest<HTMLElement>(".pd-step")?.dataset.step;
     if (current === undefined || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -106,7 +110,7 @@ function PlanPanel({ plan, view, change, active, select, onExpand, expanded }: S
     select(next);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-step="${next}"]`)?.focus();
   };
-  const showLinks = outgoing.length > 1 || outgoing.some(e => e.label || e.to !== active + 1) || !step.detail;
+  const showLinks = outgoing.length > 1 || outgoing.some(e => e.bidirectional || e.label || e.to !== active + 1) || !step.detail;
   return <div className="pd-panel" role="group" aria-label={plan.title} onKeyDown={onKey}>
     <div className="pd-header">
       <span className="pd-title"><Mark kind="map" />{plan.title}</span>

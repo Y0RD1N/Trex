@@ -51,7 +51,7 @@ export function planMap(plan: VisualPlan, width: number): PlanLayout | null {
   const point = (a: number, b: number) => vertical ? `${b} ${a}` : `${a} ${b}`;
   const tag = (a: number, b: number, space: number, label: string): Tag =>
     ({ x: vertical ? b : a, y: vertical ? a : b, width: space, label });
-  const routes = plan.links.map(({ from, to, label }): Route => {
+  const routes = plan.links.map(({ from, to, label, bidirectional }): Route => {
     const a = nodes[from], b = nodes[to];
     if (to < from) {
       const port = a.across + a.size / 2 + 6;
@@ -59,12 +59,13 @@ export function planMap(plan: VisualPlan, width: number): PlanLayout | null {
       const r = Math.min(14, (side - port) / 2);
       const path = `M${point(a.along, port)} L${point(a.along, side - r)} q${point(0, r)} ${point(-r, r)} `
         + `L${point(b.along + r, side)} q${point(-r, 0)} ${point(-r, -r)} L${point(b.along, port)}`;
-      const arrow = `M${point(b.along - 4, port + 6)} l${point(4, -6)} ${point(4, 6)}`;
+      const head = (along: number) => `M${point(along - 4, port + 6)} l${point(4, -6)} ${point(4, 6)}`;
+      const arrow = head(b.along) + (bidirectional ? " " + head(a.along) : "");
       const note = vertical ? tag(a.along - 63, side - 36, 88, label) : tag((a.along + b.along) / 2, side, spacing - 48, label);
       return { path, arrow, back: true, tag: label ? note : undefined };
     }
 
-    const start = a.along + a.span / 2 + 4, end = b.along - b.span / 2 - 7, mid = (start + end) / 2;
+    const start = a.along + a.span / 2 + (bidirectional ? 7 : 4), end = b.along - b.span / 2 - 7, mid = (start + end) / 2;
     const delta = b.across - a.across, sign = Math.sign(delta);
     const r = Math.min(12, (end - start) / 2, Math.abs(delta) / 2);
     let path = `M${point(start, a.across)} `;
@@ -73,7 +74,8 @@ export function planMap(plan: VisualPlan, width: number): PlanLayout | null {
         + `L${point(mid, b.across - sign * r)} q${point(0, sign * r)} ${point(r, sign * r)} `;
     }
     path += `L${point(end, b.across)}`;
-    const arrow = `M${point(end - 6, b.across - 4)} l${point(6, 4)} ${point(-6, 4)}`;
+    const arrow = `M${point(end - 6, b.across - 4)} l${point(6, 4)} ${point(-6, 4)}`
+      + (bidirectional ? ` M${point(start + 6, a.across - 4)} l${point(-6, 4)} ${point(6, 4)}` : "");
     const destinationSplit = levels[rank(to)].length === 2;
     const side = destinationSplit ? b.across : a.across;
     const siblings = plan.links.filter(edge => edge.from === from && edge.to > from);

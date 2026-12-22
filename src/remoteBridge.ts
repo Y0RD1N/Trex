@@ -15,12 +15,16 @@ import { buildRemoteTheme } from "./remoteTheme";
 import { parseRemoteCommand, parseRemoteRequest, type RemoteAction, type RemoteCatalog, type RemoteDetail, type RemoteRequestAction, type RemoteSession } from "./remoteProtocol";
 import { formatError } from "./api";
 import type { VoiceChatDetail } from "./voiceContext";
+import type { VoiceSnapshot } from "./voiceCoordinator";
 
 export type RemoteEntry = {
   summary: () => RemoteSession;
   detail: () => RemoteDetail;
   /** Consulta de voz en el escritorio. No forma parte del protocolo remoto. */
   voiceDetail: () => VoiceChatDetail | null;
+  /** Acceso exclusivo de la voz local, no se serializa en la PWA. */
+  voiceSnapshot: () => VoiceSnapshot;
+  voiceSend: (text: string) => Promise<"queued" | "accepted">;
   /** Ejecuta una orden del móvil; un error se le muestra tal cual. */
   run: (action: RemoteAction) => Promise<void>;
 };
@@ -31,6 +35,20 @@ export type RemoteRequestHandler = (action: RemoteRequestAction) => Promise<unkn
 const PUBLISH_MS = 250;
 
 class RemoteBridge {
+  private voiceObservers = new Set<(id: string) => void>();
+
+  observeVoice(listener: (id: string) => void) {
+    this.voiceObservers.add(listener);
+    return () => { this.voiceObservers.delete(listener); };
+  }
+
+  voiceSnapshot(id: string) { return this.entries.get(id)?.voiceSnapshot(); }
+
+  async voiceSend(id: string, text: string) {
+    const entry = this.entries.get(id);
+    if (!entry) throw new Error("El chat ya no está abierto.");
+    return entry.voiceSend(text);
+  }
   private entries = new Map<string, RemoteEntry>();
   private active = false;
   private watching = new Set<string>();
@@ -67,6 +85,7 @@ class RemoteBridge {
     return () => {
       if (this.entries.get(id) !== entry) return;
       this.entries.delete(id);
+      queueMicrotask(() => { if (!this.entries.has(id)) this.voiceObservers.forEach(observer => observer(id)); });
       this.dirtyList = true;
       this.schedule();
     };
@@ -103,6 +122,7 @@ class RemoteBridge {
 
   /** Algo visible cambió en una sesión. Sin móviles conectados no hace nada. */
   changed(id: string): void {
+    this.voiceObservers.forEach(observer => observer(id));
     if (!this.active) return;
     this.dirtyList = true;
     if (this.watching.has(id)) this.dirtyDetails.add(id);
@@ -245,6 +265,8 @@ export function useRemoteSession(id: string, entry: RemoteEntry, version: unknow
       summary: () => latest.current.summary(),
       detail: () => latest.current.detail(),
       voiceDetail: () => latest.current.voiceDetail(),
+      voiceSnapshot: () => latest.current.voiceSnapshot(),
+      voiceSend: text => latest.current.voiceSend(text),
       run: action => latest.current.run(action),
     });
   }, [id]);

@@ -563,6 +563,54 @@ perfiles con un `TREX_HOME` personalizado siguen funcionando en el chat, pero su
 gestión se realiza desde el CLI con esa misma carpeta. El visor de uso muestra
 tokens y el coste que informe la API, en lugar de cuotas de cinco horas o semana.
 
+## Llamadas y encargos por voz
+
+En Windows, en **Ajustes → Voz → Tiempo real**, configura la clave de Gemini y
+activa la escucha. La llamada usa Gemini Live 1 con razonamiento alto, español
+latinoamericano y la voz que hayas elegido (Kore inicialmente). Con auriculares
+puedes dejar activo **Puedo interrumpirle**. Interrumpir la voz detiene el audio.
+Para detener un trabajo, pide expresamente que lo interrumpa.
+
+Las siguientes opciones empiezan apagadas. Configúralas antes de llamar.
+
+- **Coordinar agentes por voz** permite elegir perfiles de chat de Codex, Claude,
+  Antigravity y Trex CLI, abrirlos en segundo plano y encargar hasta ocho tareas
+  por petición. Por ejemplo, «Oye Trex, en el proyecto Tienda que Claude revise
+  la navegación y que Codex investigue el fallo al iniciar sesión». Si hay dos
+  cuentas del mismo proveedor, indica el perfil. Para repartir tareas que dependen
+  unas de otras, pide que se las pase al coordinador de un equipo ya abierto.
+  Se mantienen los permisos del chat y las confirmaciones en pantalla.
+- **Recordar entre llamadas** guarda localmente hasta 40 fragmentos de tus frases
+  y encargos, de hasta 320 caracteres cada uno, durante un máximo de 14 días.
+  Al pedir el estado, Gemini puede recibir la referencia del último destino
+  que siga abierto. Para «lo de ayer» recupera solo coincidencias. Puedes borrar
+  los recuerdos o apagar la opción. También puedes pedir que busque por palabras
+  en los chats de un proyecto, incluso los cerrados que figuren en el índice de
+  Trex o en el historial compatible de Claude y Codex. Gemini recibe hasta seis
+  fragmentos por búsqueda. Las consultas de historial y de informes de
+  un chat abierto se envían a Google por páginas de hasta 4.000 caracteres.
+  Después de consultar contenido, da una nueva instrucción para actuar.
+- **Reducir el contexto de llamadas largas** solicita recortar de 32.000 a
+  16.000 tokens y espacia hasta cinco segundos las capturas idénticas mientras
+  compartes pantalla. Las imágenes nuevas se siguen enviando hasta una por segundo.
+  Los detalles antiguos pueden salir del contexto de la llamada.
+
+Puedes corregir un encargo diciendo «dile a Claude que se centre en el menú».
+Se usa la entrega del propio chat. Si el agente no admite cambios en ese momento,
+la indicación puede quedar en cola. El envío, la aceptación y el final del turno
+son estados distintos. Un turno terminado no garantiza que las pruebas hayan pasado.
+Trex avisa al terminar, si falla o si requiere atención. Al colgar, los chats
+continúan en segundo plano mientras Trex siga abierto. Las órdenes no se vuelven
+a enviar al abrir otra llamada.
+
+La [caché de Live 1](https://aistudio.google.com/docs/models/gemini-live-1#pricing)
+es automática. El descuento del 95 % se aplica solo al precio de entrada de
+los tokens que Google reutiliza. En Voz se muestra el último informe de uso
+recibido, con el número de tokens en caché si Google lo facilita. Cuando se conoce
+el desglose completo por modalidad, Trex estima el ahorro de esa muestra en USD
+según las tarifas del 22 de diciembre de 2026. El porcentaje
+de tokens reutilizados puede variar y no equivale al ahorro de la factura.
+
 ## Dictado en el chat
 
 En Windows, pulsa el micrófono de la caja del chat. El audio se transcribe

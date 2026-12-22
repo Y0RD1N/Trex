@@ -1,5 +1,5 @@
 import { describeTool, type ChatState } from "./chatState";
-import { sharedDeliveries } from "./chatWorkspace";
+import { sharedDeliveries, type MessageMatch } from "./chatWorkspace";
 import type { ChatTask } from "./chatTasks";
 import { sanitizeHandoffText } from "./handoff";
 import { splitAttachedFiles } from "./imageReferences";
@@ -10,6 +10,51 @@ import { matchProject, type BrainProject } from "./voiceBrain";
 
 const TURN_ITEMS = 80;
 const PROJECT_CHATS = 6;
+
+export async function searchVoiceChats(input: Record<string, unknown>, projects: {id:string;name:string}[],
+  search: (project: string, query: string) => Promise<MessageMatch[]>) {
+  const matches = projects.filter(p => p.name === input.project);
+  const query = typeof input.query === "string" ? input.query.trim() : "";
+  if (matches.length !== 1 || query.length < 2 || query.length > 100) return { error:"Indica el proyecto exacto y entre 2 y 100 caracteres de búsqueda." };
+  const project = matches[0];
+  const seen = new Set<string>();
+  const snippets = [];
+  for (const match of await search(project.id, query)) {
+    if (match.location.projectId !== project.id || !["user", "text", "assistant"].includes(match.role)) continue;
+    const snippet = excerpt(match.snippet, 240);
+    if (!snippet || seen.has(snippet)) continue;
+    seen.add(snippet);
+    snippets.push({ chat:excerpt(match.location.title, 100), autor:match.role === "user" ? "persona" : "agente", fragmento:snippet });
+    if (snippets.length === 6) break;
+  }
+  return { coincidencias:snippets };
+}
+
+/** Páginas bajo demanda. Nunca salen razonamiento, resultados crudos de herramientas,
+ * permisos, imágenes, metadatos del proceso ni texto privado del entorno. */
+export function voiceContextPage(items: ChatState["items"], view: "report" | "history", cursor = 0) {
+  if (!Number.isSafeInteger(cursor) || cursor < 0) return { error: "Cursor no válido." };
+  const pageSize = 4000;
+  let offset = cursor;
+  let text = "";
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    let visible: string;
+    if (item.kind === "text" && item.final && item.text.trim()) visible = sanitizeHandoffText(item.text);
+    else if (view === "history" && item.kind === "user") visible = sanitizeHandoffText(splitAttachedFiles(item.text).text);
+    else continue;
+    if (view === "history") visible = (item.kind === "user" ? "Persona · " : "Agente · ") + visible + "\n\n";
+    if (offset >= visible.length) offset -= visible.length;
+    else {
+      text += visible.slice(offset, offset + pageSize + 1 - text.length);
+      offset = 0;
+    }
+    if (view === "report" || text.length > pageSize) break;
+  }
+  if (!text) return { error: "No hay más texto disponible en el chat." };
+  const end = /[\uD800-\uDBFF]/.test(text.charAt(pageSize - 1)) ? pageSize - 1 : pageSize;
+  return { datos: text.slice(0, end), cursor: text.length > end ? cursor + end : null };
+}
 
 function excerpt(text: string, limit: number): string {
   const clean = sanitizeHandoffText(text).replace(/\s+/g, " ").trim();

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { load } from "./ts-loader.mjs";
 
-const { parseVisualPlan, mermaidPlan } = await load("planDiagram");
+const { parseVisualPlan, mermaidPlan, planDestinations } = await load("planDiagram");
 const { planMap } = await load("planMap");
 const { diagramFence } = await load("chatMarkdown");
 const doc = await readFile(new URL("../docs/planes-visuales.md", import.meta.url), "utf8");
@@ -68,6 +68,49 @@ test("recupera flujos de Mermaid sin perder las etiquetas ni las ramas", () => {
   for (const text of ["sequenceDiagram\nA->>B: Hello", "flowchart LR\nA-->B\nclassDef blue fill:#ccc",
     "flowchart LR\nsubgraph abc\nA-->B\nend", "flowchart LR\nA --> B\nC", "graph LR\nA --> B\nclick B callback",
     "graph LR\nA[<b>Otro</b>] --> B", "graph LR\nA -->"]) assert.equal(mermaidPlan(text), null, text);
+});
+
+test("el mapa de voz conserva las siete ramas del coordinador y el regreso desde cada agente", () => {
+  const plan = mermaidPlan(`flowchart TD
+    User["Tú"] <--> Live["Gemini Live 1 · HIGH"]
+    Live <--> Trex["Coordinador de Trex"]
+    Trex <--> Memory["Memoria y contexto"]
+    Trex <--> Projects["Proyectos y sesiones"]
+    Trex <--> Tasks["Seguimiento de tareas"]
+    Trex <--> Codex["Codex"]
+    Trex <--> Claude["Claude Code"]
+    Trex <--> Anti["Antigravity"]
+    Trex <--> Cli["Trex CLI"]`);
+  assert.equal(plan.steps.length, 10);
+  assert.equal(plan.links.length, 9);
+  assert.equal(plan.steps[2].label, "Coordinador de Trex");
+  assert.deepEqual(planDestinations(plan, 2).map(l => l.to), [1, 3, 4, 5, 6, 7, 8, 9]);
+  for (let i = 3; i < 10; i++) {
+    assert.deepEqual(planDestinations(plan, i), [{ from: i, to: 2, label: "", bidirectional: true }]);
+  }
+  assert.equal(planMap(plan, 815), null, "la vista con fichas conserva los destinos de un grafo denso");
+});
+
+test("conexiones mixtas, etiquetas, comentarios, grupos y varias sentencias por línea", () => {
+  const plan = mermaidPlan('%% Título\ngraph LR; A["Tú; yo"] <-->|Voz| B[Asistente]; B --> C & D; C & D --> E');
+  assert.deepEqual(plan.steps.map(s => s.label), ["Tú; yo", "Asistente", "C", "D", "E"]);
+  assert.deepEqual(planDestinations(plan, 1).map(l => [l.to, l.label]), [[0, "Voz"], [2, ""], [3, ""]]);
+  assert.deepEqual(planDestinations(plan, 4), []);
+  assert.deepEqual(planDestinations(plan, 3).map(l => l.to), [4]);
+  const small = mermaidPlan('flowchart TD\nTú<-->B -- fin --> C');
+  assert.equal(small.steps[0].label, "Tú");
+  for (const width of [300, 815]) {
+    const layout = planMap(small, width);
+    assert.deepEqual(layout.routes.map(route => route.arrow.split("M").length - 1), [2, 1]);
+    assert.equal(layout.routes[1].tag.label, "fin");
+  }
+});
+
+test("no se muestra un mapa parcial ni se omiten los límites cuando hay conexiones dobles", () => {
+  for (const body of ["A <--> A", "A <-->", "A <--> B &", "A --> B; C", "A --> B; click B callback",
+    "A <--> B\n%%{init: {}}%%", "A[<script>] <--> B", "A <--> B\n".repeat(33),
+    "A <--> " + Array.from({length: 16}, (_, i) => "N" + i).join(" & ")])
+    assert.equal(mermaidPlan("flowchart TD\n" + body), null, body);
 });
 
 test("las flechas y sus etiquetas se ajustan al ancho, sin recortar ni solapar las etapas", () => {

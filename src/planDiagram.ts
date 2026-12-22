@@ -11,13 +11,13 @@ export type PlanStep = {
   icon: PlanIcon;
   color: PlanColor;
 };
-export type PlanLink = { from: number; to: number; label: string };
+export type PlanLink = { from: number; to: number; label: string; bidirectional?: boolean };
 export type VisualPlan = { title: string; headline: string; steps: PlanStep[]; links: PlanLink[]; focus: number };
 const MAX_SOURCE = 20_000, MAX_STEPS = 16, MAX_LINKS = 32;
 
 /** Ayuda de presentación común a los cuatro agentes. No cambia el modo de trabajo. */
 export const PLAN_DIAGRAM_INSTRUCTIONS = [
-  "Visual plans: trex-map fence, JSON {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}.",
+  "Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}.",
   `2-${MAX_STEPS} steps, 1-based, default sequential.`,
 ].join(" ");
 
@@ -79,48 +79,74 @@ export function parseVisualPlan(source: string): VisualPlan | null {
   return { title, headline: text(input.headline) || title, steps, links, focus: stepNumber(input.focus, count) ? input.focus - 1 : 0 };
 }
 
-/**
- * Compatibilidad con flujos lineales y bifurcaciones sencillas del historial.
- * Solo se convierte si se entiende el bloque entero. Mermaid sigue siendo
- * responsable de estilos, subgrafos, otras formas de flecha y otros diagramas.
- */
+export function planDestinations(plan: VisualPlan, index: number): PlanLink[] {
+  return plan.links.flatMap(link => {
+    if (link.from === index) return [link];
+    if (link.bidirectional && link.to === index) return [{ ...link, from: index, to: link.from }];
+    return [];
+  });
+}
+
+/** Solo se convierte si se entiende el bloque entero. Los estilos, subgrafos
+ * y diagramas especializados conservan su representación Mermaid. */
 export function mermaidPlan(source: string): VisualPlan | null {
   if (source.length > MAX_SOURCE) return null;
-  const lines = source.trim().split(/\r?\n/);
-  const head = lines.shift()?.trim();
-  if (!head || !/^(?:flowchart|graph)\s+(?:TD|TB|LR|RL|BT)\s*;?$/i.test(head)) return null;
-  const nodes = new Map<string, { label: string; icon?: PlanIcon }>();
-  const edges: [string, string, string][] = [];
-  // No se descartan etiquetas ni se interpretan directivas HTML.
+  const lines = source.trim().split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^%%(?!\{)/.test(line));
+  const head = /^(?:flowchart|graph)\s+(?:TD|TB|LR|RL|BT)\s*(?:;|$)/i.exec(lines[0] ?? "");
+  if (!head) return null;
+  lines[0] = lines[0].slice(head[0].length).trim();
+  const ids = new Map<string, number>();
+  const nodes: { label: string; icon?: PlanIcon }[] = [];
+  const links: PlanLink[] = [];
+  // Leer los separadores solo fuera de las etiquetas. Una línea puede
+  // contener varias sentencias y cada extremo puede agrupar nodos con &.
   for (const raw of lines) {
-    let line = raw.trim().replace(/;$/, "").trim();
-    if (!line || line.startsWith("%%") && !line.startsWith("%%{")) continue;
-    let previous = "", label = "";
-    for (;;) {
-      const match = /^([a-zA-Z_]\w*(?:-\w+)*)\s*(?:\[([^\[\]]+)\]|\(([^()]+)\)|\{([^{}]+)\})?/.exec(line);
-      if (!match) return null;
-      const [, id, box, round, choice] = match;
-      const rawLabel = box ?? round ?? choice;
-      const value = rawLabel?.trim().replace(/^"([^"]*)"$/, "$1").replace(/<br\s*\/?>/gi, " ").trim();
-      if (rawLabel && (!value || /[<>`]/.test(value))) return null;
-      if (value || !nodes.has(id)) nodes.set(id, { label: value ?? id, icon: choice ? "decision" : undefined });
-      if (previous) edges.push([previous, id, label]);
-      if (nodes.size > MAX_STEPS || edges.length > MAX_LINKS) return null;
-      line = line.slice(match[0].length).trim();
-      if (!line) break;
-      const arrow = /^(?:-->\s*(?:\|([^|]+)\|)?|--\s+(.+?)\s+-->)/.exec(line);
+    let line = raw, label = "", bidirectional = false;
+    let previous: number[] = [];
+    while (line) {
+      const group: number[] = [];
+      for (;;) {
+        const match = /^([\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)*)\s*(?:\[("[^"]*"|[^\[\]]+)\]|\(("[^"]*"|[^()]+)\)|\{("[^"]*"|[^{}]+)\})?/u.exec(line);
+        if (!match) return null;
+        const [, id, box, round, choice] = match;
+        const rawLabel = box ?? round ?? choice;
+        const value = rawLabel?.trim().replace(/^"([^"]*)"$/, "$1").replace(/<br\s*\/?>/gi, " ").trim();
+        if (rawLabel && (!value || /[<>`]/.test(value))) return null;
+        const index = ids.get(id) ?? nodes.length;
+        if (index >= MAX_STEPS || group.includes(index)) return null;
+        if (value || !ids.has(id)) nodes[index] = { label: value ?? id, icon: choice ? "decision" : undefined };
+        ids.set(id, index);
+        group.push(index);
+        line = line.slice(match[0].length).trim();
+        if (!line.startsWith("&")) break;
+        line = line.slice(1).trim();
+      }
+      for (const from of previous) for (const to of group) {
+        if (from === to || links.length >= MAX_LINKS) return null;
+        links.push(bidirectional ? { from, to, label, bidirectional } : { from, to, label });
+      }
+      if (!line || line.startsWith(";")) {
+        previous = [];
+        line = line.slice(1).trim();
+        continue;
+      }
+      const arrow = /^<?(?:-->\s*(?:\|([^|]+)\|)?|--\s+(\S(?:.*?\S)?)\s+-->)/.exec(line);
       if (!arrow) return null;
       label = (arrow[1] ?? arrow[2] ?? "").trim().replace(/^"([^"]*)"$/, "$1");
-      previous = id;
+      bidirectional = arrow[0].startsWith("<");
+      previous = group;
       line = line.slice(arrow[0].length).trim();
+      if (!line) return null;
     }
   }
-  const ids = [...nodes.keys()];
-  if (!edges.length || ids.some(id => !edges.some(([a, b]) => id === a || id === b))) return null;
-  return parseVisualPlan(JSON.stringify({
-    title: "Diagrama de flujo", steps: [...nodes.values()],
-    links: edges.map(([a, b, label]) => [ids.indexOf(a) + 1, ids.indexOf(b) + 1, label]),
-  }));
+  const steps: PlanStep[] = [];
+  for (const [i, node] of nodes.entries()) {
+    const step = makeStep(node, i, nodes.length);
+    if (!step || !links.some(({ from, to }) => i === from || i === to)) return null;
+    steps.push(step);
+  }
+  const title = "Diagrama de flujo";
+  return links.length ? { title, headline: title, steps, links, focus: 0 } : null;
 }
 
 /** Un nivel por dependencia. Las vueltas no deben empujar el destino hacia delante. */

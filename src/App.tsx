@@ -124,7 +124,7 @@ import { requestUsagePanel } from "./accountUsageStore";
 import type { CliId, UpdateKind, UpdateNotice } from "./cliUpdates";
 import { useAgentUpdates } from "./hooks/useAgentUpdates";
 import { useChromeBridge } from "./hooks/useChromeBridge";
-import type { ChatJump, MessageMatch, WorkspaceSection } from "./chatWorkspace";
+import { searchHistory, searchWorkspace, type ChatJump, type MessageMatch, type WorkspaceSection } from "./chatWorkspace";
 // Ajustes, paleta y diálogos poco frecuentes: en su propio fragmento (ver lazyComponent).
 const SettingsPanel = lazyComponent(() => import("./components/SettingsPanel"));
 const CommandPalette = lazyComponent(() => import("./components/CommandPalette"));
@@ -930,7 +930,24 @@ function AppShell() {
   }, [openTab]);
   const activeVoiceChat = projectTabs.some(tab => tab.id === activeTabId && usesChatView(tab)) ? activeTabId : null;
   useVoiceCall({ projects: config?.projects ?? NO_PROJECTS, activeProjectId, activeSessionId: activeVoiceChat,
-    selectProject, openSession: openVoiceSession });
+    selectProject, openSession: openVoiceSession, notify: showToast,
+    profiles: () => {
+      const settings = configRef.current?.settings;
+      return settings ? profilesForInstallation(settings, trexInstalledRef.current)
+        .filter(p => p.provider !== "codex" || codexChatSupported(p.args))
+        .map(({ id, name, provider }) => ({ id, name, provider })) : [];
+    },
+    openAgent: (project, profile) => openTab(project, profile, undefined, undefined, undefined, undefined, undefined, undefined, true) ?? null,
+    searchChats: async (projectId, query) => {
+      const current = configRef.current;
+      const project = current?.projects.find(p => p.id === projectId);
+      if (!current || !project) return [];
+      const profiles = profilesForInstallation(current.settings, trexInstalledRef.current);
+      const [indexed, archived] = await Promise.all([searchWorkspace(query),
+        searchHistory(query, profiles, [project], current.settings.shell).catch(() => [])]);
+      return [...indexed, ...archived];
+    },
+  });
 
   // --- Lanzador de proyectos ------------------------------------------------------
 

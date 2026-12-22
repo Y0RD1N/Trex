@@ -5,7 +5,8 @@ import type { VoiceSection } from "../settingsNavigation";
  * Nace apagado. Todo se aplica al momento con los comandos de `voice.rs`; no forma
  * parte del borrador de Ajustes porque el motor de voz vive aparte de la configuración.
  */
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { clearTopics, configureVoice, lastUsage, subscribeVoice, topicCount, voiceOptions } from "../voiceMemory";
 import { listen } from "@tauri-apps/api/event";
 import { formatError } from "../api";
 import {
@@ -27,6 +28,39 @@ import SettingInfo from "./SettingInfo";
 
 /** Lo que dura la prueba de la esfera (escucha, piensa, habla y se despide), con margen. */
 const ORB_TEST_MS = 10_000;
+
+function LiveOptions() {
+  const prefs = useSyncExternalStore(subscribeVoice, voiceOptions);
+  const count = useSyncExternalStore(subscribeVoice, topicCount);
+  const usage = useSyncExternalStore(subscribeVoice, lastUsage);
+  const [error, setError] = useState(false);
+  const save = (action: () => void) => {
+    try { action(); setError(false); }
+    catch { setError(true); }
+  };
+  return <>
+    <label className="browser-settings-toggle"><span><strong>Coordinar agentes por voz</strong>
+      <small>Encarga tareas a varios chats o equipos y recibe avisos de progreso. Siguen trabajando al colgar.</small></span>
+      <input className="settings-switch" type="checkbox" role="switch" checked={prefs.coordinate}
+        onChange={e => save(() => configureVoice({ coordinate:e.currentTarget.checked }))} /></label>
+    {prefs.coordinate && <>
+      <label className="browser-settings-toggle"><span><strong>Recordar entre llamadas</strong>
+        <small>Guarda hasta 40 fragmentos locales durante 14 días. Gemini puede consultar recuerdos y buscar fragmentos de chats anteriores. Apagarlo borra los recuerdos.</small></span>
+        <input className="settings-switch" type="checkbox" role="switch" checked={prefs.remember}
+          onChange={e => save(() => configureVoice({ remember:e.currentTarget.checked }))} /></label>
+      {prefs.remember && count > 0 && <button type="button" className="btn btn-small" onClick={() => save(clearTopics)}>Borrar recuerdos ({count})</button>}
+    </>}
+    <label className="browser-settings-toggle"><span><strong>Reducir el contexto de llamadas largas</strong>
+      <small>Recorta el historial antiguo al llegar a 32.000 tokens y evita repetir capturas idénticas. Puede olvidar detalles anteriores.</small></span>
+      <input className="settings-switch" type="checkbox" role="switch" checked={prefs.compact}
+        onChange={e => save(() => configureVoice({ compact:e.currentTarget.checked }))} /></label>
+    <p className="browser-settings-note">La caché es automática. Google descuenta el 95 % de la tarifa de entrada solo en los tokens reutilizados.</p>
+    {usage && <p className="browser-settings-note">Último informe de Gemini · {usage.prompt.toLocaleString("es-PE")} tokens de entrada · {usage.cached === null
+      ? "caché sin informar" : `${usage.cached.toLocaleString("es-PE")} en caché${usage.prompt ? " (" + Math.round(100 * usage.cached / usage.prompt) + " %)" : ""}`} · {usage.output} de salida · {usage.thoughts} de razonamiento
+      {usage.savedUsd != null && usage.savedUsd > 0 && <> · Ahorro estimado en esta muestra de {usage.savedUsd.toLocaleString("es-PE", { maximumSignificantDigits: 3 })} USD</>}</p>}
+    {error && <p className="browser-settings-error" role="alert">No se pudo guardar el cambio en este equipo.</p>}
+  </>;
+}
 
 /**
  * Campo de una clave de API. La clave se escribe aquí y se guarda cifrada; después solo
@@ -202,7 +236,7 @@ export default function VoiceSettings({ page }: { page: VoiceSection }) {
         </label>
         <label className={status.mode === "live" ? "is-selected" : ""}>
           <input type="radio" name={`${id}-mode`} checked={status.mode === "live"} disabled={busy} onChange={() => void apply({ mode: "live" })} />
-          <span><strong>Tiempo real</strong><small>Gemini Live · de pago · fluido</small></span>
+          <span><strong>Tiempo real</strong><small>Gemini Live 1 · razonamiento alto</small></span>
         </label>
       </div>
       {status.mode === "live" && <>
@@ -214,7 +248,8 @@ export default function VoiceSettings({ page }: { page: VoiceSection }) {
           <input className="settings-switch" type="checkbox" role="switch" aria-label="Puedo interrumpirle" checked={status.bargeIn} disabled={busy}
             onChange={event => void apply({ bargeIn: event.currentTarget.checked })} /></label>
         {liveBlocker && <p className="browser-settings-note">{liveBlocker}</p>}
-        <p className="browser-settings-note">Tu voz se envía a Google durante la llamada, que se cierra sola tras 30 s de silencio.</p>
+        <LiveOptions />
+        <p className="browser-settings-note">Los ajustes de coordinación y contexto se aplican en la próxima llamada. Google recibe el audio y los datos que consultes. La llamada se cierra tras 30 s de inactividad.</p>
       </>}
     </div>}
 

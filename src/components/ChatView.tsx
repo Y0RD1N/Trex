@@ -122,6 +122,7 @@ export type ChatViewProps = ChatSessionOptions & {
   onOpenSubagent?: (memberId: string) => void;
   taskPlan?: ChatTask[];
   taskAuthor?: string;
+  voiceTeam?: import("../agentTeam").AgentTeam;
   tasksPaused?: boolean;
   emptyState?: ChatWelcomeContent;
   composerPlaceholder?: string;
@@ -1413,7 +1414,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // Sin ningún móvil conectado el puente no calcula nada (ver remoteBridge.ts).
   const remoteLock = workflowLocked ? "Un flujo de trabajo controla esta sesión ahora mismo." : handoffPending ? "Esta sesión tiene un traspaso pendiente." : null;
   const remoteQueues = (running || hasQueued) && (automatic || sendDuringWork !== "now" || interrupts);
-  const remoteSend = async (text: string, files: RemoteFile[]): Promise<void> => {
+  const remoteSend = async (text: string, files: RemoteFile[]): Promise<"queued" | "accepted"> => {
     if (remoteLock) throw new Error(remoteLock);
     if (!session.queue.ready) throw new Error("La cola de la sesión aún se está cargando. Prueba en unos segundos.");
     // Lo que sube el móvil ya está guardado en el PC: las imágenes se leen como en el escritorio
@@ -1428,7 +1429,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     if (remoteQueues) {
       if (running) queueWakeRef.current.armed = true;
       await delivery.enqueue(message, images, previews, "remote");
-      return;
+      return "queued";
     }
     stickRef.current = true;
     if (!titledRef.current) {
@@ -1441,6 +1442,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     const accepted = await session.send(withNotes(notes, message), images, previews, notes.length ? message : undefined);
     if (accepted === false) throw new Error("El asistente no aceptó el mensaje. Revísalo en el PC.");
     if (notes.length) coordination?.delivered(notes.map(note => note.id));
+    return "accepted";
   };
   useRemoteSession(sessionId, {
     summary: () => {
@@ -1455,8 +1457,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       dormant: state.process === "starting" && state.items.length === 0 && !!conversationId, locked: remoteLock }),
     voiceDetail: () => state.process === "starting" && !state.items.length && conversationId ? null
       : chatVoiceDetail(state, cwd, tasks, gitChanges.turns, sessionRequests),
+    voiceSnapshot: () => ({ state, ready: session.queue.ready, team: props.voiceTeam, pending: remoteNeed(pendingItem(state.items), cwd)?.kind }),
+    voiceSend: text => remoteSend(text, []),
     run: async action => {
-      if (action.kind === "send") return remoteSend(action.text, action.files);
+      if (action.kind === "send") { await remoteSend(action.text, action.files); return; }
       if (action.kind === "interrupt") {
         if (!running) throw new Error("La sesión ya no está trabajando.");
         stopResponse();
@@ -1467,7 +1471,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       if (remoteLock) throw new Error(remoteLock);
       answer(item, action.allowed, action.remember, action.choices ?? undefined);
     },
-  }, [state.items, state.pendingTurns, state.process, state.model, tasks, remoteQueues, session.queue.snapshot, props.sessionTitle, remoteLock, projectName]);
+  }, [state.items, state.pendingTurns, state.lastCompletion, state.process, state.model, tasks, remoteQueues, session.queue.snapshot, props.sessionTitle, remoteLock, projectName, props.voiceTeam?.phase]);
   useEffect(() => {
     // Al aparecer las primeras tareas el panel se abre solo si cabe junto al hilo; en un chat
     // más estrecho flotaría sobre la respuesta. El botón «Tareas» con su recuento sigue a la vista.

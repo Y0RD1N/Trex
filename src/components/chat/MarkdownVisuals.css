@@ -11,12 +11,10 @@
 }
 
 .chat-diagram-picture {
-  overflow: auto;
-  max-height: 28rem;
   padding: 1rem;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--bg-app) 64%, var(--bg-elevated));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
 }
 
 .chat-diagram-picture img {

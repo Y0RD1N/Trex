@@ -59,7 +59,8 @@ El asistente prepara un borrador en español. Solo la versión que apruebes se p
 - **Periódico** organiza el mismo plan en columnas. Las dos vistas comparten la etapa seleccionada. El dispositivo recuerda la última vista que elegiste para los siguientes planes.
 - Pulsa una etapa para consultar el detalle y sus destinos. Con el foco en una etapa, usa las flechas, Inicio o Fin. Pulsa **Ampliar el plan** para verlo aparte y Esc para volver.
 - Los botones sirven para navegar. Pulsar una ruta como «Apruebas» no autoriza al agente a ejecutar ninguna acción.
-- **Ver código del plan** muestra los datos originales. Los flujos sencillos de Mermaid conservan el acceso a su versión original. Los diagramas especializados siguen usando el visor habitual.
+- **Ver código del plan** muestra los datos originales. Los flujos de Mermaid compatibles también se abren en Mapa o Periódico, incluso si usan conexiones de ida y vuelta (`<-->`) o agrupan destinos con `&`. Pulsa **Ver original Mermaid** para consultar el dibujo y su código.
+- Los diagramas especializados y los flujos con elementos que el mapa no representa, como subgrafos o estilos propios, conservan el visor Mermaid con el tema de Trex.
 
 ## Formato para agentes y documentos Markdown
 

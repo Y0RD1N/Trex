@@ -10,13 +10,15 @@ import type { VoiceChatDetail, VoiceWorkTarget } from "./voiceContext";
 
 /** Lo que cuenta Rust de una llamada en curso (`voice://live`). */
 export type VoiceLiveEvent =
-  | { kind: "state"; state: "connecting" | "talking" | "ended"; reason?: string; error?: string }
+  | { kind: "state"; state: "connecting" | "talking" | "ended"; reason?: string; error?: string; call?: number; firstWords?: string }
+  | { kind: "usage"; prompt: number; cached: number | null; output: number; thoughts: number; savedUsd?: number | null }
+  | { kind: "notice" }
   | { kind: "heard"; text: string }
   | { kind: "said"; text: string }
   | { kind: "interrupted" }
   | { kind: "turn" };
 
-export type VoiceToolRequest = { id: string; name: string; args: unknown };
+export type VoiceToolRequest = { id: string; name: string; args: unknown; call: number };
 
 /**
  * Alias estables de sesión durante la conversación. «s2» sigue apuntando al mismo chat
@@ -53,6 +55,13 @@ export function liveSessions(
 }
 
 export type LiveToolDeps = Omit<BrainDeps, "sessionIds"> & {
+  coordination?: {
+    directory: () => Record<string, unknown>;
+    delegate: (tasks: unknown) => Record<string, unknown>;
+    read: (input: Record<string, unknown>) => Record<string, unknown>;
+    recall: (input: Record<string, unknown>) => Record<string, unknown>;
+    search: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
   activeProject: string | null;
   activeSession: string | null;
   sessions: () => BrainSession[];
@@ -73,6 +82,7 @@ const status = (deps: LiveToolDeps): ToolResult => ({
   proyecto_a_la_vista: deps.activeProject,
   sesion_a_la_vista: deps.activeSession,
   sesiones_abiertas: deps.sessions(),
+  ...deps.coordination?.directory(),
 });
 
 /** Ejecuta una herramienta pedida por el modelo. Nunca lanza: un fallo vuelve como `error` para que lo diga. */
@@ -80,6 +90,20 @@ export async function runLiveTool(name: string, args: unknown, deps: LiveToolDep
   try {
     const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
     if (name === "get_status") return status(deps);
+    if (name === "delegate_tasks") {
+      if (!deps.coordination) return { error: "La coordinación por voz está apagada." };
+      if (deps.reading()) return { error: "Este turno es de consulta. Hace falta otra instrucción." };
+      return deps.coordination.delegate(input.tasks);
+    }
+    if (name === "read_context" || name === "recall" || name === "search_chats") {
+      if (!deps.coordination) return { error: "La coordinación por voz está apagada." };
+      deps.markReading();
+      if (name === "search_chats") return await deps.coordination.search(input);
+      return name === "read_context" ? deps.coordination.read(input) : deps.coordination.recall(input);
+    }
+    if (deps.coordination && (name === "open_session" || name === "send_message")) {
+      return { error: "Usa delegate_tasks con el destino exacto." };
+    }
     if (name === "inspect_work") {
       deps.markReading();
       const [action] = parseBrainReply({ actions: [{ ...input, tool: name }] }).actions;

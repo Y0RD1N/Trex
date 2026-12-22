@@ -545,7 +545,7 @@ export default function AgentTeamView(props: Props) {
       const Runtime=member.agent.provider==="antigravity"?AntigravityRuntime:member.agent.provider==="claude"?ClaudeRuntime:member.agent.provider==="codex"?CodexRuntime:TrexRuntime;
       return <Runtime key={team.epoch+"-"+member.id} id={member.id} epoch={team.epoch} label={member.name+" · "+TEAM_ROLES[member.role].name} options={options} publish={publish} />;
     })}
-    {aggregate?<ChatPanel {...props} visible={props.visible && !subOpen} focused={props.focused && !subOpen} onOpenSubagent={openSubagent} provider={team.master.agent.provider} session={aggregate}
+    {aggregate?<ChatPanel {...props} voiceTeam={team} visible={props.visible && !subOpen} focused={props.focused && !subOpen} onOpenSubagent={openSubagent} provider={team.master.agent.provider} session={aggregate}
       controlSources={members.flatMap(member => {
         const session = sessions[member.id];
         return session ? [{ id: props.sessionId + "-" + member.id, title: member.name, session, stopGroup: "Pausar equipo" as const }] : [];

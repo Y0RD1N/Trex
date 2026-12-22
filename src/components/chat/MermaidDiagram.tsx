@@ -1,24 +1,29 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { getThemeMode, onThemeChange, type ThemeMode } from "../../theme";
 
 const MAX_SOURCE = 20_000;
 const MAX_EDGES = 200;
 
 let renderer: Promise<typeof import("mermaid").default> | undefined;
+let configuredTheme: ThemeMode | undefined;
 
-function loadMermaid() {
-  return renderer ??= import("mermaid").then(({ default: mermaid }) => {
+async function loadMermaid(theme: ThemeMode) {
+  const mermaid = await (renderer ??= import("mermaid").then(module => module.default));
+  if (configuredTheme !== theme) {
     mermaid.initialize({
       startOnLoad: false,
+      theme: theme === "dark" ? "dark" : "neutral",
       securityLevel: "sandbox",
       suppressErrorRendering: true,
       htmlLabels: false,
       maxTextSize: MAX_SOURCE,
       maxEdges: MAX_EDGES,
       secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "maxEdges", "suppressErrorRendering",
-        "htmlLabels", "dompurifyConfig", "themeCSS", "themeVariables", "layout", "flowchart"],
+        "htmlLabels", "dompurifyConfig", "theme", "themeCSS", "themeVariables", "layout", "flowchart"],
     });
-    return mermaid;
-  });
+    configuredTheme = theme;
+  }
+  return mermaid;
 }
 
 /** Mermaid's sandbox mode returns an iframe. Show only its SVG in the browser's image context. */
@@ -35,28 +40,29 @@ function diagramImage(rendered: string): string {
 
 export default function MermaidDiagram({ source, codeView }: { source: string; codeView: ReactNode }) {
   const id = useId();
-  const [rendered, setRendered] = useState<{ source: string; image: string | null } | null>(null);
+  const theme = useSyncExternalStore(onThemeChange, getThemeMode);
+  const [rendered, setRendered] = useState<{ source: string; theme: ThemeMode; image: string | null } | null>(null);
   useEffect(() => {
     let active = true;
     const render = async () => {
       if (!source.trim() || source.length > MAX_SOURCE) throw new Error("Invalid diagram size");
-      const mermaid = await loadMermaid();
+      const mermaid = await loadMermaid(theme);
       if (!active) return;
       const mount = document.createElement("div");
       mount.className = "mermaid-render-mount";
       document.body.append(mount);
       try {
         const { svg } = await mermaid.render("trex-mermaid-" + id.replace(/[^a-z0-9_-]/gi, ""), source, mount);
-        if (active) setRendered({ source, image: diagramImage(svg) });
+        if (active) setRendered({ source, theme, image: diagramImage(svg) });
       } finally {
         mount.remove();
       }
     };
-    void render().catch(() => { if (active) setRendered({ source, image: null }); });
+    void render().catch(() => { if (active) setRendered({ source, theme, image: null }); });
     return () => { active = false; };
-  }, [source, id]);
+  }, [source, id, theme]);
 
-  const current = rendered?.source === source ? rendered : null;
+  const current = rendered?.source === source && rendered.theme === theme ? rendered : null;
   return <div className="chat-diagram">
     {current?.image ? <div className="chat-diagram-picture"><img src={current.image} alt="Diagrama Mermaid" /></div>
       : current ? <p role="status">No se pudo dibujar el diagrama.</p> : <p role="status">Dibujando diagrama…</p>}

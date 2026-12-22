@@ -11,6 +11,7 @@ deps["../apps"] = { ...(await load("apps")), appsWanted: () => [], appsServer: a
 deps["../memory"] = (memory => ({ ...memory, loadMemory: async () => memory.MEMORY_OFF, loadedMemory: () => memory.MEMORY_OFF, syncMemorySoon: () => {} }))(await load("memory"));
 const { AcpConnection } = deps["../acpProtocol"];
 const { INBOX_WAKE } = deps["../messageQueue"];
+const { PLAN_DIAGRAM_INSTRUCTIONS } = await load("planDiagram");
 const compiled = ts.transpileModule(await readFile(new URL("../src/hooks/useAntigravityChat.ts", import.meta.url), "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 const compile = new Function("require", "exports", compiled);
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -295,6 +296,7 @@ test("the trex context is sent with the first prompt of each ACP session, not wi
   await h.session.send("Segundo", [], []); await h.complete();
   assert.deepEqual(contextPrompts(h), [true, false]);
   const context = h.writes.find(w => w.method === "session/prompt").params.prompt[0].text;
+  assert.ok(context.includes(PLAN_DIAGRAM_INSTRUCTIONS), "Antigravity receives the shared plan and flow instructions");
   assert.equal(context.split("trex-map").length, 2, "the plan diagram format is advertised once");
   assert.equal(context.split("offline without JS").length, 2, "mockup guidance is included once");
   await h.session.start(); await h.session.send("Tras reconectar", [], []); await h.complete();
