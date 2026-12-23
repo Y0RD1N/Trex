@@ -64,7 +64,7 @@ import { lazyComponent } from "./lazyComponent";
 import { NativeSubagentView, type SubagentSelection } from "./components/NativeSubagents";
 import Sidebar from "./components/Sidebar";
 import TerminalTabs from "./components/TerminalTabs";
-import TerminalView from "./components/TerminalView";
+import type { TerminalViewProps } from "./components/TerminalView";
 import ChatView, { type ChatViewProps } from "./components/ChatView";
 import AgentRoomView from "./components/AgentRoomView";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -135,6 +135,20 @@ const AgentWorkflowDialog = lazyComponent(() => import("./components/AgentWorkfl
 const ProjectLauncher = lazyComponent(() => import("./components/ProjectLauncher"));
 // Solo con las preguntas entre proyectos encendidas (Ajustes → Proyectos); apagadas, ni se descarga.
 const ProjectRequestsHost = lazy(() => import("./components/ProjectRequestsHost"));
+const TerminalView = lazy(() => import("./components/TerminalView"));
+
+// El PTY ya esperaba a la primera visita. Carga también xterm entonces y
+// conserva la terminal al cambiar de pestaña, incluso en una vista dividida.
+function TerminalTab(props: TerminalViewProps) {
+  const opened = useRef(false);
+  if (props.visible) opened.current = true;
+  if (!opened.current) return null;
+  return <ErrorBoundary scope="view">
+    <Suspense fallback={<span className="loader" role="status" aria-label="Abriendo terminal" />}>
+      <TerminalView {...props} />
+    </Suspense>
+  </ErrorBoundary>;
+}
 
 /** Información de Claude usada cuando la detección no puede ejecutarse. */
 const CLAUDE_INFO_FALLBACK: ClaudeInfo = {
@@ -239,8 +253,8 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
     let current = true;
-    void invoke<{ installed: boolean }>("trex_cli_status").then(status => {
-      if (current) { trexInstalledRef.current = status?.installed === true; setTrexInstalled(status?.installed === true); }
+    void invoke<boolean>("trex_cli_installed").then(installed => {
+      if (current) { trexInstalledRef.current = installed; setTrexInstalled(installed); }
     }).catch(() => { if (current) { trexInstalledRef.current = false; setTrexInstalled(false); } })
       .finally(() => { if (current) setTrexChecked(true); });
     return () => { current = false; };
@@ -2123,7 +2137,7 @@ function AppShell() {
                     onMessage={showToast}
                     onOpenProjectAnswer={openProjectAnswer}
                     onOpenSession={openSession}
-                  /> : <TerminalView
+                  /> : <TerminalTab
                     sessionId={tab.id}
                     cwd={project.path}
                     command={tab.command}

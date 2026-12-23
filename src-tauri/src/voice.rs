@@ -410,8 +410,11 @@ fn load_runtime_from(dir: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
-    static LOADED: AtomicBool = AtomicBool::new(false);
-    if LOADED.load(Ordering::SeqCst) { return true; }
+    // La escucha y una primera lectura en voz alta pueden arrancar a la vez.
+    // Solo los hilos de voz esperan a que termine la comprobación.
+    static LOADED: Mutex<bool> = Mutex::new(false);
+    let mut loaded = lock(&LOADED);
+    if *loaded { return true; }
     if !runtime_installed(dir) { return false; }
     if !RUNTIME_FILES.iter().all(|file| digest_file(&dir.join(file.name)).is_ok_and(|digest| digest == file.sha256)) { return false; }
     // Primero onnxruntime: la otra biblioteca la importa por nombre y encuentra la ya cargada.
@@ -419,7 +422,7 @@ fn load_runtime_from(dir: &Path) -> bool {
         let path: Vec<u16> = dir.join(name).as_os_str().encode_wide().chain(std::iter::once(0)).collect();
         if unsafe { LoadLibraryExW(PCWSTR(path.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH) }.is_err() { return false; }
     }
-    LOADED.store(true, Ordering::SeqCst);
+    *loaded = true;
     true
 }
 
@@ -488,10 +491,6 @@ fn start_locked(state: &VoiceState) {
             *lock(&inner.error) = Some("Faltan los modelos de voz: descárgalos para empezar a escuchar.".into());
             return;
         };
-        if !load_runtime(&inner) {
-            *lock(&inner.error) = Some("Falta el componente de reconocimiento de voz: descárgalo con los modelos en Ajustes › Voz.".into());
-            return;
-        }
         let generation = inner.generation.load(Ordering::SeqCst);
         inner.set_phase("loading");
         let spawned = std::thread::Builder::new().name("trex-voice".into()).spawn({
@@ -792,6 +791,12 @@ mod engine {
         let mut live: Option<LiveLink> = None;
         let alive = || inner.generation.load(Ordering::SeqCst) == generation;
 
+        // Leer y verificar las DLL de voz puede tardar en frío. Aquí ya estamos
+        // en trex-voice, fuera del inicio de la ventana y de engine_control.
+        if !super::load_runtime(inner) {
+            return Err("Falta el componente de reconocimiento de voz: descárgalo con los modelos en Ajustes › Voz.".into());
+        }
+        if !alive() { return Ok(()); }
         let vad = speech_detector(models)?;
 
         if !alive() { return Ok(()); }
@@ -1366,8 +1371,9 @@ fn status_of(state: &VoiceState) -> VoiceStatus {
 // --- Comandos Tauri -------------------------------------------------------------------
 
 #[tauri::command]
-pub fn voice_status(state: State<'_, VoiceState>) -> VoiceStatus {
-    status_of(state.inner())
+pub async fn voice_status(state: State<'_, VoiceState>) -> Result<VoiceStatus, String> {
+    let state = state.inner().clone();
+    crate::blocking(move || Ok(status_of(&state))).await
 }
 
 #[derive(Deserialize)]

@@ -330,7 +330,7 @@ async fn detect_codex() -> Result<ClaudeInfo, String> {
 
 #[tauri::command]
 async fn app_info(app: AppHandle) -> Result<AppInfo, String> {
-    let (default_shell_name, options) = shell_options();
+    let (default_shell_name, options) = blocking(|| Ok(shell_options())).await?;
     Ok(AppInfo {
         platform: if is_windows() {
             "windows".into()
@@ -488,6 +488,7 @@ pub fn run() {
             antigravity::antigravity_update_status,
             integrations::integration_dependencies,
             integrations::github_connection_status,
+            trex_cli::trex_cli_installed,
             trex_cli::trex_cli_status,
             trex_cli::trex_desktop_mcp_config,
             trex_cli::trex_apps_mcp_config,

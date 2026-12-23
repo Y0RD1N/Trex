@@ -252,7 +252,7 @@ function storeSide(sessionId: string, tab: SideTab | null): void {
   } catch { /* sin almacenamiento: se recuerda mientras el chat siga abierto */ }
 }
 
-export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordination?: Coordination }) {
+export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordination?: Coordination; deferView?: boolean }) {
   const { session, sessionId, cwd, projectName, conversationId, settings, visible, focused } = props;
   const { state, provider } = session;
   const [previousPullRequestChat, setPreviousPullRequestChat] = useState<string | null>(null);
@@ -372,21 +372,24 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // Los chats restaurados siguen escuchando la cola, el remoto y los demás
+  // agentes. Solo la vista y sus observadores esperan a la primera visita.
+  const shownItemsRef = useRef<ChatItem[] | null>(null);
+  if (visible) shownItemsRef.current = state.items;
+  const viewReady = !props.deferView || shownItemsRef.current !== null;
   // Sin preferencia guardada, las tareas se abren solas solo si caben junto al hilo: en un chat
   // de ancho medio o estrecho el panel flotaría sobre las respuestas y taparía parte del texto.
   // No se guarda como decisión del usuario: el mismo chat, abierto luego con más espacio, las abre.
   useLayoutEffect(() => {
-    if (sideTab !== "tasks" || storedSide(sessionId)) return;
+    if (!viewReady || sideTab !== "tasks" || storedSide(sessionId)) return;
     if ((rootRef.current?.clientWidth ?? Infinity) > SIDE_DOCK_MIN_WIDTH) return;
     storedSideRef.current = null;
     setSideTab(null);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- solo al montar el chat
+  }, [viewReady]); // eslint-disable-line react-hooks/exhaustive-deps -- solo al montar la vista
   const composerRef = useRef<HTMLDivElement | null>(null);
 
   // Una pestaña oculta no repinta su hilo: conserva lo último que se vio y se
   // pone al día al mostrarse. Las que nunca se abrieron no pintan su historial.
-  const shownItemsRef = useRef<ChatItem[] | null>(null);
-  if (visible) shownItemsRef.current = state.items;
   const threadItems = shownItemsRef.current ?? NO_ITEMS;
   // Datos derivados que no son urgentes (tareas, preguntas en texto): se calculan
   // con prioridad baja para que el streaming y la escritura no esperen por ellos.
@@ -492,7 +495,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     observer.observe(thread);
     observer.observe(scroller);
     return () => observer.disconnect();
-  }, []);
+  }, [viewReady]);
 
   // El alto reservado también limita el panel de uso en ventanas estrechas.
   // Escribirlo fuera de la entrega de ResizeObserver evita volver a medir
@@ -519,7 +522,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [viewReady]);
 
   // Deja un píxel para el redondeo de fuentes y del escalado de Windows.
   const resizeInput = useStableCallback((): void => {
@@ -1688,6 +1691,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const openUsage = useRef<() => void>(null);
   const git = useMemo(() => branch ? { cwd, branch, busy: running || submittingEdit, visible,
     onChange: setBranch, onMessage: relayMessage } : undefined, [branch, cwd, running, submittingEdit, visible, relayMessage]);
+  if (!viewReady) return null;
   const locked = !!question || workflowLocked || submittingEdit || queueSaving || handoffPending;
   const hasDraft = !!draft.trim() || attachments.length > 0 || docs.length > 0;
   const dictating = dictation.active || dictation.starting || dictation.finishing;
@@ -2103,7 +2107,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         closeHelp={() => { setPeerHelp(false); peerHelpButton.current?.focus(); }} />}
       {memoryOpen && <MemoryPanel panelId={`memory-${sessionId}`} project={cwd} onClose={() => closeSide(memoryToggle)} />}
       {activeSide === "lab" && <Suspense fallback={<span role="status">Abriendo panel…</span>}>
-        <BrowserLab key={sessionId} session={sessionId} projectId={props.projectId} agent={agent.product} visible={visible} />
+        <BrowserLab key={sessionId} session={sessionId} projectId={props.projectId} provider={provider} visible={visible} />
       </Suspense>}
       {gitAvailable && <GitPanel key={cwd} panelId={`git-${sessionId}`} cwd={cwd} branch={branch} busy={running || submittingEdit} open={gitOpen} visible={visible && gitOpen}
         pullRequests={pullRequests} projectRoot={props.projectRoot} projectWorktrees={props.projectWorktrees}
@@ -2121,7 +2125,7 @@ const chatLabel = (input: ChatViewProps): string =>
 function CoordinatedPanel({ session, ...props }: ChatViewProps & { session: ChatSession; historyReadOnly?: boolean }) {
   const coordination = useCoordination(session, { id: props.queueId ?? props.sessionId, project: props.cwd, label: chatLabel(props), autoReply: true });
   return <>
-    <ChatPanel {...props} session={session} coordination={coordination} />
+    <ChatPanel {...props} session={session} coordination={coordination} deferView />
     {!props.workflow && <PeerReply key={coordination.session} coordination={coordination} parent={session} options={props} />}
   </>;
 }

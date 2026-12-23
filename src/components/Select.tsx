@@ -6,6 +6,7 @@ import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 export type SelectOption = {
   value: string;
   label: string;
+  title?: string;
   description?: string;
   icon?: ReactNode;
   group?: string;
@@ -73,7 +74,7 @@ export default function Select({ value, options, onChange, placeholder = "Elegir
         {option.group && (index === 0 || options[index - 1].group !== option.group) &&
           <div className={`select-group-label${index ? " separated" : ""}`}>{option.group}</div>}
         <button type="button" role="menuitemradio" aria-checked={value === option.value} disabled={option.disabled}
-          tabIndex={-1} className="context-item select-option" onClick={() => choose(option)}>
+          tabIndex={-1} title={option.title} className="context-item select-option" onClick={() => choose(option)}>
           {hasIcons && <span className="select-icon" aria-hidden="true">{option.icon}</span>}
           <span className="select-option-text"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span>
           <span className="select-check" aria-hidden="true">{value === option.value && <CheckIcon size={15} />}</span>

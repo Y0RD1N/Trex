@@ -3,14 +3,35 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 const cache = new Map<string, Promise<string | null>>();
+const waiting: (() => void)[] = [];
+let active = 0;
+
+// Cada búsqueda puede recorrer varios paquetes. Da prioridad al primer
+// fotograma y evita abrir un hilo de disco por cada proyecto al mismo tiempo.
+function nextIcon(): void {
+  if (active >= 2 || !waiting.length) return;
+  active++;
+  const start = waiting.shift()!;
+  if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 500 });
+  else window.setTimeout(start, 0);
+}
+
+function loadIcon(path: string): Promise<string | null> {
+  return new Promise(resolve => {
+    waiting.push(async () => {
+      try { resolve(await invoke<string | null>("project_icon", { path })); }
+      catch { resolve(null); }
+      finally { active--; nextIcon(); }
+    });
+    nextIcon();
+  });
+}
 
 /** Se busca una vez por ruta mientras la app está abierta. */
 export function projectIcon(path: string): Promise<string | null> {
   let pending = cache.get(path);
   if (!pending) {
-    pending = isTauri()
-      ? invoke<string | null>("project_icon", { path }).catch(() => null)
-      : Promise.resolve(null);
+    pending = isTauri() ? loadIcon(path) : Promise.resolve(null);
     cache.set(path, pending);
   }
   return pending;

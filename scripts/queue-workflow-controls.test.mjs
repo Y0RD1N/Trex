@@ -856,7 +856,7 @@ test("an inherited chat is delivered only to the role that does not resume it", 
 // --- Conversación entre sesiones: el chat libre se despierta para contestar ---------------
 const peerCoordination = dependencies["../coordination"];
 let peerProjects = 0;
-function peerHarness(t, { state = {}, notes = [], workflow } = {}) {
+function peerHarness(t, { state = {}, notes = [], workflow, deferView = false } = {}) {
   const env = environment(), panelHost = host(t), sends = [], delivered = [], announced = [];
   const { ChatPanel } = panelModule(env, { "../api": { ...api, gitBranch: async () => null } });
   const project = `D:/peers/${++peerProjects}`;
@@ -866,7 +866,7 @@ function peerHarness(t, { state = {}, notes = [], workflow } = {}) {
     sendNow: forbidden("sendNow"), edit: forbidden("edit"), reset: forbidden("reset"), notice: forbidden("notice"), refreshSkills: forbidden("skills") };
   const coordination = { session: "me", project, board, pending: async () => [], delivered: ids => delivered.push(ids),
     announce: (note, text) => announced.push({ id: note.id, text }) };
-  const props = { ...baseProps(), provider: "codex", session, coordination, ...(workflow ? { workflow } : {}) };
+  const props = { ...baseProps(), provider: "codex", session, coordination, deferView, ...(workflow ? { workflow } : {}) };
   const h = { sends, delivered, announced, project, props,
     render: () => panelHost.render(() => ChatPanel(h.props)),
     set(next) { h.props = { ...h.props, session: { ...h.props.session, state: { ...h.props.session.state, ...next } } }; return h.render(); },
@@ -877,6 +877,22 @@ function peerHarness(t, { state = {}, notes = [], workflow } = {}) {
 }
 const peerNote = (id, kind = "message", text = "¿Puedo tocar src/api.ts?") =>
   ({ id, to: "me", from: "other", fromLabel: "Codex · API", kind, path: null, text: kind === "message" ? `Hace 1 min · mensaje de «Codex · API»: ${text}` : `Hace 1 min · ${text}`, at: 1 });
+
+test("a restored chat receives background work before first paint and keeps its composer after switching", async t => {
+  const h = peerHarness(t, { notes: [peerNote("background")], deferView: true });
+  assert.equal(h.render(), null);
+  await flush();
+  assert.equal(h.sends.length, 1);
+  h.props.visible = true;
+  const textarea = tree => find(tree, node => node.type === "textarea").props;
+  textarea(h.render()).onChange({ target: { value: "Borrador", selectionStart: 8 } });
+  h.props.visible = false;
+  assert.equal(textarea(h.render()).value, "Borrador");
+  h.props.visible = true;
+  assert.equal(textarea(h.render()).value, "Borrador");
+  await flush();
+  assert.equal(h.sends.length, 1);
+});
 
 test("a message from another session wakes the idle chat once, shown as that session's message", async t => {
   const notes = [peerNote("n1"), peerNote("c1", "conflict", "«Codex · API» editó src/a.ts")];

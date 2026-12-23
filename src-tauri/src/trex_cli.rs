@@ -263,6 +263,13 @@ fn parse_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String>
     serde_json::from_slice(bytes).map_err(|_| "Trex CLI devolvió una respuesta no válida.".into())
 }
 
+/// La restauración solo necesita saber si puede usar los perfiles de Trex.
+/// La consulta de versión lanza otro proceso y se reserva para Ajustes.
+#[tauri::command]
+pub async fn trex_cli_installed() -> Result<bool, String> {
+    crate::blocking(|| Ok(installed_cli_path().is_ok())).await
+}
+
 #[tauri::command]
 pub async fn trex_cli_status() -> Result<CliStatus, String> {
     crate::blocking(|| {

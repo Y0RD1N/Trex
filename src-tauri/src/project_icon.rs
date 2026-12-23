@@ -143,7 +143,11 @@ fn find_in(base: &Path) -> Option<String> {
         .or_else(|| {
             FOLDERS
                 .iter()
-                .flat_map(|folder| NAMES.iter().map(move |name| base.join(folder).join(name)))
+                .map(|folder| base.join(folder))
+                // En especial en monorepos, evita probar doce archivos por
+                // cada directorio ausente durante la restauración.
+                .filter(|folder| folder.is_dir())
+                .flat_map(|folder| NAMES.iter().map(move |name| folder.join(name)))
                 .find_map(|path| data_url(&path))
         })
 }
@@ -217,6 +221,11 @@ mod tests {
         std::fs::create_dir_all(mono.join("apps/desktop/src-tauri/icons")).unwrap();
         std::fs::write(mono.join("apps/desktop/src-tauri/icons/32x32.png"), b"\x89PNG\r\n\x1a\n0000").unwrap();
         assert!(find_project_icon(&mono).unwrap().starts_with("data:image/png;base64,"));
+
+        let assets = root.join("nested/src/assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("logo.svg"), SVG).unwrap();
+        assert!(find_project_icon(&root.join("nested")).unwrap().starts_with("data:image/svg+xml;base64,"));
 
         // Un archivo con nombre de logo que no es una imagen no cuenta.
         let plain = root.join("plain");

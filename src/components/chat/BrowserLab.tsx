@@ -4,10 +4,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { browserBridgeConfigure, browserBridgeStatus, formatError, type BrowserBridgeStatus } from "../../api";
 import { projectChatsStore } from "../../projectRequests";
+import type { AgentProvider } from "../../types";
+import AgentIcon from "../AgentIcon";
+import Select from "../Select";
 import { ArrowRightIcon, CheckIcon, CloseIcon, GlobeIcon, MaximizeIcon, MinimizeIcon, PlusIcon, RefreshIcon, ShieldIcon, StopIcon } from "../Icons";
 import "./BrowserLab.css";
 
-type Props = { session: string; agent: string; projectId?: string | null; visible: boolean };
+type Props = { session: string; provider: AgentProvider; projectId?: string | null; visible: boolean };
 type Args = Record<string, unknown>;
 type Tab = { id: string; url: string; title: string };
 type Step = { id: number; op: string; label: string; ms: number; ok: boolean; error?: string };
@@ -19,7 +22,7 @@ type Frame = { running: false } | {
 };
 const sections = ["Pruebas", "Consola", "Red", "Capturas"] as const;
 type Section = typeof sections[number];
-const names: Record<string, string> = { antigravity: "Antigravity", claude: "Claude Code", codex: "Codex", trex: "Trex CLI" };
+const names: Record<AgentProvider, string> = { antigravity: "Antigravity", claude: "Claude Code", codex: "Codex", trex: "Trex CLI" };
 const keys = ["Enter", "Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
 const request = <T,>(session: string, op: string, args: Args = {}) => invoke<T>("browser_lab", { session, op, args });
 function point(event: MouseEvent<HTMLImageElement>, mobile: boolean) {
@@ -34,20 +37,23 @@ function SymbolIcon({ icon }: { icon: "camera" | "desktop" | "mobile" | "compare
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={paths[icon]} /></svg>;
 }
 
-export default function BrowserLab({ session, projectId, agent, visible }: Props) {
+function sessionOption(value: string, provider: AgentProvider, text: string) {
+  const label = text.trim().replace(/^(?:\[Imagen \d+\]\s*)+/i, "").replace(/\s+/g, " ") || "Chat sin título";
+  return { value, label, description: names[provider], title: `${names[provider]} · ${label}`, icon: <AgentIcon kind={provider} /> };
+}
+
+export default function BrowserLab({ session, projectId, provider, visible }: Props) {
   const chats = useSyncExternalStore(projectChatsStore.subscribe, projectChatsStore.get);
-  const [selected, setSelected] = useState(session);
+  const [selected, setSelected] = useState<string | null>(null);
   const [wide, setWide] = useState(false);
-  const peers = chats.filter(c => !!projectId && c.projectId === projectId && c.session !== session);
-  const other = peers.find(c => c.session === selected);
-  const current = other?.session ?? session;
-  const owner = other ? names[other.provider] ?? other.provider : agent;
+  const options = [sessionOption(session, provider, "Este chat"), ...chats
+    .filter(c => !!projectId && c.projectId === projectId && c.session !== session)
+    .map(c => sessionOption(c.session, c.provider, c.label))];
+  const current = options.find(option => option.value === selected) ?? options[0];
   return <section className="trex-lab" id={`lab-${session}`} aria-label="Navegador de pruebas" data-wide={wide}>
-    <LabSession key={current} session={current} visible={visible} owner={owner} controls={<>
-      <select title="Sesiones de prueba de este proyecto" aria-label="Sesión de pruebas" value={current} onChange={e => setSelected(e.target.value)}>
-        <option value={session}>{agent} · Este chat</option>
-        {peers.map(c => <option value={c.session} key={c.session}>{names[c.provider]} · {c.label}</option>)}
-      </select>
+    <LabSession key={current.value} session={current.value} visible={visible} owner={current.description} controls={<>
+      <Select className="lab-session" menuClassName="lab-session-menu" align="end" autoFocus={selected === current.value}
+        aria-label="Sesión de pruebas" title={current.title} value={current.value} options={options} onChange={setSelected} />
       <button title={wide ? "Volver al chat" : "Ampliar navegador"} aria-label={wide ? "Volver al chat" : "Ampliar navegador"} onClick={() => setWide(!wide)}>{wide ? <MinimizeIcon /> : <MaximizeIcon />}</button>
     </>} />
   </section>;
