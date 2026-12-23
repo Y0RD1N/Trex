@@ -110,8 +110,9 @@ export type VoiceIndicatorKind = "idle" | "hearing" | "working" | "speaking" | "
 
 export function voiceIndicator(
   phase: VoicePhase,
-  call: { thinking: boolean; live: { state: "connecting" | "talking" } | null },
+  call: { thinking: boolean; live: { state: "connecting" | "reconnecting" | "talking" } | null },
 ): { kind: VoiceIndicatorKind; label: string } {
+  if (call.live?.state === "reconnecting") return { kind: "live", label: "Reconectando la llamada… · clic para colgar" };
   if (call.live) return { kind: "live", label: call.live.state === "connecting" ? "Conectando la llamada…" : "En llamada · clic para colgar" };
   if (phase === "live") return { kind: "live", label: "En llamada · clic para colgar" };
   if (phase === "dictating") return { kind: "dictating", label: "Dictando" };

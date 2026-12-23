@@ -6,7 +6,7 @@ import { useChatPullRequests } from "../hooks/useChatPullRequests";
 import type { ProjectWorktrees } from "../hooks/useWorktrees";
 import { parseEditConflict } from "../editConflict";
 import PatchConflict from "./chat/PatchConflict";
-import { BranchIcon, MemoryIcon } from "./Icons";
+import { BranchIcon, GlobeIcon, MemoryIcon } from "./Icons";
 /**
  * ChatView: sesión de Claude Code o de Codex como conversación.
  *
@@ -17,7 +17,7 @@ import { BranchIcon, MemoryIcon } from "./Icons";
  * display:none, así que el proceso y el hilo se conservan al cambiar de sesión.
  */
 import { createPortal } from "react-dom";
-import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { formatError, gitBranch, listProjectFiles, readClipboard } from "../api";
 import { MAX_IMAGES, prepareImage, readClipboardImage, readImageFile, type ChatAttachment } from "../chatImages";
@@ -111,6 +111,8 @@ import {
 import { useIncomingChanges } from "../hooks/useIncomingChanges";
 import { useIncomingMessages, useProjectOrphans, useSessionRequests } from "../hooks/useSessionRequests";
 import { syncChromeMode } from "../browserConnection";
+
+const BrowserLab = lazy(() => import("./chat/BrowserLab"));
 
 export type ChatViewProps = ChatSessionOptions & {
   toolbar?: ReactNode;
@@ -219,7 +221,7 @@ const THREAD_STEP = 80;
 const NO_ITEMS: ChatItem[] = [];
 
 /** Pestañas del panel lateral: equipo, uso, tareas, sesiones del proyecto y Git comparten un solo panel. */
-type SideTab = "team" | "usage" | "tasks" | "peers" | "git" | "memory";
+type SideTab = "team" | "usage" | "tasks" | "peers" | "git" | "memory" | "lab";
 /** Atajos de la caja de mensaje: los mismos disparadores que abren las sugerencias. */
 const COMPOSER_HINTS = [
   { char: "/", label: "Comandos", icon: <TerminalIcon /> },
@@ -234,7 +236,7 @@ const SIDE_DOCK_MIN_WIDTH = 760;
 function storedSide(sessionId: string): SideTab | "closed" | undefined {
   try {
     const value = (JSON.parse(window.localStorage?.getItem(SIDE_STORE) ?? "{}") as Record<string, unknown>)[sessionId];
-    return value === "team" || value === "usage" || value === "tasks" || value === "peers" || value === "git" || value === "closed" ? value : undefined;
+    return value === "team" || value === "usage" || value === "tasks" || value === "peers" || value === "git" || value === "lab" || value === "closed" ? value : undefined;
   } catch { return undefined; }
 }
 function storeSide(sessionId: string, tab: SideTab | null): void {
@@ -293,6 +295,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const peerHelpButton = useRef<HTMLButtonElement>(null);
   const peersToggle = useRef<HTMLButtonElement>(null);
   const memoryToggle = useRef<HTMLButtonElement>(null);
+  const labToggle = useRef<HTMLButtonElement>(null);
   const teamToggle = useRef<HTMLButtonElement>(null);
   const usageToggle = useRef<HTMLButtonElement>(null);
   // «Ver uso» desde la paleta o el menú: lo abre el chat a la vista, primero el que tiene el foco.
@@ -1646,7 +1649,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const tasksOpen = activeSide === "tasks", gitOpen = activeSide === "git", usageOpen = activeSide === "usage", peersOpen = activeSide === "peers", memoryOpen = activeSide === "memory";
   const tasksDone = tasks.filter(task => task.status === "completed").length;
   const sideToggle = (tab: SideTab): { current: HTMLButtonElement | null } =>
-    tab === "team" ? teamToggle : tab === "git" ? gitToggle : tab === "usage" ? usageToggle : tab === "peers" ? peersToggle : tab === "memory" ? memoryToggle : taskToggle;
+    tab === "lab" ? labToggle : tab === "team" ? teamToggle : tab === "git" ? gitToggle : tab === "usage" ? usageToggle : tab === "peers" ? peersToggle : tab === "memory" ? memoryToggle : taskToggle;
   const sideTip = (tab: SideTab, text: string): string => activeSide !== tab ? text : "Contraer panel · Esc";
   const header = visible && !activeSide ? props.chatToolsHost : null;
   // Al pasar de la cabecera al panel (y de vuelta) se montan botones nuevos.
@@ -1777,6 +1780,10 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         data-tip={sideTip("memory", "Memoria · lo que recuerdan todos los agentes")} aria-expanded={memoryOpen} aria-controls={memoryOpen ? `memory-${sessionId}` : undefined}
         onClick={() => toggleSide("memory")}>
         <MemoryIcon size={18} /><span className="chat-side-label">Memoria</span></button>
+      <button ref={labToggle} type="button" className="chat-task-toggle tip-below" aria-label="Navegador de pruebas"
+        data-tip={sideTip("lab", "Navegador de pruebas · Chromium aislado")} aria-expanded={activeSide === "lab"}
+        aria-controls={activeSide === "lab" ? `lab-${sessionId}` : undefined} onClick={() => toggleSide("lab")}>
+        <GlobeIcon size={18} /><span className="chat-side-label">Navegador</span></button>
       {activeSide && <button type="button" className="chat-side-fold tip-below" aria-label="Contraer barra"
         data-tip="Contraer barra · Esc" onClick={() => closeSide(sideToggle(activeSide))}>
         <CollapseRightIcon /></button>}
@@ -2095,6 +2102,9 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
         project={coordination.project} helpId={`peer-help-${sessionId}`} showHelp={peerHelp}
         closeHelp={() => { setPeerHelp(false); peerHelpButton.current?.focus(); }} />}
       {memoryOpen && <MemoryPanel panelId={`memory-${sessionId}`} project={cwd} onClose={() => closeSide(memoryToggle)} />}
+      {activeSide === "lab" && <Suspense fallback={<span role="status">Abriendo panel…</span>}>
+        <BrowserLab key={sessionId} session={sessionId} projectId={props.projectId} agent={agent.product} visible={visible} />
+      </Suspense>}
       {gitAvailable && <GitPanel key={cwd} panelId={`git-${sessionId}`} cwd={cwd} branch={branch} busy={running || submittingEdit} open={gitOpen} visible={visible && gitOpen}
         pullRequests={pullRequests} projectRoot={props.projectRoot} projectWorktrees={props.projectWorktrees}
         onBranch={setBranch} onMessage={relayMessage} onClose={closeGit} />}

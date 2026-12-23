@@ -10,7 +10,8 @@ import type { VoiceChatDetail, VoiceWorkTarget } from "./voiceContext";
 
 /** Lo que cuenta Rust de una llamada en curso (`voice://live`). */
 export type VoiceLiveEvent =
-  | { kind: "state"; state: "connecting" | "talking" | "ended"; reason?: string; error?: string; call?: number; firstWords?: string }
+  | { kind: "state"; state: "connecting" | "reconnecting" | "talking" | "ended"; reason?: string; error?: string; call?: number; firstWords?: string; durationSeconds?: number }
+  | { kind: "idleWarning"; seconds: number }
   | { kind: "usage"; prompt: number; cached: number | null; output: number; thoughts: number; savedUsd?: number | null }
   | { kind: "notice" }
   | { kind: "heard"; text: string }
@@ -146,5 +147,16 @@ export function liveCaption(current: string, piece: string, max = 160): string {
 /** Por qué terminó la llamada, en una frase para la persona; vacío si fue lo normal. */
 export function liveEndMessage(event: Extract<VoiceLiveEvent, { kind: "state" }>): string {
   if (event.error) return event.error;
+  if (event.reason === "stopped") return "Se interrumpió la captura de audio.";
   return event.reason === "idle" ? "La llamada se cerró por silencio." : "";
+}
+
+export function liveSummary(event: Extract<VoiceLiveEvent, { kind: "state" }>) {
+  const seconds = event.durationSeconds;
+  const duration = typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds >= 0
+    ? Math.floor(seconds / 60) + " min " + seconds % 60 + " s · " : "";
+  const reason = event.error ? "Error de conexión o servicio" : event.reason === "idle" ? "Cierre por silencio"
+    : event.reason === "hangup" ? "Cierre manual" : event.reason === "goodbye" ? "Despedida"
+    : event.reason === "stopped" ? "Captura de audio interrumpida" : "Llamada finalizada";
+  return duration + reason;
 }

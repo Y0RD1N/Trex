@@ -145,6 +145,18 @@ test("la memoria es opcional, local, acotada y no reasigna un destino cerrado",a
     const project=[{id:"p",name:"Tienda"}],sessions=[{id:"chat",provider:"codex",project:project[0]}];
     const get=input=>m.recallTopics(input,project,sessions,()=>"s6");
     assert.equal(m.voiceOptions().remember,false);
+    assert.equal(m.voiceOptions().idleMinutes,0);
+    for (const invalid of [undefined, null, 30, 0.5, '5', true, -1]) {
+      assert.equal(m.idleMinutes(invalid),0);
+    }
+    for (const minutes of [1, 5, 10, 15, 0]) {
+      m.configureVoice({idleMinutes:minutes});
+      assert.equal(m.voiceOptions().idleMinutes,minutes);
+      assert.equal(JSON.parse(data.get("trex.voice.options.v1")).idleMinutes,minutes);
+    }
+    m.updateLastCall("1 min 2 s · Cierre manual");
+    assert.equal(m.lastCall(),"1 min 2 s · Cierre manual");
+    assert.ok(![...data.values()].some(value=>value.includes("Cierre manual")));
     m.rememberTopic("No conservar","p");
     assert.equal(m.topicCount(),0);
     m.configureVoice({coordinate:true,remember:true});

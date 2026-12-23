@@ -255,11 +255,13 @@ impl ChromeProvider {
             let name = format!("{PREFIX}{original}");
             ensure!(!self.mapping.contains_key(&name), "duplicate browser tool name");
             // Both this client and the bridge must agree that a tool only looks.
-            let read_only = READ_TOOLS.contains(&original)
+            let read_only = (READ_TOOLS.contains(&original) || matches!(original,
+                "lab_tabs" | "lab_read" | "lab_logs" | "lab_check" | "lab_screenshot"))
                 && tool.pointer("/annotations/readOnlyHint") == Some(&json!(true));
             let description = crate::context::clip(tool["description"].as_str().unwrap_or(""), 2048);
+            let scope = if original.starts_with("lab_") { "Isolated QA browser." } else { "In the person's own browser (Trex extension)." };
             self.tools.push(json!({"type":"function","function":{"name":name,
-                "description":format!("In the person's own browser (Trex extension). {description}"),"parameters":tool["inputSchema"]}}));
+                "description":format!("{scope} {description}"),"parameters":tool["inputSchema"]}}));
             self.mapping.insert(name, (original.to_owned(), read_only));
         }
         ensure!(!self.tools.is_empty(), "the browser bridge offered no tools");
@@ -419,7 +421,11 @@ fn tool_result(result: &Value, token: &str) -> Option<Value> {
 
 impl ToolProvider for ChromeProvider {
     fn guidance(&self, mode: &str) -> Option<String> {
-        let mut text = "The person's own browser (their Chrome, Brave or Edge, through the Trex extension) is available through the browser_* tools.".to_owned();
+        let mut text = if self.mapping.contains_key("browser_lab_open") {
+            "Use browser_lab_* for isolated web testing. Other browser tools, if present, control the person's browser via the extension.".to_owned()
+        } else {
+            "The person's own browser (their Chrome, Brave or Edge, through the Trex extension) is available through the browser_* tools.".to_owned()
+        };
         if mode == "plan" {
             text.push_str(" This session can only look at it.");
         }
@@ -624,6 +630,20 @@ mod tests {
             assert!(error.contains(why), "{error}");
             assert!(token.is_none_or(|token| !error.contains(token)), "{error}");
         }
+    }
+
+    #[tokio::test]
+    async fn lab_catalog_preserves_scope_and_planning_permissions() {
+        let bridge = Bridge::start(|body| rpc(body, json!({}))).await;
+        let mut provider = ChromeProvider::connect(&bridge.endpoint()).await.unwrap();
+        let tool = |name: &str| json!({"name":name,"inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}});
+        provider.catalog(vec![tool("lab_open"), tool("lab_read"), tool("lab_act")]).unwrap();
+        assert!(provider.guidance("full").unwrap().contains("browser_lab_*"));
+        assert!(provider.is_mutating("browser_lab_open", &json!({})));
+        assert!(provider.is_mutating("browser_lab_act", &json!({})));
+        assert!(!provider.is_mutating("browser_lab_read", &json!({})));
+        assert!(provider.definitions("plan").iter().any(|t| t["function"]["name"] == "browser_lab_read"
+            && t["function"]["description"].as_str().unwrap().contains("Isolated QA")));
     }
 
     #[tokio::test]

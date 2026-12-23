@@ -419,7 +419,10 @@ for (const provider of ["claude", "codex", "trex"]) {
 test("Claude planner may only look through Your browser: read tools allowed, actions denied", async t => {
   const read = [...browserModule.CHROME_READ_TOOLS];
   assert.deepEqual(read, ["tabs_list", "read_page", "screenshot", "wait_for", "find", "extract", "read_pdf", "full_page", "history", "read_console", "network_summary", "wait_until"]);
-  const actions = ["navigate", "click", "type", "fill_form", "select_option", "handle_dialog", "upload_file"];
+  assert.deepEqual([...browserModule.LAB_READ_TOOLS], ["lab_tabs", "lab_read", "lab_logs", "lab_check", "lab_screenshot"]);
+  read.push(...browserModule.LAB_READ_TOOLS);
+  const actions = ["navigate", "click", "type", "fill_form", "select_option", "handle_dialog", "upload_file",
+    "lab_open", "lab_act", "lab_device", "lab_upload", "lab_switch", "lab_close", "lab_close_tab"];
   const h = harness(t, "claude", { planningOnly: true }); await h.ready();
   for (const tool of [...read, ...actions]) {
     const id = `permission-${tool}`;

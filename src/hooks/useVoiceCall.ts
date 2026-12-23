@@ -14,7 +14,7 @@ import { remoteBridge } from "../remoteBridge";
 import type { Project } from "../types";
 import type { VoiceUtterance } from "../voice";
 import { VOICE_LIVE_EVENT, VOICE_TOOL_EVENT, VOICE_UTTERANCE_EVENT, voiceConversationEnd, voiceLiveToolResult } from "../voiceApi";
-import { SessionRefs, liveCaption, liveEndMessage, liveSessions, runLiveTool, type LiveToolDeps, type VoiceLiveEvent, type VoiceToolRequest } from "../voiceLive";
+import { SessionRefs, liveCaption, liveEndMessage, liveSummary, liveSessions, runLiveTool, type LiveToolDeps, type VoiceLiveEvent, type VoiceToolRequest } from "../voiceLive";
 import {
   BRAIN_SCHEMA, BRAIN_SYSTEM, SUMMARY_SCHEMA, SUMMARY_SYSTEM, WORK_SYSTEM, brainPrompt, isGoodbye, parseBrainReply, runBrainActions,
   spokenReply, summaryPrompt, summarySessions, workPrompt, type BrainExchange, type BrainProject, type SummaryProject,
@@ -22,14 +22,15 @@ import {
 import { inspectVoiceWork, searchVoiceChats, voiceContextPage, type VoiceWorkFocus, type VoiceWorkTarget } from "../voiceContext";
 import type { MessageMatch } from "../chatWorkspace";
 import { VoiceCoordinator, jobLabel, type VoiceProfile } from "../voiceCoordinator";
-import { recallTopics, recentDestination, rememberJob, rememberTopic, updateUsage, voiceOptions } from "../voiceMemory";
+import { recallTopics, recentDestination, rememberJob, rememberTopic, updateLastCall, updateUsage, voiceOptions } from "../voiceMemory";
 
 /** Lo que el indicador enseña de la conversación en curso. */
 export type VoiceCallState = {
   thinking: boolean;
   reply: string | null;
   /** Llamada en tiempo real en curso: lo último que dijo cada uno. */
-  live: { state: "connecting" | "talking"; heard: string; said: string } | null;
+  live: { state: "connecting" | "reconnecting" | "talking"; heard: string; said: string; idleSeconds?: number } | null;
+  endNotice?: string;
 };
 
 let callState: VoiceCallState = { thinking: false, reply: null, live: null };
@@ -264,8 +265,9 @@ export function useVoiceCall(options: Options): void {
           call = undefined;
           coordinator.endCall();
           coordinated = false;
+          updateLastCall(liveSummary(event));
           const message = liveEndMessage(event);
-          const shown: VoiceCallState = { thinking: false, reply: message || null, live: null };
+          const shown: VoiceCallState = { thinking: false, reply: message || null, live: null, endNotice: message };
           setCallState(shown);
           if (message) window.setTimeout(() => { if (callState === shown) setCallState({ thinking: false, reply: null, live: null }); }, 8000);
           return;
@@ -286,6 +288,8 @@ export function useVoiceCall(options: Options): void {
         setCallState({ thinking: false, reply: null, live: { state: event.state, heard: live?.heard ?? "", said: live?.said ?? "" } });
       } else if (!live) {
         return;
+      } else if (event.kind === "idleWarning") {
+        setCallState({ ...callState, live: { ...live, idleSeconds:event.seconds } });
       } else if (event.kind === "heard") {
         if (liveTurnEnded) {
           finishTopic();
@@ -317,8 +321,8 @@ export function useVoiceCall(options: Options): void {
         const { id, name, args } = event.payload;
         if (!call || call !== event.payload.call) return;
         if (name === "voice_setup") {
-          const { coordinate, compact } = voiceOptions();
-          void voiceLiveToolResult(id, { coordinate, compact }).catch(() => undefined);
+          const { coordinate, compact, idleMinutes } = voiceOptions();
+          void voiceLiveToolResult(id, { coordinate, compact, idleMinutes }).catch(() => undefined);
           return;
         }
         if (coordinated && !voiceOptions().coordinate) {

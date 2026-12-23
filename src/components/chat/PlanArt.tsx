@@ -1,8 +1,55 @@
 import type { ReactNode } from "react";
+import { AntigravityIcon, AsteriskIcon, CodeIcon, TerminalIcon } from "../Icons";
 import type { PlanIcon } from "../../planDiagram";
 
 // Ilustraciones propias, compartidas por el mapa y las columnas del periódico.
 const art: Record<PlanIcon, ReactNode> = {
+  claude: <g transform="translate(10 0)"><AsteriskIcon size={80} strokeWidth={2.3} /></g>,
+  antigravity: <g transform="translate(10 0)"><AntigravityIcon size={80} strokeWidth={2.3} /></g>,
+  terminal: <g transform="translate(10 0)"><TerminalIcon size={80} /></g>,
+  chip: <g transform="scale(.89)" strokeWidth="1.55">
+    <path d="m7 57 49-24 49 24-49 25Z" fill="var(--pd-wash)" opacity=".7" strokeDasharray="2 4"/>
+    <path d="m10 41 46-23 46 23v10L56 74 10 51Z" fill="var(--pd-deep)"/>
+    <path d="m56 64 46-23v10L56 74Z" fill="var(--pd-mid)"/>
+    <path d="M10 41 56 18l46 23-46 23Z" fill="var(--pd-wash)"/>
+    <path d="m17 48 0 9m6-6v9m6-6v9m6-6v9m6-6v9m6-6v9m48-24v9m-6-6v9m-6-6v9m-6-6v9m-6-6v9m-6-6v9" strokeWidth="2.3"/>
+    <path d="M20 28 56 10l36 18v11L56 57 20 39Z" fill="var(--pd-deep)"/>
+    <path d="M56 46 92 28v11L56 57Z" fill="var(--pd-mid)"/>
+    <path d="M20 28 56 10l36 18-36 18Z" fill="var(--pd-mid)"/>
+    <path d="m30 28 26-13 26 13-26 13Z" fill="var(--pd-deep)" strokeWidth="1"/>
+    <path d="M45 28 56 22.5 64 26.5Q69 29 64 31.5T54 31L51 29M56 36 56 32" strokeWidth="2.8" stroke="currentColor"/>
+    <path d="m8 32-5-2m7-6-4-2m17-4-6-3M38 11l-6-3m72 24 5-2m-7-6 4-2M89 18l6-3M74 11l6-3" opacity=".75"/>
+  </g>,
+  browser: <g transform="scale(.89)" strokeWidth="1.7">
+    <path d="M14 67h84" opacity=".36"/>
+    <rect x="15" y="15" width="85" height="58" rx="7" fill="var(--pd-mid)"/>
+    <rect x="10" y="10" width="85" height="58" rx="6" fill="var(--pd-deep)"/>
+    <path d="M10 23v-7a6 6 0 0 1 6-6h73a6 6 0 0 1 6 6v7Z" fill="var(--pd-wash)"/>
+    <path d="M17 16.6h.1m6 0h.1m6 0h.1" strokeWidth="3"/>
+    <path d="M65 16.6h21" opacity=".8"/>
+    <circle cx="53" cy="45.5" r="17" fill="var(--pd-wash)"/>
+    <ellipse cx="53" cy="45.5" rx="8" ry="17"/>
+    <path d="M37 40c10 2.1 22 2.1 32 0M37 51c10-2.1 22-2.1 32 0M19 31h7m-7 5h4"/>
+    <path d="m75 51 22 10-10 3 8 10-5 4-8-10-5 9Z" fill="currentColor" stroke="var(--pd-deep)" strokeWidth="2.8" paintOrder="stroke"/>
+  </g>,
+  panel: <g transform="scale(.89)" strokeWidth="1.75">
+    <rect x="17" y="20" width="82" height="56" rx="6" fill="var(--pd-mid)"/>
+    <rect x="12" y="14" width="82" height="56" rx="6" fill="var(--pd-deep)"/>
+    <path d="M12 27h82M20 20.5h.2m6 0h.2m6 0h.2" strokeWidth="2"/>
+    <path d="M20 37h17m-17 7h13m-13 7h15m-15 7h9" opacity=".8"/>
+    <rect x="45" y="32.5" width="42" height="32" rx="3" fill="var(--pd-mid)" />
+    <path d="M52 56l8-9 7 6 6-5 8 8M72 40h.2" stroke="currentColor" strokeWidth="2.2"/>
+  </g>,
+  result: <g transform="scale(.89)" strokeWidth="1.8">
+    <rect x="23" y="15" width="56" height="63" rx="5" transform="rotate(-13 51 45)" fill="var(--pd-wash)"/>
+    <rect x="29" y="11" width="56" height="65" rx="5" transform="rotate(-5 57 43)" fill="var(--pd-mid)"/>
+    <path d="M41 7h34l14 14v45c0 3-2 5-5 5H41c-3 0-5-2-5-5V12c0-3 2-5 5-5Z" fill="var(--pd-deep)"/>
+    <path d="M75 7v14h14" fill="var(--pd-mid)"/>
+    <path d="M46 21h15m-15 9h29m-29 9h18M46 56V47m7 9V43m7 13V51" strokeWidth="2.4"/>
+    <circle cx="81" cy="63" r="17.5" fill="var(--pd-wash)" stroke="var(--pd-deep)" strokeWidth="6"/>
+    <circle cx="81" cy="63" r="17.5" fill="currentColor" />
+    <path d="m73 63 5 5 11-11" stroke="var(--pd-deep)" strokeWidth="3.3"/>
+  </g>,
   sources: <>
     <path d="M9 53 46 35 90 52 53 72Z" fill="var(--pd-deep)"/>
     <path d="M10 45 49 24 89 43 52 63Z" fill="var(--pd-wash)"/>
@@ -102,7 +149,9 @@ const art: Record<PlanIcon, ReactNode> = {
   </>,
 };
 
-export default function PlanArt({ icon }: { icon: PlanIcon }) {
+export default function PlanArt({ icon, entry }: { icon: PlanIcon; entry?: boolean }) {
   return <svg className="pd-art" viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="1.75"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{art[icon]}</svg>;
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {entry && icon === "code" ? <g transform="translate(10 0)"><CodeIcon size={80} /></g> : art[icon]}
+  </svg>;
 }

@@ -84,7 +84,11 @@ export default function VoiceIndicator() {
     : kind === "speaking" ? () => void invoke("voice_hush").catch(() => undefined)
     : undefined;
 
-  return <>{call.live?.state === "talking" && <LiveScreenButton />}
+  const seconds = call.live?.idleSeconds;
+  const notice = call.live?.state === "reconnecting" ? "Reconectando…"
+    : seconds ? `Cierre en ${seconds} s · Habla para seguir` : call.endNotice;
+  return <>{notice && <span className="voice-call-notice" title={notice} role={seconds ? "timer" : "status"}>{notice}</span>}
+  {call.live?.state === "talking" && <LiveScreenButton />}
   <button type="button" className={`window-btn voice-mic tip tip-below is-${kind}`} data-tip={label} aria-label={`Voz de trex: ${label}`}
     aria-disabled={!onClick || undefined} onClick={onClick}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

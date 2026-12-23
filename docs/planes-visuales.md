@@ -55,11 +55,12 @@ El asistente prepara un borrador en español. Solo la versión que apruebes se p
 
 ## Cómo explorarlo
 
-- **Mapa** muestra las relaciones. La ruta discontinua indica una vuelta. En planes con muchas conexiones, cada ficha enumera sus destinos.
-- **Periódico** organiza el mismo plan en columnas. Las dos vistas comparten la etapa seleccionada. El dispositivo recuerda la última vista que elegiste para los siguientes planes.
-- Pulsa una etapa para consultar el detalle y sus destinos. Con el foco en una etapa, usa las flechas, Inicio o Fin. Pulsa **Ampliar el plan** para verlo aparte y Esc para volver.
+- **Mapa** se lee de izquierda a derecha. Las ramas convergen cuando comparten destino. Una flecha discontinua ámbar señala un retorno y una línea con dos flechas conecta etapas en ambos sentidos. En cadenas muy largas puedes desplazar el mapa lateralmente.
+- Selecciona una etapa y pulsa **Enfocar** para destacar sus entradas y salidas. Vuelve a pulsarlo para recuperar el conjunto. Los nombres destacados en el detalle permiten saltar a etapas conectadas.
+- **Lista** agrupa los destinos por etapa y **Periódico** organiza el plan en columnas. Las tres vistas conservan la selección. El dispositivo recuerda la última vista que elegiste para los siguientes planes.
+- Con el foco en una etapa, usa las flechas, Inicio o Fin. Pulsa **Ampliar el plan** para verlo aparte y Esc para volver.
 - Los botones sirven para navegar. Pulsar una ruta como «Apruebas» no autoriza al agente a ejecutar ninguna acción.
-- **Ver código del plan** muestra los datos originales. Los flujos de Mermaid compatibles también se abren en Mapa o Periódico, incluso si usan conexiones de ida y vuelta (`<-->`) o agrupan destinos con `&`. Pulsa **Ver original Mermaid** para consultar el dibujo y su código.
+- **Ver código del plan** muestra los datos originales. Los flujos de Mermaid compatibles también se abren en las tres vistas, incluso si usan conexiones de ida y vuelta (`<-->`) o agrupan destinos con `&`. Pulsa **Ver original Mermaid** para consultar el dibujo y su código.
 - Los diagramas especializados y los flujos con elementos que el mapa no representa, como subgrafos o estilos propios, conservan el visor Mermaid con el tema de Trex.
 
 ## Formato para agentes y documentos Markdown
@@ -68,6 +69,6 @@ Un bloque de código `trex-map` contiene JSON de hasta 20 000 caracteres. El eje
 
 - `title` identifica el plan y `headline` permite elegir otro titular para el periódico. `focus` selecciona la etapa inicial. Se numera desde 1.
 - `steps` admite de 2 a 16 objetos. Usa un `label` breve de hasta 160 caracteres y una explicación en `detail`. Puedes añadir `caption` para el periódico y `owner` para indicar quién se encarga de la etapa.
-- Cada etapa permite elegir un `icon` entre `sources`, `write`, `review`, `web`, `mail`, `code`, `build`, `test`, `launch`, `data`, `idea` y `decision`. Los valores de `color` son `mint`, `gold`, `blue`, `rose` y `violet`. Si se omiten, Trex elige el icono y el color.
+- Cada etapa permite elegir un `icon` entre `sources`, `write`, `review`, `web`, `mail`, `code`, `build`, `test`, `launch`, `data`, `idea`, `decision`, `claude`, `antigravity`, `terminal`, `chip`, `browser`, `panel` y `result`. Los valores de `color` son `mint`, `gold`, `blue`, `rose` y `violet`. Si se omiten, Trex elige el icono y el color.
 - Si no incluyes `links`, los pasos se conectan en orden. Para representar decisiones o trabajo en paralelo, enumera las conexiones completas en un máximo de 32 pares `[origen, destino]` o tríos `[origen, destino, texto]`.
 - Los textos se presentan como texto plano. Si el bloque no se puede interpretar, queda disponible como código.

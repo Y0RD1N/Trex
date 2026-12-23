@@ -15,6 +15,7 @@ export type BrowserArtifact = {
 // --- «Tu navegador»: la extensión de trex en el navegador de la persona -------------
 /** Nombre del servidor MCP que ve el agente (sus herramientas son `mcp__trex_chrome__…`). */
 export const CHROME_SERVER = "trex_chrome";
+export const LAB_READ_TOOLS = ["lab_tabs", "lab_read", "lab_logs", "lab_check", "lab_screenshot"] as const;
 /** Su token viaja en el entorno del agente, nunca en la línea de comandos. */
 export const CHROME_TOKEN_ENV = "TREX_CHROME_TOKEN";
 /** Trex CLI recibe también la dirección del puente en su entorno (ver `trexCliChromeEnv`). */

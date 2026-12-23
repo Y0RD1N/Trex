@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { load } from './ts-loader.mjs';
-const { SessionRefs, liveSessions, runLiveTool, liveCaption, liveEndMessage } = await load('voiceLive');
+const { SessionRefs, liveSessions, runLiveTool, liveCaption, liveEndMessage, liveSummary } = await load('voiceLive');
+
+test('el resumen de la llamada distingue el motivo sin copiar el contenido del error', () => {
+  const ended = { kind:'state', state:'ended', durationSeconds:125 };
+  assert.equal(liveSummary({ ...ended, reason:'idle' }), '2 min 5 s · Cierre por silencio');
+  assert.equal(liveSummary({ ...ended, reason:'hangup' }), '2 min 5 s · Cierre manual');
+  assert.equal(liveSummary({ ...ended, reason:'goodbye' }), '2 min 5 s · Despedida');
+  assert.equal(liveSummary({ ...ended, error:'texto privado' }), '2 min 5 s · Error de conexión o servicio');
+  assert.equal(liveEndMessage({ ...ended, reason:'stopped' }), 'Se interrumpió la captura de audio.');
+});
 
 const projects = [
   { id: 'p1', name: 'mangi', path: 'D:/projects/mangi' },

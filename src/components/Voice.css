@@ -37,6 +37,8 @@
 .voice-screen { display:inline-flex; flex:none; gap:6px; align-items:center; padding:4px 8px; border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit; font:inherit; font-size:12px; cursor:pointer; }
 .voice-screen[aria-pressed=true], .voice-screen:hover { color:var(--accent-strong); background:color-mix(in srgb, currentColor 10%, transparent); }
 .voice-screen:disabled { cursor:wait; opacity:.7; }
+.voice-call-notice { min-width:0; max-width:min(32vw, 30ch); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:var(--fs-sm); font-variant-numeric:tabular-nums; }
+.voice-call-notice[role=timer] { color:var(--accent-strong); }
 /* La cápsula se llena desde abajo con el volumen real de la voz. */
 .voice-mic-level { transform-box:fill-box; transform-origin:50% 100%; opacity:.85; transition:transform .2s linear; }
 .voice-mic-wave { opacity:0; }

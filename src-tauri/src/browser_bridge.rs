@@ -282,6 +282,7 @@ struct Browser {
 #[serde(rename_all = "camelCase", default)]
 struct BridgeConfig {
     enabled: bool,
+    lab_enabled: bool,
     port: u16,
     browsers: Vec<Browser>,
     /// Qué ve el agente tras cada acción; apagado salvo que la persona lo active.
@@ -289,7 +290,7 @@ struct BridgeConfig {
 }
 
 impl Default for BridgeConfig {
-    fn default() -> Self { Self { enabled: false, port: DEFAULT_PORT, browsers: Vec::new(), after_action: AfterAction::Off } }
+    fn default() -> Self { Self { enabled: false, lab_enabled: false, port: DEFAULT_PORT, browsers: Vec::new(), after_action: AfterAction::Off } }
 }
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -433,6 +434,7 @@ fn clean_cwd(value: Option<&str>) -> Option<PathBuf> {
 }
 
 pub struct Inner {
+    labs: crate::lab::Labs,
     app: Mutex<Option<AppHandle>>,
     config: Mutex<BridgeConfig>,
     pairing: Mutex<Option<Pairing>>,
@@ -457,6 +459,7 @@ impl Default for BridgeState {
     fn default() -> Self {
         let (revoked, _) = broadcast::channel(16);
         Self(Arc::new(Inner {
+            labs: crate::lab::Labs::default(),
             app: Mutex::new(None), config: Mutex::new(BridgeConfig::default()), pairing: Mutex::new(None), server: Mutex::new(None),
             error: Mutex::new(None), link: Mutex::new(None), pending: Mutex::new(HashMap::new()), sessions: Mutex::new(HashMap::new()),
             revoked, next_id: AtomicU64::new(1), generation: watch::channel(0).0,
@@ -565,6 +568,7 @@ impl Inner {
     /// tuviera token aquí (por ejemplo, tras apagar y encender el puente), porque la extensión
     /// puede seguir guardándole grupos.
     fn end_session(&self, key: &str) -> bool {
+        self.labs.end(key);
         let ended = {
             let mut sessions = lock(&self.sessions);
             let before = sessions.len();
@@ -644,6 +648,7 @@ fn no_store(mut response: Response) -> Response {
 }
 
 async fn pair(AxumState(state): AxumState<BridgeState>, headers: HeaderMap, Json(request): Json<PairRequest>) -> Response {
+    if !lock(&state.0.config).enabled { return forbidden(); }
     let (Some(port), Some(extension)) = (state.0.port(), extension_origin(&headers)) else { return forbidden() };
     if !local_host(&headers, port) { return forbidden(); }
     if request.code.len() > 32 || request.name.len() > 256 { return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Petición no válida." }))).into_response(); }
@@ -662,6 +667,7 @@ async fn pair(AxumState(state): AxumState<BridgeState>, headers: HeaderMap, Json
 }
 
 async fn websocket(AxumState(state): AxumState<BridgeState>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
+    if !lock(&state.0.config).enabled { return forbidden(); }
     // La del servidor que acepta la conexión: si se para después, ella también se cierra.
     let generation = state.0.generation();
     let (Some(port), Some(extension)) = (state.0.port(), extension_origin(&headers)) else { return forbidden() };
@@ -885,25 +891,54 @@ fn checked_uploads(cwd: Option<&Path>, paths: &Value) -> Result<Vec<String>, Str
 /// Una petición JSON-RPC de un agente ya autenticado. `None`: es un aviso, no lleva respuesta.
 async fn handle_mcp(inner: &Arc<Inner>, chat: &Chat, message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
+    let (personal, lab) = { let c = lock(&inner.config); (c.enabled, c.lab_enabled) };
     let ok = |result: Value| Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }));
     let fail = |code: i64, text: &str| Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } }));
     match message["method"].as_str().unwrap_or("") {
         "initialize" => {
             let requested = message["params"]["protocolVersion"].as_str().unwrap_or("");
             let version = if MCP_VERSIONS.contains(&requested) { requested } else { PROTOCOL };
+            let mut instructions = if personal { INSTRUCTIONS.to_string() } else { String::new() };
+            if lab { instructions = format!("{}\n{}", crate::lab::GUIDE, instructions); }
             ok(json!({ "protocolVersion": version, "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "trex-chrome", "version": env!("CARGO_PKG_VERSION") }, "instructions": INSTRUCTIONS }))
+                "serverInfo": { "name": "trex-chrome", "version": env!("CARGO_PKG_VERSION") }, "instructions": instructions }))
         }
         "ping" => ok(json!({})),
         // Se listan todas: el modo de un chat puede cambiar sin que el agente vuelva a pedir la
         // lista, y lo que vale es la comprobación de cada llamada, más abajo.
-        "tools/list" => ok(json!({ "tools": tool_specs(inner.after_action()) })),
+        "tools/list" => {
+            let mut tools = if personal { tool_specs(inner.after_action()) } else { Vec::new() };
+            if lab { tools.extend(crate::lab::tools()); }
+            ok(json!({ "tools": tools }))
+        }
         "tools/call" => {
             let params = &message["params"];
             let (Some(name), true) = (params["name"].as_str(), params["arguments"].is_object() || params["arguments"].is_null()) else {
                 return fail(-32602, "tools/call necesita un nombre y un objeto de argumentos");
             };
-            if !OBSERVE_TOOLS.contains(&name) && !ACTION_TOOLS.contains(&name) { return fail(-32602, "Herramienta desconocida"); }
+            if let Some(op) = name.strip_prefix("lab_") {
+                if !lab || !crate::lab::tools().iter().any(|tool| tool["name"] == name) { return fail(-32602, "Herramienta desconocida"); }
+                let read = crate::lab::read_only(name);
+                if !read && chat.mode != Mode::Full { return ok(tool_error("Este chat solo puede observar la prueba.")); }
+                let mut args = params["arguments"].clone();
+                if op == "upload" {
+                    match checked_uploads(chat.cwd.as_deref(), &args["paths"]) {
+                        Ok(paths) => args["paths"] = json!(paths),
+                        Err(error) => return ok(tool_error(&error)),
+                    }
+                }
+                let (state, key, op) = (inner.clone(), chat.key.clone(), op.to_string());
+                let result = crate::blocking(move || state.labs.run(&key, &op, args, false, || {
+                    lock(&state.config).lab_enabled && lock(&state.sessions).values()
+                        .any(|s| s.key == key && (read || s.mode == Mode::Full))
+                })).await;
+                return ok(match result {
+                    Ok(v) if name == "lab_screenshot" => tool_content(&v),
+                    Ok(v) => tool_content(&json!({"text":v.to_string()})),
+                    Err(e) => tool_error(&e),
+                });
+            }
+            if !personal || (!OBSERVE_TOOLS.contains(&name) && !ACTION_TOOLS.contains(&name)) { return fail(-32602, "Herramienta desconocida"); }
             if !chat.mode.allows(name) {
                 return ok(tool_error("Este chat está en modo de solo lectura: puede mirar el navegador, pero no manejarlo. Cambia el modo de permisos para actuar."));
             }
@@ -988,7 +1023,7 @@ fn start(state: &BridgeState) {
     stop(&inner);
     *lock(&inner.error) = None;
     let config = lock(&inner.config).clone();
-    if !config.enabled { return; }
+    if !config.enabled && !config.lab_enabled { return; }
     let generation = inner.generation();
     let state = state.clone();
     tauri::async_runtime::spawn(async move {
@@ -1044,7 +1079,30 @@ pub fn init(app: &AppHandle) {
     let state = app.state::<BridgeState>().inner().clone();
     *lock(&state.0.app) = Some(app.clone());
     *lock(&state.0.config) = load_config(app);
-    if lock(&state.0.config).enabled { start(&state); }
+    let config = lock(&state.0.config).clone();
+    if config.enabled || config.lab_enabled { start(&state); }
+    let weak = Arc::downgrade(&state.0);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let Some(inner) = weak.upgrade() else { break };
+            if lock(&inner.config).lab_enabled {
+                let _ = tauri::async_runtime::spawn_blocking(move || inner.labs.reap()).await;
+            }
+        }
+    });
+}
+
+impl BridgeState {
+    pub fn close_labs(&self) { self.0.labs.close_all(); }
+}
+
+/// Solo para la interfaz de confianza. Las páginas nunca se cargan en la WebView de Trex.
+#[tauri::command]
+pub async fn browser_lab(state: State<'_, BridgeState>, session: String, op: String, args: Value) -> Result<Value, String> {
+    if !valid_session_key(&session) || op == "upload" { return Err("Petición no válida.".into()); }
+    let inner = state.0.clone();
+    crate::blocking(move || inner.labs.run(&session, &op, args, true, || lock(&inner.config).lab_enabled)).await
 }
 
 /// Carpeta de la extensión para «Cargar descomprimida»: junto a la app instalada, o la del repositorio al desarrollar.
@@ -1073,6 +1131,7 @@ pub struct PairedBrowser { id: String, name: String, created_at: u64, last_seen:
 #[serde(rename_all = "camelCase")]
 pub struct BridgeStatus {
     enabled: bool,
+    lab_enabled: bool,
     port: u16,
     running: bool,
     error: Option<String>,
@@ -1095,7 +1154,7 @@ fn status_of(app: &AppHandle, state: &BridgeState) -> BridgeStatus {
             connected: live.is_some(), version: live.map(|(_, version)| version.clone()).filter(|version| !version.is_empty()) }
     }).collect();
     browsers.sort_by(|a, b| b.connected.cmp(&a.connected).then(b.last_seen.cmp(&a.last_seen)));
-    BridgeStatus { enabled: config.enabled, port: config.port, running: lock(&inner.server).is_some(), error: lock(&inner.error).clone(),
+    BridgeStatus { enabled: config.enabled, lab_enabled: config.lab_enabled, port: config.port, running: lock(&inner.server).is_some(), error: lock(&inner.error).clone(),
         connected: link.is_some(), browsers, pairing, extension_path: extension_dir(app).map(|dir| dir.to_string_lossy().into_owned()),
         after_action: config.after_action }
 }
@@ -1109,6 +1168,7 @@ pub fn browser_bridge_status(app: AppHandle, state: State<'_, BridgeState>) -> B
 #[serde(rename_all = "camelCase")]
 pub struct BridgeSettings {
     enabled: bool,
+    lab_enabled: Option<bool>,
     port: u16,
     /// Sin él (una interfaz anterior), se queda el que había.
     #[serde(default)]
@@ -1123,13 +1183,22 @@ pub fn browser_bridge_configure(app: AppHandle, state: State<'_, BridgeState>, s
         let mut config = lock(&state.0.config);
         let previous = config.clone();
         config.enabled = settings.enabled;
+        if let Some(lab) = settings.lab_enabled { config.lab_enabled = lab; }
         config.port = settings.port;
         if let Some(after) = settings.after_action { config.after_action = after; }
+        if let Err(error) = save_config(&app, &config) {
+            *config = previous;
+            return Err(error);
+        }
         (previous, config.clone())
     };
-    save_config(&app, &snapshot)?;
-    if !snapshot.enabled { stop(&state.0); *lock(&state.0.error) = None; }
-    else if !previous.enabled || previous.port != snapshot.port || lock(&state.0.server).is_none() { start(&state); }
+    if !snapshot.lab_enabled && previous.lab_enabled {
+        let old = state.clone();
+        tauri::async_runtime::spawn_blocking(move || old.close_labs());
+    }
+    if !snapshot.enabled && !snapshot.lab_enabled { stop(&state.0); *lock(&state.0.error) = None; }
+    else if previous.enabled != snapshot.enabled
+        || previous.port != snapshot.port || lock(&state.0.server).is_none() { start(&state); }
     state.0.announce();
     Ok(status_of(&app, &state))
 }
@@ -1140,6 +1209,7 @@ pub struct PairingCode { code: String, expires_at: u64, port: u16 }
 
 #[tauri::command]
 pub fn browser_bridge_pairing_start(state: State<'_, BridgeState>) -> Result<PairingCode, String> {
+    if !lock(&state.0.config).enabled { return Err("La extensión está desactivada.".into()); }
     let port = state.0.port().ok_or("Activa la conexión con tu navegador y espera a que esté lista.")?;
     let code = new_code()?;
     *lock(&state.0.pairing) = Some(Pairing { code: code.clone(), expires: Instant::now() + PAIRING_TTL, attempts: 0 });
@@ -1352,6 +1422,7 @@ mod tests {
 
         // Con una extensión 0.2.0 conectada, lo nuevo se rechaza aquí: no le llega nada.
         let state = BridgeState::default();
+        lock(&state.0.config).enabled = true;
         let (tx, _rx) = mpsc::channel(4);
         *lock(&state.0.link) = Some(Link { connection: 1, browser_id: "b".into(), version: "0.2.0".into(), tx });
         let chat = Chat { key: "t-1".into(), mode: Mode::Full, owner: owner_of("t-1"), group: group_title(None), cwd: None };
@@ -1547,6 +1618,7 @@ mod tests {
         }
         let state = BridgeState::default();
         let (tx, mut rx) = mpsc::channel(4);
+        lock(&state.0.config).enabled = true;
         *lock(&state.0.link) = Some(Link { connection: 1, browser_id: "b1".into(), version: "0.1.0".into(), tx });
         let chat = Chat { key: "t-1".into(), mode: Mode::Full, owner: owner_of("t-1"), group: group_title(None), cwd: None };
         let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "tabs_list", "arguments": {} } });
@@ -1571,8 +1643,31 @@ mod tests {
     }
 
     #[test]
+    fn lab_and_extension_are_independent_and_observe_cannot_start_chromium() {
+        let state = BridgeState::default();
+        let token = state.0.issue_session("qa", Mode::Observe, None, None).unwrap();
+        let chat = state.0.session(&token).unwrap();
+        let run = |method: &str, name: &str| tauri::async_runtime::block_on(handle_mcp(&state.0, &chat,
+            &json!({"id":1,"method":method,"params":{"name":name,"arguments":{}}}))).unwrap();
+        assert_eq!(run("tools/list","")["result"]["tools"], json!([]));
+        lock(&state.0.config).lab_enabled = true;
+        let list = run("tools/list","");
+        assert!(list["result"]["tools"].as_array().unwrap().iter().all(|t| t["name"].as_str().unwrap().starts_with("lab_")));
+        assert_eq!(run("tools/call","lab_open")["result"]["isError"], true);
+        assert_eq!(run("tools/call","lab_tabs")["result"]["isError"], false);
+        assert_eq!(run("tools/call","lab_manual")["error"]["code"], -32602);
+        assert_eq!(run("tools/call","tabs_list")["error"]["code"], -32602);
+        lock(&state.0.config).enabled = true;
+        assert_eq!(run("tools/list","")["result"]["tools"].as_array().unwrap().len(),
+            crate::lab::tools().len() + OBSERVE_TOOLS.len() + ACTION_TOOLS.len());
+        state.0.end_session("qa");
+        assert_eq!(run("tools/call","lab_tabs")["result"]["isError"], true);
+    }
+
+    #[test]
     fn the_agent_protocol_answers_without_a_browser_and_respects_the_mode() {
         let state = BridgeState::default();
+        lock(&state.0.config).enabled = true;
         let chat = |mode| Chat { key: "t-1".into(), mode, owner: owner_of("t-1"), group: group_title(None), cwd: None };
         let run = |mode, message: Value| tauri::async_runtime::block_on(handle_mcp(&state.0, &chat(mode), &message));
         let init = run(Mode::Observe, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } })).unwrap();
@@ -1604,7 +1699,7 @@ mod tests {
     #[test]
     fn saved_browsers_with_a_broken_hash_or_extension_are_dropped() {
         let good = Browser { id: "a1".into(), name: "Brave".into(), extension_id: EXTENSION.into(), token_hash: "a".repeat(64), created_at: 1, last_seen: 1 };
-        let config = clean_config(BridgeConfig { enabled: true, port: 80, browsers: vec![
+        let config = clean_config(BridgeConfig { enabled: true, lab_enabled: false, port: 80, browsers: vec![
             good.clone(),
             Browser { token_hash: "corto".into(), ..good.clone() },
             Browser { extension_id: "no".into(), ..good.clone() },

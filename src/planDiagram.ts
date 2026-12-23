@@ -1,5 +1,6 @@
 /** Datos de presentación. El agente nunca aporta marcado, selectores, rutas ni acciones. */
-const icons = ["sources", "write", "review", "web", "mail", "code", "build", "test", "launch", "data", "idea", "decision"] as const;
+const icons = ["sources", "write", "review", "web", "mail", "code", "build", "test", "launch", "data", "idea", "decision",
+  "claude", "antigravity", "terminal", "chip", "browser", "panel", "result"] as const;
 const colors = ["mint", "gold", "blue", "rose", "violet"] as const;
 export type PlanIcon = typeof icons[number];
 export type PlanColor = typeof colors[number];
@@ -27,6 +28,17 @@ const stepNumber = (v: unknown, count: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= count;
 
 const hints: [RegExp, PlanIcon][] = [
+  [/^claude( code)?$/, "claude"],
+  [/^antigravity$/, "antigravity"],
+  [/^(trex cli|terminal)$/, "terminal"],
+  [/^(controlador|coordinador|controller|procesador|cpu|rust)\b/, "chip"],
+  [/^(memoria|memory)\b/, "data"],
+  [/^(proyectos|projects)\b/, "sources"],
+  [/^(tareas|seguimiento de tareas)\b/, "test"],
+  [/^(chromium|chrome|navegador)\b/, "browser"],
+  [/^panel\b/, "panel"],
+  [/^(resultados?|results?)\b/, "result"],
+  [/^skills?$/, "launch"],
   [/revis|valida|approv|aproba|aprueba|review|verific/, "review"],
   [/correo|boletín|mail|newsletter/, "mail"],
   [/publica|web|sitio|browser/, "web"],
@@ -45,7 +57,9 @@ function makeStep(v: Record<string, unknown>, i: number, count: number): PlanSte
   const icon = icons.find(k => k === v.icon) ?? hints.find(([re]) => re.test(label.toLowerCase()))?.[1]
     ?? (i === 0 ? "idea" : i === count - 1 ? "launch" : "build");
   const color = colors.find(k => k === v.color) ?? (["decision", "review", "test"].includes(icon) ? "gold"
-    : ["web", "mail", "launch"].includes(icon) || i === count - 1 ? "blue" : "mint");
+    : /^skills?$/i.test(label) || icon === "terminal" ? "violet"
+    : icon === "claude" ? "rose"
+    : ["web", "browser", "panel", "antigravity", "mail", "launch"].includes(icon) || i === count - 1 ? "blue" : "mint");
   return { label, icon, color, detail: text(v.detail), caption: text(v.caption), owner: text(v.owner) };
 }
 
@@ -85,6 +99,34 @@ export function planDestinations(plan: VisualPlan, index: number): PlanLink[] {
     if (link.bidirectional && link.to === index) return [{ ...link, from: index, to: link.from }];
     return [];
   });
+}
+
+/** Solo enlazar menciones inequívocas de vecinos del mapa. El texto del
+ * agente sigue siendo texto plano, también cuando contiene signos o HTML. */
+export function planMentions(plan: VisualPlan, active: number, text: string) {
+  const names = new Map<string, number>();
+  for (const { from, to } of plan.links) {
+    if (from !== active && to !== active) continue;
+    const i = from === active ? to : from;
+    const name = plan.steps[i].label.toLowerCase();
+    if (name.length > 1) names.set(name, names.has(name) && names.get(name) !== i ? -1 : i);
+  }
+  const parts: { text: string; stage?: number }[] = [];
+  const keys = [...names.keys()].sort((a, b) => b.length - a.length);
+  if (!keys.length || !text) return [{ text }];
+  const pattern = keys.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const matches = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + pattern + ")(?![\\p{L}\\p{N}_])", "giu");
+  let pos = 0;
+  for (const m of text.matchAll(matches)) {
+    const stage = names.get(m[0].toLowerCase());
+    if (stage === undefined || stage < 0) continue;
+    names.delete(m[0].toLowerCase());
+    if (pos < m.index) parts.push({ text: text.slice(pos, m.index) });
+    parts.push({ text: m[0], stage });
+    pos = m.index + m[0].length;
+  }
+  if (pos < text.length) parts.push({ text: text.slice(pos) });
+  return parts;
 }
 
 /** Solo se convierte si se entiende el bloque entero. Los estilos, subgrafos
@@ -149,15 +191,20 @@ export function mermaidPlan(source: string): VisualPlan | null {
   return links.length ? { title, headline: title, steps, links, focus: 0 } : null;
 }
 
-/** Un nivel por dependencia. Las vueltas no deben empujar el destino hacia delante. */
+/** Se prioriza el orden del plan para abrir los ciclos. Un enlace a una etapa
+ * anterior también puede ser una entrada (p. ej. A → B ← C en Mermaid). */
 export function planLevels(plan: VisualPlan): number[][] {
-  const depth = plan.steps.map(() => 0);
-  for (let i = 0; i < depth.length; i++) {
-    for (const { from, to } of plan.links) {
-      if (from === i && to > i) depth[to] = Math.max(depth[to], depth[i] + 1);
-    }
+  const parents = plan.steps.map(() => new Set<number>());
+  for (const { from, to } of plan.links) if (from < to) parents[to].add(from);
+  for (const { from, to } of plan.links) {
+    if (from < to) continue;
+    const ancestors = new Set(parents[from]);
+    for (const node of ancestors) parents[node].forEach(p => ancestors.add(p));
+    if (!ancestors.has(to)) parents[to].add(from);
   }
+  const depth: number[] = [];
+  const rank = (i: number): number => depth[i] ??= Math.max(0, ...Array.from(parents[i], p => rank(p) + 1));
   const levels: number[][] = [];
-  depth.forEach((d, i) => (levels[d] ??= []).push(i));
+  plan.steps.forEach((_, i) => (levels[rank(i)] ??= []).push(i));
   return levels;
 }

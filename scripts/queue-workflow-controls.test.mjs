@@ -45,6 +45,8 @@ let currentHost;
 const react = Object.fromEntries(["useRef", "useState", "useReducer", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
   .map(name => [name, (...args) => currentHost[name](...args)]));
 react.memo = component => component;
+react.lazy = () => "lazy-panel";
+react.Suspense = "suspense";
 let nextId = 0;
 react.useId = () => react.useMemo(() => `test-${++nextId}`, []);
 // The offline host renders synchronously: the deferred value is the current one.

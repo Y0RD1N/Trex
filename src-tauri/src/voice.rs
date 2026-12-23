@@ -766,6 +766,20 @@ mod engine {
         }
     }
 
+    /// En una llamada solo interesa la actividad, no los segmentos de Whisper.
+    fn live_speech(vad: &VoiceActivityDetector, pending: &mut Vec<f32>, samples: &[f32]) -> bool {
+        pending.extend_from_slice(samples);
+        let whole = pending.len() / VAD_WINDOW * VAD_WINDOW;
+        let mut speaking = vad.detected();
+        for window in pending[..whole].chunks_exact(VAD_WINDOW) {
+            vad.accept_waveform(window);
+            speaking |= vad.detected() || !vad.is_empty();
+            if !vad.is_empty() { vad.clear(); }
+        }
+        pending.drain(..whole);
+        speaking
+    }
+
     pub fn run(inner: &Arc<Inner>, generation: u64, models: &Path, settings: &VoiceConfig) -> Result<(), String> {
         let (raw, device) = (settings.raw_capture, settings.device.clone());
         // Los modelos se cargan al oír voz y se liberan cuando ya no hacen falta: en silencio
@@ -914,7 +928,10 @@ mod engine {
             };
             if let Some(call) = &live {
                 if call.alive() {
-                    call.send(samples.iter().map(|sample| (sample.clamp(-1.0, 1.0) * 32767.0) as i16).collect());
+                    // La transcripción remota puede tardar hasta que termine la frase.
+                    // Usa el detector local que ya está cargado, sin iniciar Whisper.
+                    let speaking = live_speech(&vad, &mut pending, &samples);
+                    call.send(samples.iter().map(|sample| (sample.clamp(-1.0, 1.0) * 32767.0) as i16).collect(), speaking);
                     continue;
                 }
                 // La llamada terminó: vuelve la escucha local, sin restos de audio anteriores.
@@ -995,7 +1012,8 @@ mod engine {
                     if let Some(call) = start_live(inner, settings, &command) {
                         if cfg!(debug_assertions) { eprintln!("[voz] llamada en tiempo real abierta"); }
                         live = Some(call);
-                        vad.clear();
+                        pending.clear();
+                        vad.reset();
                         inner.set_phase("live");
                         break;
                     }
@@ -1010,6 +1028,33 @@ mod engine {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        #[ignore = "requiere Silero local y un WAV de voz de 16 kHz"]
+        fn live_speech_survives_long_phrases_without_cloud_transcripts() {
+            let models = std::path::PathBuf::from(std::env::var_os("TREX_TEST_VOICE_MODELS").unwrap());
+            let fixture = std::env::var("TREX_TEST_DICTATION_WAV").unwrap();
+            assert!(super::super::load_runtime_from(&models.parent().unwrap().join(super::super::RUNTIME_DIR)));
+            let wave = sherpa_onnx::Wave::read(&fixture).expect("WAV reproducible");
+            assert_eq!(wave.sample_rate(), RATE);
+            let vad = speech_detector(&models).unwrap();
+            let mut pending = Vec::new();
+            let mut duration = 0;
+            let mut last_voice = 0;
+            assert!(wave.samples().len() >= RATE as usize);
+            while duration < 75 * RATE as usize {
+                for samples in wave.samples().chunks(800) {
+                    duration += samples.len();
+                    if live_speech(&vad, &mut pending, samples) { last_voice = duration; }
+                    assert!(duration - last_voice < 5 * RATE as usize);
+                    assert!(pending.len() < VAD_WINDOW && vad.is_empty());
+                }
+            }
+            for i in 0..800 {
+                let speaking = live_speech(&vad, &mut pending, &[0.0; 800]);
+                if i > 40 { assert!(!speaking, "el silencio no debe mantener la sesión activa"); }
+            }
+        }
 
         #[test]
         #[ignore = "requiere modelos Whisper locales y un WAV español de 16 kHz"]

@@ -571,6 +571,18 @@ latinoamericano y la voz que hayas elegido (Kore inicialmente). Con auriculares
 puedes dejar activo **Puedo interrumpirle**. Interrumpir la voz detiene el audio.
 Para detener un trabajo, pide expresamente que lo interrumpa.
 
+**Colgar por silencio** viene en **Nunca**. Para terminar, pulsa el micrófono o
+despídete de Trex. Una llamada abierta puede consumir cuota aunque estés en
+silencio. Si eliges 1, 5, 10 o 15 minutos, verás una cuenta atrás durante los
+últimos 15 segundos. Hablar reinicia el tiempo aunque la transcripción tarde.
+Trex pausa el contador al compartir pantalla y durante las respuestas.
+Este ajuste se aplica en la siguiente llamada.
+
+Cuando Gemini permite reanudar la sesión, Trex intenta reconectar y lo indica
+junto al micrófono. Para volver a compartir pantalla necesitas autorizarlo de
+nuevo. En Ajustes puedes consultar la duración y el motivo de cierre de la
+última llamada de esta ventana.
+
 Las siguientes opciones empiezan apagadas. Configúralas antes de llamar.
 
 - **Coordinar agentes por voz** permite elegir perfiles de chat de Codex, Claude,

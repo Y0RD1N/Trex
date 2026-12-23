@@ -123,6 +123,7 @@ test('the top-bar microphone shows one state at a time, the most specific first'
   assert.equal(voiceIndicator('hearing', { thinking: true, live: null }).kind, 'hearing');
   // Una llamada en tiempo real manda sobre todo lo demás.
   assert.equal(voiceIndicator('idle', { thinking: false, live: { state: 'connecting' } }).label, 'Conectando la llamada…');
+  assert.match(voiceIndicator('live', { thinking: false, live: { state: 'reconnecting' } }).label, /Reconectando.*colgar/);
   assert.equal(voiceIndicator('hearing', { thinking: true, live: { state: 'talking' } }).kind, 'live');
   assert.equal(voiceIndicator('live', quiet).kind, 'live');
 });

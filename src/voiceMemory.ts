@@ -7,7 +7,11 @@ import type { RemoteSession } from "./remoteProtocol";
 const OPTIONS = "trex.voice.options.v1";
 const MEMORY = "trex.voice.topics.v1";
 const retention = 14 * 86_400_000;
-type Preferences = { coordinate: boolean; remember: boolean; compact: boolean };
+export const idleChoices = [0, 1, 5, 10, 15] as const;
+export function idleMinutes(value: unknown) {
+  return idleChoices.find(minutes => minutes === value) ?? 0;
+}
+type Preferences = { coordinate: boolean; remember: boolean; compact: boolean; idleMinutes: number };
 type Topic = {
   at: number; project: string; session?: string; note: string;
   provider?: VoiceJob["provider"]; key?: string; state?: string; multiple?: boolean;
@@ -22,7 +26,8 @@ const read = (key: string) => {
 
 function options(): Preferences {
   const value = read(OPTIONS);
-  return { coordinate: value?.coordinate === true, remember: value?.coordinate === true && value?.remember === true, compact: value?.compact === true };
+  return { coordinate: value?.coordinate === true, remember: value?.coordinate === true && value?.remember === true,
+    compact: value?.compact === true, idleMinutes: idleMinutes(value?.idleMinutes) };
 }
 
 function recent(): Topic[] {
@@ -40,11 +45,15 @@ try {
   else localStorage.removeItem(MEMORY);
 } catch { /* Un entorno sin almacenamiento conserva los ajustes de fábrica. */ }
 let usage: Usage | null = null;
+// Solo metadatos de la última llamada en esta ventana. No guardar audio ni transcripciones.
+let callSummary = "";
 const observers = new Set<() => void>();
 const publish = () => observers.forEach(fn => fn());
 export const subscribeVoice = (fn: () => void) => { observers.add(fn); return () => { observers.delete(fn); }; };
 export const voiceOptions = () => prefs;
 export const lastUsage = () => usage;
+export const lastCall = () => callSummary;
+export function updateLastCall(summary: string) { callSummary = summary; publish(); }
 export function updateUsage(value: Usage | null) { usage = value; publish(); }
 export const topicCount = () => topics.length;
 
@@ -56,6 +65,7 @@ export function clearTopics() {
 
 export function configureVoice(options: Partial<Preferences>) {
   const next = { ...prefs, ...options };
+  next.idleMinutes = idleMinutes(next.idleMinutes);
   if (!next.coordinate) next.remember = false;
   if (!next.remember) clearTopics();
   localStorage.setItem(OPTIONS, JSON.stringify(next));

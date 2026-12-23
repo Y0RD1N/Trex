@@ -13,7 +13,7 @@ export function useChromeBridge(): void {
     if (!isTauri()) return;
     let alive = true;
     const refresh = (): void => {
-      void browserBridgeStatus().then(status => { if (alive) setChromeAvailable(status.enabled && status.running); })
+      void browserBridgeStatus().then(status => { if (alive) setChromeAvailable((status.enabled || status.labEnabled) && status.running, status.labEnabled); })
         .catch(() => { if (alive) setChromeAvailable(false); });
     };
     refresh();

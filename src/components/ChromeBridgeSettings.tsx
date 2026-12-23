@@ -109,6 +109,18 @@ function BrowserBridge() {
 
   return <><div className="browser-settings-card chrome-bridge">
     <div className="browser-settings-heading"><span className="browser-settings-badge" aria-hidden="true"><GlobeIcon size={20} /></span>
+      <div><h4>Navegador de pruebas</h4></div>
+      <span className={`browser-settings-status${status.labEnabled && status.running ? " is-ready" : ""}`}>{!status.labEnabled ? "Apagado" : status.running ? "Activo" : "Sin conexión"}</span>
+    </div>
+    <label className="browser-settings-toggle"><strong>Permitir que los agentes prueben páginas con Chromium</strong>
+      <input className="settings-switch" type="checkbox" role="switch" checked={!!status.labEnabled} disabled={busy}
+        onChange={event => void run(() => browserBridgeConfigure({ enabled: status.enabled, port: status.port, labEnabled: event.currentTarget.checked }))} /></label>
+    <p className="browser-settings-note">Cada chat abre un perfil temporal al iniciar la primera prueba. Usa Chrome, Chromium o Edge instalado. Los agentes pueden consultar páginas, registros y capturas. No comparte tus cuentas. Desactivar cierra los perfiles de prueba.</p>
+    <p className="browser-settings-note">Abre un chat nuevo tras cambiar las conexiones para que el agente reciba las herramientas disponibles.</p>
+    {status.labEnabled && !status.enabled && status.error && <div className="browser-settings-error" role="alert">{status.error}
+      <input type="number" aria-label="Puerto del puente de pruebas" value={portText} min={1024} max={65535} onChange={e => setPortDraft(e.currentTarget.value)} onBlur={applyPort} /></div>}
+  </div><div className="browser-settings-card chrome-bridge">
+    <div className="browser-settings-heading"><span className="browser-settings-badge" aria-hidden="true"><GlobeIcon size={20} /></span>
       <div><h4>Tu navegador<SettingInfo text="Con la extensión de trex, los agentes ven y manejan tu navegador (Chrome, Brave o Edge) con las sesiones iniciadas en el perfil donde la instales. Solo alcanzan sus propias pestañas, que cada chat agrupa con su nombre, y las que tú compartes desde el botón de la extensión." /></h4></div>
       <span className={`browser-settings-status${status.connected ? " is-ready" : ""}`} role="status">{state}</span>
     </div>

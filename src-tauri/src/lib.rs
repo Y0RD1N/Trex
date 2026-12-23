@@ -31,6 +31,7 @@ mod legacy_browser;
 mod output_batch;
 mod message_queue;
 mod queue_mcp;
+mod lab;
 mod remote;
 mod browser_bridge;
 mod browser_bridge_stdio;
@@ -396,6 +397,7 @@ async fn desktop_notification(app: AppHandle, title: String, body: String) -> Re
 
 /// Termina las sesiones antes de salir: terminales, asistentes y la esfera de voz.
 pub(crate) fn shutdown_sessions(app: &AppHandle) {
+    app.state::<browser_bridge::BridgeState>().close_labs();
     app.state::<images::Images>().shutdown();
     // La esfera, aunque esté oculta, no debe mantener viva la app.
     if let Some(state) = app.try_state::<voice::VoiceState>() {
@@ -618,6 +620,7 @@ pub fn run() {
             browser_bridge::browser_bridge_revoke,
             browser_bridge::browser_bridge_open_extension,
             browser_bridge::browser_bridge_mcp_session,
+            browser_bridge::browser_lab,
             browser_bridge::browser_bridge_set_mode,
             browser_bridge::browser_bridge_mcp_stdio,
             browser_bridge::browser_bridge_end_session,

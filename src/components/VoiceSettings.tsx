@@ -6,7 +6,7 @@ import type { VoiceSection } from "../settingsNavigation";
  * parte del borrador de Ajustes porque el motor de voz vive aparte de la configuración.
  */
 import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
-import { clearTopics, configureVoice, lastUsage, subscribeVoice, topicCount, voiceOptions } from "../voiceMemory";
+import { clearTopics, configureVoice, idleChoices, lastCall, lastUsage, subscribeVoice, topicCount, voiceOptions } from "../voiceMemory";
 import { listen } from "@tauri-apps/api/event";
 import { formatError } from "../api";
 import {
@@ -33,12 +33,21 @@ function LiveOptions() {
   const prefs = useSyncExternalStore(subscribeVoice, voiceOptions);
   const count = useSyncExternalStore(subscribeVoice, topicCount);
   const usage = useSyncExternalStore(subscribeVoice, lastUsage);
+  const summary = useSyncExternalStore(subscribeVoice, lastCall);
   const [error, setError] = useState(false);
   const save = (action: () => void) => {
     try { action(); setError(false); }
     catch { setError(true); }
   };
   return <>
+    <label className="browser-settings-field">Colgar por silencio
+      <Select value={String(prefs.idleMinutes)} aria-label="Colgar por silencio"
+        options={idleChoices.map(minutes => ({ value:String(minutes), label:minutes ? "Tras " + minutes + " min" : "Nunca" }))}
+        onChange={value => save(() => configureVoice({ idleMinutes:Number(value) }))} /></label>
+    <p className="browser-settings-note">{prefs.idleMinutes
+      ? "Verás un aviso 15 s antes. Hablar cancela el aviso. El tiempo se pausa al compartir pantalla."
+      : "Cuelga con el micrófono o despídete. Una llamada abierta puede consumir cuota incluso en silencio."}</p>
+    {summary && <p className="browser-settings-note">Última llamada · {summary}</p>}
     <label className="browser-settings-toggle"><span><strong>Coordinar agentes por voz</strong>
       <small>Encarga tareas a varios chats o equipos y recibe avisos de progreso. Siguen trabajando al colgar.</small></span>
       <input className="settings-switch" type="checkbox" role="switch" checked={prefs.coordinate}
@@ -249,7 +258,7 @@ export default function VoiceSettings({ page }: { page: VoiceSection }) {
             onChange={event => void apply({ bargeIn: event.currentTarget.checked })} /></label>
         {liveBlocker && <p className="browser-settings-note">{liveBlocker}</p>}
         <LiveOptions />
-        <p className="browser-settings-note">Los ajustes de coordinación y contexto se aplican en la próxima llamada. Google recibe el audio y los datos que consultes. La llamada se cierra tras 30 s de inactividad.</p>
+        <p className="browser-settings-note">El temporizador, la coordinación y el contexto se aplican en la próxima llamada. Google recibe el audio y los datos que consultes.</p>
       </>}
     </div>}
 
