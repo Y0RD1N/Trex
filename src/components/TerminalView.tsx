@@ -9,6 +9,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Terminal, type IDisposable } from "@xterm/xterm";
+import { bindTerminalScrollbar } from "../scrollbars";
 import { FitAddon } from "@xterm/addon-fit";
 import type { SearchAddon } from "@xterm/addon-search";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
@@ -526,6 +527,7 @@ function TerminalView({
     termRef.current = term;
     fitRef.current = fit;
     term.open(host);
+    disposablesRef.current.push(bindTerminalScrollbar(term));
     resizeRef.current = new TerminalResizeCoordinator({
       measure: () => {
         if (host.clientWidth < 16 || host.clientHeight < 16) return undefined;

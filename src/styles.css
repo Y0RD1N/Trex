@@ -84,7 +84,23 @@ kbd, code, pre, .mono { font-family: var(--font-mono); }
   border: 2px solid transparent;
   border-radius: var(--radius-pill);
 }
-::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
+/* Cada superficie tiene su propia opacidad, independiente de las anidadas.
+   El canal y la zona de arrastre conservan sus dimensiones, incluso en reposo. */
+@property --trex-scroll-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+[data-scroll-visible] { --trex-scroll-alpha: 1; }
+@media (forced-colors: none) {
+  :where(:root[data-scrollbars="auto"]) ::-webkit-scrollbar-thumb {
+    --trex-scroll-alpha: inherit;
+    background-color: color-mix(in srgb, var(--scroll-thumb) calc(100% * var(--trex-scroll-alpha, 0)), transparent);
+  }
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-thumb:active { border-width: 1px; }
 
 .sr-only {
   position: absolute;
@@ -1343,6 +1359,44 @@ body.dragging-sidebar .sidebar { transition: none; }
 .term-canvas .xterm { height: 100%; padding: 0; }
 .term-canvas .xterm-viewport { overflow-x: hidden; background-color: transparent; }
 .term-canvas .xterm-viewport::-webkit-scrollbar { width: 10px; }
+/* xterm muestra su barra al pasar por cualquier celda. La sincronizamos con
+   el resto de Trex sin cambiar el ancho que reserva para el ratón. */
+.xterm .xterm-scrollable-element[data-trex-scrollback] > .scrollbar.vertical {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.xterm .xterm-scrollable-element[data-trex-scrollback="yes"] > .scrollbar.vertical {
+  pointer-events: auto;
+  z-index: 11;
+}
+:root[data-scrollbars="always"] .xterm-scrollable-element[data-trex-scrollback="yes"] > .scrollbar.vertical,
+.xterm .xterm-scrollable-element[data-trex-scrollback="yes"][data-scroll-visible] > .scrollbar.vertical,
+.xterm .xterm-scrollable-element[data-trex-scrollback="yes"] > .scrollbar.vertical:is(:hover, :active, :has(> .slider.active)) {
+  opacity: 1;
+  transition-duration: 110ms;
+}
+.xterm .xterm-scrollable-element[data-trex-scrollback] > .scrollbar.vertical > .slider {
+  background: transparent;
+}
+:where(.xterm .xterm-scrollable-element[data-trex-scrollback]) > .scrollbar.vertical > .slider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 4px;
+  background: var(--scroll-thumb);
+  border-radius: var(--radius-pill);
+}
+.xterm .scrollbar.vertical > .slider:is(:hover, .active)::before { background: var(--scroll-thumb-hover); }
+.xterm .scrollbar.vertical > .slider.active::before { width: 6px; }
+@media (forced-colors: active) {
+  .xterm .xterm-scrollable-element[data-trex-scrollback="yes"] > .scrollbar.vertical { opacity: 1; }
+  ::-webkit-scrollbar-thumb, .xterm .scrollbar.vertical > .slider::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}
 .term-tools { position: absolute; top: var(--sp-3-5); right: var(--sp-4); z-index: var(--z-float); opacity: 0; transition: opacity var(--dur) var(--ease-out); }
 .terminal-view:hover .term-tools, .term-tools:focus-within { opacity: 1; }
 .term-tool-btn {

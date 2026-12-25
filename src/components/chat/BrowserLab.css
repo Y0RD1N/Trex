@@ -42,6 +42,8 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; white-space: normal; overflow-wrap: anywhere;
 }
+.trex-lab .lab-size { width: auto; flex: none; padding: 0 5px; gap: 2px; }
+.trex-lab .lab-size .select-value { display: none; }
 .lab-empty-tab { color: var(--text-muted); white-space: nowrap; }
 .lab-tabs { overflow-x: auto; flex: 1; }
 .lab-tab { min-width: 72px; max-width: 185px; flex: 0 1 auto; border-radius: 8px; gap: 1px; }
@@ -61,6 +63,8 @@
 .lab-welcome > svg { color: var(--lab-accent); }
 .lab-welcome h3 { font-weight: 600; font-size: 18px; margin: 0; }
 .lab-welcome p, .lab-welcome small, .lab-list p { margin: 0; color: var(--text-muted); line-height: 1.55; }
+.lab-welcome > div { display: flex; align-items: center; gap: 8px; }
+.trex-lab .lab-reply { width: 100%; padding: 7px 10px; border: 1px solid var(--lab-line); border-radius: 9px; background: var(--bg-app); }
 .trex-lab .lab-primary { background: var(--lab-on); color: var(--lab-accent); padding: 8px 14px; height: auto; font-weight: 600; }
 .lab-notice { padding: 4px 12px; font-size: 12px; border-bottom: 1px solid var(--lab-line); overflow-wrap: anywhere; max-height: 100px; overflow: auto; flex: none; }
 .lab-notice[role="alert"] { color: var(--danger-text); }
@@ -72,10 +76,10 @@
   background: radial-gradient(var(--border-subtle) .9px, transparent 1px) center/14px 14px, var(--bg-app);
 }
 .lab-stage .lab-welcome { max-height: 100%; }
-.lab-viewport { position: relative; width: min(100%, 160cqh); aspect-ratio: 1280 / 800; border-radius: 6px; overflow: hidden; }
-.lab-viewport[data-mobile="true"] { width: min(100%, 46.2085cqh); aspect-ratio: 390 / 844; border-radius: 14px; }
+.lab-viewport { position: relative; width: min(100%, calc(var(--lab-ratio) * 100cqh)); aspect-ratio: var(--lab-ratio); border-radius: 6px; overflow: hidden; }
+.lab-viewport[data-mobile="true"] { border-radius: 14px; }
 .lab-viewport > img { display: block; width: 100%; height: 100%; user-select: none; }
-.lab-viewport[data-control="true"] img { cursor: pointer; }
+.lab-viewport[data-control="true"] img { cursor: default; }
 .lab-viewport[data-inspect="true"] img { cursor: crosshair; }
 .lab-pointer { display: flex; align-items: start; position: absolute; color: #72dec6; pointer-events: none; filter: drop-shadow(0 1px 2px #0006); }
 .lab-pointer svg { fill: currentColor; stroke: #0b403c; }
@@ -84,7 +88,9 @@
 .lab-float button, .lab-compare a, .trex-lab .lab-cta, .lab-shots button + button { color: var(--lab-accent); }
 .lab-compare { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 10px; gap: 8px; }
 .lab-compare header { font-weight: 600; }
-.lab-compare header button, .lab-compare a { margin-left: auto; font-size: 12px; }
+.lab-compare header small { font-weight: 400; color: var(--text-muted); }
+.lab-compare header button, .lab-compare a { font-size: 12px; }
+.lab-compare header button:last-child, .lab-compare a { margin-left: auto; }
 .lab-compare > div { flex: 1; min-height: 0; display: flex; gap: 12px; }
 .lab-compare figure { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .lab-compare figcaption { display: flex; flex-wrap: wrap; }
@@ -92,13 +98,17 @@
 .lab-dock { gap: 12px; padding-block: 2px 0; }
 .lab-dock button { height: 39px; padding-inline: 4px; }
 .lab-dock button[aria-pressed="true"] { background: none; color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--lab-accent); border-radius: 0; }
-.lab-dock button:nth-child(4) { margin-right: auto; }
+.lab-dock button:nth-child(5) { margin-right: auto; }
 .lab-dock small { font: 11px var(--font-mono); color: var(--text-muted); }
 .lab-list { height: clamp(100px, 19vh, 196px); overflow: auto; padding: 4px 12px 10px; font-size: 12px; user-select: text; }
 .lab-row, .lab-list summary { min-height: 29px; border-bottom: 1px solid var(--lab-line); }
 .lab-list summary { cursor: pointer; padding-top: 6px; }
 .lab-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lab-list p { padding: 8px; }
+.lab-list .lab-review { padding: 3px 0 3px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lab-list .lab-review[data-kind] { padding: 8px 0 3px; color: var(--text); font-weight: 600; }
+.lab-list .lab-review[data-kind="bad"] { color: var(--danger-text); }
+.lab-list .lab-plain { padding: 0; border: 0; list-style: none; }
 .lab-row span { flex: 1; }
 .lab-row small, .lab-row time { color: var(--text-muted); font-size: 11px; }
 .lab-row time { font: 11px var(--font-mono); min-width: 60px; text-align: right; }

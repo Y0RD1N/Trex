@@ -24,6 +24,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { IS_MAC, IS_WINDOWS } from "./platform";
 import { installActivityMotion } from "./activityMotion";
 import { installInterfaceZoom } from "./interfaceZoom";
+import { installScrollbars } from "./scrollbars";
 
 // Windows 11 y macOS redondean la ventana y le ponen su borde y su sombra: el CSS
 // no repite el marco (ver `--window-radius` en tokens.css). Antes del primer
@@ -33,5 +34,7 @@ else if (IS_MAC) document.documentElement.dataset.platform = "macos";
 // Los indicadores de actividad comparten reloj (menos fotogramas mientras el agente trabaja).
 installActivityMotion();
 installInterfaceZoom();
+const removeScrollbars = installScrollbars();
+if (import.meta.hot) import.meta.hot.dispose(removeScrollbars);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<ErrorBoundary scope="app"><App /></ErrorBoundary>);

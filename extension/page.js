@@ -7,9 +7,13 @@
 /**
  * Lee la página: texto visible y elementos con los que se puede interactuar. A cada uno
  * le da una referencia `ref_N`, estable mientras exista el elemento.
+ *
+ * El navegador de pruebas (src-tauri/src/lab/page.js) usa esta misma lectura y añade dos
+ * funciones que la extensión nunca envía: `veiled` admite controles nativos ocultos tras un
+ * dibujo propio y `more` elige los candidatos de cada documento.
  */
 export function collect(maxChars, maxElements, options = {}) {
-  const { mode = "smart", query, role, within, selector, offset = 0, textOffset = 0, seed = 0 } = options;
+  const { mode = "smart", query, role, within, selector, offset = 0, textOffset = 0, seed = 0, veiled, more } = options;
   const fold = str => String(str || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   const allRoots = roots(document);
   const section = selector && allRoots.map(root => root.querySelector(selector)).find(Boolean);
@@ -24,8 +28,10 @@ export function collect(maxChars, maxElements, options = {}) {
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
   };
   const visible = element => {
+    if (element.closest("[inert],[aria-hidden=true]")) return false;
+    if (veiled?.(element)) return true;
     const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1 || element.closest("[inert],[aria-hidden=true]")) return false;
+    if (rect.width < 1 || rect.height < 1) return false;
     if (mode === "viewport" && (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth)) return false;
     const style = getComputedStyle(element);
     return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) !== 0;
@@ -73,8 +79,8 @@ export function collect(maxChars, maxElements, options = {}) {
   const accessible = mode === "accessibility" || mode === "find";
   const candidates = SELECTOR + (accessible ? ",h1,h2,h3,h4,h5,h6,[role],main,nav,article,section[aria-label],dialog" : "");
   let count = 0;
-  if (mode !== "content") for (const scope of scopes) for (const element of scope.querySelectorAll(candidates + (accessible ? ",div,ul" : ""))) {
-    if (!element.matches(candidates) && !(element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY))) continue;
+  if (mode !== "content") for (const scope of scopes) for (const element of more ? more(scope, candidates) : scope.querySelectorAll(candidates + (accessible ? ",div,ul" : ""))) {
+    if (!more && !element.matches(candidates) && !(element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY))) continue;
     if (mode === "forms" && !element.matches("input,textarea,select,button,[contenteditable],[role=textbox],[role=combobox],[role=checkbox],[role=radio],[role=switch]")) continue;
     if (!visible(element)) continue;
     if (!query && !role && !within && (count < offset || elements.length >= maxElements)) { count++; continue; }
@@ -119,8 +125,8 @@ export function collect(maxChars, maxElements, options = {}) {
     text = visibleText.join("\n");
   } else if (!noText) text = scopes.map(safeText).join("\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const moreElements = Math.max(0, count - offset - elements.length);
-  const page = { title: document.title, url: location.href, elements, moreElements, next: offset + elements.length,
-    text: text.slice(textOffset, textOffset + maxChars), truncated: text.length > textOffset + maxChars,
+  const page = { title: document.title, url: location.href, elements, moreElements, total: count, next: offset + elements.length,
+    text: text.slice(textOffset, textOffset + maxChars), truncated: text.length > textOffset + maxChars, length: text.length,
     nextText: textOffset + maxChars, noText, sequence: globalThis.__trexSeq };
   if (["smart","changes"].includes(mode) && !offset && !textOffset && !selector) {
     const last = globalThis.__trexLast;

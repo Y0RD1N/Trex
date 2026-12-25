@@ -134,6 +134,7 @@ pub struct Settings {
     pub terminal_radius: u32,
     pub terminal_margin: u32,
     pub terminal_border: bool,
+    pub auto_hide_scrollbars: bool,
     pub motion: String,
     /// Material nativo y cristal en las superficies flotantes.
     pub glass: bool,
@@ -195,6 +196,7 @@ impl Default for Settings {
             terminal_radius: 22,
             terminal_margin: 12,
             terminal_border: true,
+            auto_hide_scrollbars: true,
             motion: "system".into(),
             glass: true,
             window_backdrop: "solid".into(),
@@ -208,6 +210,12 @@ impl Default for Settings {
 #[cfg(test)]
 mod settings_tests {
     use super::*;
+    #[test]
+    fn scrollbar_preference_round_trips() {
+        let saved: Settings = serde_json::from_str(r#"{"autoHideScrollbars":false}"#).unwrap();
+        assert!(!saved.auto_hide_scrollbars);
+        assert_eq!(serde_json::to_value(saved).unwrap()["autoHideScrollbars"], false);
+    }
     #[test]
     fn time_format_migrates_to_24_hours_and_preserves_12_hours() {
         let old: Settings = serde_json::from_str("{}").unwrap();
@@ -665,6 +673,7 @@ mod tests {
         assert_eq!(config.settings.terminal_radius, 22);
         assert_eq!(config.settings.terminal_margin, 12);
         assert!(config.settings.terminal_border);
+        assert!(config.settings.auto_hide_scrollbars);
         assert_eq!(config.settings.motion, "system");
         assert!(config.settings.glass, "transparencies are on until the user turns them off");
         assert_eq!(config.settings.window_backdrop, "solid");

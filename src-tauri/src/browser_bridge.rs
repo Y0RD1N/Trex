@@ -888,6 +888,23 @@ fn checked_uploads(cwd: Option<&Path>, paths: &Value) -> Result<Vec<String>, Str
     }).collect()
 }
 
+/// `path` en lab_open: un archivo del proyecto que servirá el navegador de pruebas.
+fn lab_page(cwd: Option<&Path>, args: &mut Value) -> Result<(), String> {
+    let Some(map) = args.as_object_mut() else { return Ok(()) };
+    map.remove("root");
+    map.remove("file");
+    let Some(path) = map.get("path").filter(|p| !p.is_null()).cloned() else { return Ok(()) };
+    if map.get("url").is_some_and(|u| u.is_string()) { return Err("Indica url o path, no los dos.".into()); }
+    let cwd = cwd.ok_or("Este chat no tiene carpeta de proyecto. Abre una URL.")?;
+    let root = cwd.canonicalize().map_err(|_| "No se encuentra la carpeta del proyecto de este chat.".to_string())?;
+    let file = upload_path(cwd, &root, path.as_str().ok_or("path es un texto.")?)?;
+    let page = file.extension().and_then(|e| e.to_str()).is_some_and(|e| ["html", "htm", "svg"].contains(&e.to_ascii_lowercase().as_str()));
+    if !page { return Err("path admite archivos .html, .htm o .svg del proyecto.".into()); }
+    map.insert("root".into(), json!(root));
+    map.insert("file".into(), json!(file));
+    Ok(())
+}
+
 /// Una petición JSON-RPC de un agente ya autenticado. `None`: es un aviso, no lleva respuesta.
 async fn handle_mcp(inner: &Arc<Inner>, chat: &Chat, message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
@@ -927,14 +944,21 @@ async fn handle_mcp(inner: &Arc<Inner>, chat: &Chat, message: &Value) -> Option<
                         Err(error) => return ok(tool_error(&error)),
                     }
                 }
+                // Un HTML del proyecto pasa el mismo filtro que una subida. `root` y `file` los pone trex.
+                if op == "run" {
+                    for step in args["steps"].as_array_mut().into_iter().flatten() {
+                        if let Err(error) = lab_page(chat.cwd.as_deref(), step) { return ok(tool_error(&error)); }
+                    }
+                } else if let Err(error) = lab_page(chat.cwd.as_deref(), &mut args) {
+                    return ok(tool_error(&error));
+                }
                 let (state, key, op) = (inner.clone(), chat.key.clone(), op.to_string());
                 let result = crate::blocking(move || state.labs.run(&key, &op, args, false, || {
                     lock(&state.config).lab_enabled && lock(&state.sessions).values()
                         .any(|s| s.key == key && (read || s.mode == Mode::Full))
                 })).await;
                 return ok(match result {
-                    Ok(v) if name == "lab_screenshot" => tool_content(&v),
-                    Ok(v) => tool_content(&json!({"text":v.to_string()})),
+                    Ok(v) => tool_content(&crate::lab::present(name, &v)),
                     Err(e) => tool_error(&e),
                 });
             }
@@ -1102,7 +1126,11 @@ impl BridgeState {
 pub async fn browser_lab(state: State<'_, BridgeState>, session: String, op: String, args: Value) -> Result<Value, String> {
     if !valid_session_key(&session) || op == "upload" { return Err("Petición no válida.".into()); }
     let inner = state.0.clone();
-    crate::blocking(move || inner.labs.run(&session, &op, args, true, || lock(&inner.config).lab_enabled)).await
+    crate::blocking(move || {
+        let result = inner.labs.run(&session, &op, args, true, || lock(&inner.config).lab_enabled)?;
+        // El panel enseña la misma revisión que lee el agente.
+        Ok(if op == "audit" { crate::lab::present(&op, &result) } else { result })
+    }).await
 }
 
 /// Carpeta de la extensión para «Cargar descomprimida»: junto a la app instalada, o la del repositorio al desarrollar.

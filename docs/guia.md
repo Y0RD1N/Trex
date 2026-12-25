@@ -108,6 +108,10 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   cambian solo los colores ANSI del terminal; el tono de la interfaz y el acento se
   eligen aparte. El código, los diffs y los errores mantienen sus colores
   informativos. Las preferencias guardadas siguen siendo compatibles.
+- **Barras de desplazamiento**. Aparecen al desplazarte o acercar el puntero
+  al borde derecho o inferior de un panel. Se ocultan al cabo de un segundo y
+  medio de inactividad, sin mover el contenido. Para dejarlas visibles, desactiva
+  **Ocultar barras de desplazamiento automáticamente** en Ajustes → Apariencia.
 - **Marco personalizable**: en Ajustes → Apariencia elige Compacto, Cómodo o
   Minimalista, o ajusta el redondeado, el margen y el borde. Los cambios se
   previsualizan en las terminales abiertas y se conservan al guardar.

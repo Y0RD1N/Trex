@@ -256,7 +256,7 @@ impl ChromeProvider {
             ensure!(!self.mapping.contains_key(&name), "duplicate browser tool name");
             // Both this client and the bridge must agree that a tool only looks.
             let read_only = (READ_TOOLS.contains(&original) || matches!(original,
-                "lab_tabs" | "lab_read" | "lab_logs" | "lab_check" | "lab_screenshot"))
+                "lab_tabs" | "lab_read" | "lab_logs" | "lab_check" | "lab_screenshot" | "lab_audit" | "lab_compare"))
                 && tool.pointer("/annotations/readOnlyHint") == Some(&json!(true));
             let description = crate::context::clip(tool["description"].as_str().unwrap_or(""), 2048);
             let scope = if original.starts_with("lab_") { "Isolated QA browser." } else { "In the person's own browser (Trex extension)." };
@@ -637,11 +637,14 @@ mod tests {
         let bridge = Bridge::start(|body| rpc(body, json!({}))).await;
         let mut provider = ChromeProvider::connect(&bridge.endpoint()).await.unwrap();
         let tool = |name: &str| json!({"name":name,"inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}});
-        provider.catalog(vec![tool("lab_open"), tool("lab_read"), tool("lab_act")]).unwrap();
+        provider.catalog(vec![tool("lab_open"), tool("lab_read"), tool("lab_act"), tool("lab_run"), tool("lab_audit"), tool("lab_compare")]).unwrap();
         assert!(provider.guidance("full").unwrap().contains("browser_lab_*"));
         assert!(provider.is_mutating("browser_lab_open", &json!({})));
         assert!(provider.is_mutating("browser_lab_act", &json!({})));
-        assert!(!provider.is_mutating("browser_lab_read", &json!({})));
+        assert!(provider.is_mutating("browser_lab_run", &json!({})));
+        for look in ["browser_lab_read", "browser_lab_audit", "browser_lab_compare"] {
+            assert!(!provider.is_mutating(look, &json!({})), "{look}");
+        }
         assert!(provider.definitions("plan").iter().any(|t| t["function"]["name"] == "browser_lab_read"
             && t["function"]["description"].as_str().unwrap().contains("Isolated QA")));
     }

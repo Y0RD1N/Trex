@@ -513,7 +513,7 @@ function AppShell() {
   }, [config?.settings.appearance, config?.settings.theme, config?.settings.colorScheme, config?.settings.surfaceHue, config?.settings.surfaceTint]);
   useEffect(() => {
     if (config) applyDesign(config.settings);
-  }, [config?.settings.terminalRadius, config?.settings.terminalMargin, config?.settings.terminalBorder, config?.settings.motion, config?.settings.glass, config?.settings.materialTint]);
+  }, [config?.settings.terminalRadius, config?.settings.terminalMargin, config?.settings.terminalBorder, config?.settings.autoHideScrollbars, config?.settings.motion, config?.settings.glass, config?.settings.materialTint]);
   // Mica (Windows 11) sigue al ajuste guardado; el tema claro/oscuro lo sigue solo.
   useEffect(() => {
     if (config) syncWindowMaterial(config.settings.glass, config.settings.windowBackdrop);

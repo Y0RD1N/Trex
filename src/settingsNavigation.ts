@@ -54,6 +54,7 @@ const entries: Record<SectionId, Entry[]> = {
     ["Bienvenida del chat", "greeting"],
     ["Zoom de la interfaz", "zoom"],
     ["Formato de hora", "clock"],
+    ["Ocultar barras de desplazamiento automáticamente", "scrollbars", "scroll scrollbar scrollbars desplazamiento ocultar mostrar siempre visibles"],
   ],
   window: [
     ["Marco", "frame", "margen borde redondeado"],

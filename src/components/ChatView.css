@@ -49,6 +49,7 @@
 /* Este scroll va pegado al borde de la ventana: el pulgar visible (4px) queda a 4px del borde, no a 2px. */
 .chat-scroll::-webkit-scrollbar { width: 12px; }
 .chat-scroll::-webkit-scrollbar-thumb { border-width: 4px; }
+.chat-scroll::-webkit-scrollbar-thumb:active { border-width: 3px; }
 
 .chat-thread {
   display: flex;
@@ -601,15 +602,6 @@
   tab-size: 2;
 }
 .chat-code pre code { font: inherit; }
-/* Barra de desplazamiento fina para las líneas largas: sin ella queda un hueco grueso. */
-.chat-code pre::-webkit-scrollbar { height: 8px; }
-.chat-code pre::-webkit-scrollbar-track { background: transparent; }
-.chat-code pre::-webkit-scrollbar-thumb {
-  border: 2px solid var(--code-bg);
-  border-radius: var(--radius-md);
-  background: var(--scroll-thumb);
-}
-.chat-code pre::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 /* Colores de sintaxis (clases de highlight.js): paleta propia del código en
    tokens.css, One Dark en oscuro y GitHub en claro. */

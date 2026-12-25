@@ -20,6 +20,7 @@ export type DesignSettings = {
   terminalRadius: number;
   terminalMargin: number;
   terminalBorder: boolean;
+  autoHideScrollbars: boolean;
   motion: MotionPreference;
   /** Material nativo y cristal en las superficies flotantes. */
   glass: boolean;
@@ -41,6 +42,7 @@ export const normalizeDesign = (raw: Partial<Record<keyof DesignSettings, unknow
   terminalRadius: bounded(raw.terminalRadius, 22, 36),
   terminalMargin: bounded(raw.terminalMargin, 12, 24),
   terminalBorder: typeof raw.terminalBorder === "boolean" ? raw.terminalBorder : true,
+  autoHideScrollbars: raw.autoHideScrollbars !== false,
   motion: raw.motion === "reduced" ? "reduced" : "system",
   glass: typeof raw.glass === "boolean" ? raw.glass : false,
   windowBackdrop: WINDOW_MATERIALS.find(item => item.id === raw.windowBackdrop)?.id
@@ -113,6 +115,11 @@ export const applyDesign = (settings: DesignSettings): void => {
   root.style.setProperty("--terminal-focus-color", clean.terminalBorder ? "var(--edge-selected)" : "transparent");
   root.style.setProperty("--terminal-shadow", clean.terminalBorder ? "var(--shadow-sm)" : "none");
   root.dataset.glass = glassActive(clean.glass, systemReducesTransparency()) ? "on" : "off";
+  const scrollbars = clean.autoHideScrollbars ? "auto" : "always";
+  if (root.dataset.scrollbars !== scrollbars) {
+    root.dataset.scrollbars = scrollbars;
+    window.dispatchEvent(new Event("trex:scrollbars-change"));
+  }
   root.style.setProperty("--material-tint", `${clean.materialTint}%`);
   if (root.dataset.motion !== clean.motion) {
     root.dataset.motion = clean.motion;

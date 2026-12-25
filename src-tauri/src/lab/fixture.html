@@ -1,0 +1,36 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Banco de pruebas</title>
+<style>body{font:15px system-ui;margin:20px;background:#fff;color:#111}section{padding:8px;margin:8px 0;border:1px solid #888}.up{text-transform:uppercase}
+.sw{position:relative;display:inline-block;width:44px;height:24px}.sw input{position:absolute;opacity:0;width:1px;height:1px}.sw span{position:absolute;inset:0;background:#777;border-radius:12px}.sw input:checked+span{background:#060}
+#zona,#pista{width:180px;height:44px;border:2px dashed #555}#caja,#ficha{width:80px;height:30px;background:#fc0;color:#000}.tarjeta{cursor:pointer}
+#modal{display:none}#modal.ver{display:block}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}</style>
+<h1>Banco de pruebas</h1><output id="out">listo</output>
+<section><input id="nombre" value="Ana" aria-label="Nombre"><input id="fecha" type="date" aria-label="Fecha"><input id="rango" type="range" min="0" max="100" value="10" aria-label="Volumen">
+<input id="corto" maxlength="3" aria-label="Código"><input id="terco" aria-label="Terco"><input id="busca" aria-label="Buscar"><input id="clave" type="password" aria-label="Clave">
+<select id="pais" aria-label="País"><option value="es">España</option><option value="mx">México</option></select><input id="archivo" type="file" aria-label="Adjunto"></section>
+<section><button id="guardar" class="up" onclick="out('guardado')">Guardar cambios</button><p>Primera línea<br>Segunda línea</p>
+<label class="sw"><input type="checkbox" id="modo" aria-label="Modo oscuro" onchange="out('modo '+this.checked)"><span></span></label>
+<div class="tarjeta" id="tarjeta">Plan anual</div><button id="abre" aria-expanded="false" onclick="modal.classList.add('ver');this.setAttribute('aria-expanded','true')">Ver detalles</button><div id="modal">Contenido del detalle</div></section>
+<section id="hondo"></section>
+<section><button onclick="out('confirma '+confirm('¿Borrar?'))">Confirmar</button><button onclick="out('escribe '+prompt('¿Nombre?','nadie'))">Preguntar</button>
+<a href="/otra" target="_blank">Abrir otra</a><button onclick="falla()">Lanzar error</button><button onclick="fetch('/api/x?id=7&token=abc123',{method:'POST',body:'{}'}).then(r=>out('api '+r.status))">Llamar API</button>
+<a href="/archivo.csv" download>Exportar CSV</a><a href="/roto">Ir a roto</a><button id="tapado">Tapado</button></section>
+<section><div id="host"></div><iframe src="/marco" width="260" height="60" title="Propio"></iframe><iframe id="ajeno" width="260" height="60" title="Ajeno"></iframe></section>
+<section><div id="caja" draggable="true" ondragstart="event.dataTransfer.setData('text','x')">Arrastra</div><div id="zona" ondragover="event.preventDefault()" ondrop="event.preventDefault();out('soltado '+event.dataTransfer.getData('text'))">Zona</div>
+<div id="ficha">Ficha</div><div id="pista">Pista</div></section>
+<section><button id="toque">Toque</button></section><section id="muchos"></section>
+<script>function out(t){document.getElementById('out').textContent=t}
+function falla(){const x=undefined;x.valor}
+const $=id=>document.getElementById(id);
+$('hondo').innerHTML='<div>'.repeat(40)+'<button>Botón profundo</button>'+'</div>'.repeat(40);$('hondo').querySelector('button').onclick=()=>out('profundo ok');
+$('muchos').innerHTML=Array.from({length:120},(_,i)=>`<button>Elemento ${i+1}</button>`).join('')+'<button>Botón final</button>';$('muchos').lastChild.onclick=()=>out('final ok');
+$('host').attachShadow({mode:'open'}).innerHTML='<style>b{color:red}</style><button>Botón en sombra</button>';$('host').shadowRoot.querySelector('button').onclick=()=>out('sombra ok');
+$('tarjeta').addEventListener('click',()=>out('tarjeta ok'));$('tapado').addEventListener('mousedown',()=>0);
+$('terco').addEventListener('input',e=>e.target.value='');$('busca').addEventListener('keyup',e=>out('busca '+e.target.value));
+addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='k'){e.preventDefault();out('paleta')}});
+addEventListener('click',e=>{if(e.target.id==='doble')out('no')});
+$('toque').addEventListener('touchstart',()=>out('dedo ok'));
+let coge=false;$('ficha').addEventListener('pointerdown',()=>coge=true);addEventListener('pointerup',e=>{if(coge&&document.elementFromPoint(e.clientX,e.clientY)?.id==='pista')out('ficha ok');coge=false});
+const q=new URLSearchParams(location.search);
+if(q.has('ajeno'))$('ajeno').src=q.get('ajeno');
+if(q.has('mods'))for(let i=0;i<300;i++)fetch('/mod/'+i+'.js');
+console.warn('prueba local');</script></html>

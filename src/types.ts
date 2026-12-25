@@ -126,6 +126,7 @@ export type Settings = {
   terminalRadius: number;
   terminalMargin: number;
   terminalBorder: boolean;
+  autoHideScrollbars: boolean;
   motion: MotionPreference;
   /** Material nativo y cristal en las superficies flotantes. */
   glass: boolean;

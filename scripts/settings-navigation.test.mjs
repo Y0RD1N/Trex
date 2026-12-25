@@ -25,6 +25,11 @@ test("fast modes are distinct and search accepts accents, word order and context
 });
 
 test("settings search covers former Integraciones, advanced fields and keyboard bindings", () => {
+  for (const text of ["barras de desplazamiento", "scrollbar", "ocultar barras"]) {
+    const [result] = searchSettings(text, true);
+    assert.equal(result.page, "appearance");
+    assert.equal(result.target, "scrollbars");
+  }
   assert.equal(searchSettings("integraciones blender", true)[0].page, "apps");
   assert.equal(searchSettings("historial", true)[0].target, "history");
   assert.equal(searchSettings("terminal fuente", true)[0].target, "font");

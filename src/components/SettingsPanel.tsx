@@ -109,7 +109,7 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
   }, [leaving]);
 
   useEffect(() => { applyTheme(draft.appearance, draft.theme, draft.colorScheme, { hue: draft.surfaceHue, tint: draft.surfaceTint }); }, [draft.appearance, draft.theme, draft.colorScheme, draft.surfaceHue, draft.surfaceTint]);
-  useEffect(() => { applyDesign(draft); }, [draft.terminalRadius, draft.terminalMargin, draft.terminalBorder, draft.motion, draft.glass, draft.materialTint]);
+  useEffect(() => { applyDesign(draft); }, [draft.terminalRadius, draft.terminalMargin, draft.terminalBorder, draft.autoHideScrollbars, draft.motion, draft.glass, draft.materialTint]);
   useEffect(() => { syncWindowMaterial(draft.glass, draft.windowBackdrop); }, [draft.glass, draft.windowBackdrop]);
   useEffect(() => () => {
     const saved = savedThemeRef.current;
@@ -344,6 +344,11 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                       <Select aria-label="Formato de hora" value={draft.timeFormat} onChange={value => patch({ timeFormat: value === "12h" ? "12h" : "24h" })}
                         options={[{ value: "24h", label: "24 horas · 17:40" }, { value: "12h", label: "12 horas · 05:40 p. m." }]} />
                     </SettingField>
+                  </div>
+                  <div className="settings-block" data-setting="scrollbars">
+                    <SettingToggle label="Ocultar barras de desplazamiento automáticamente"
+                      info="Aparecen al desplazarte o acercar el puntero al borde. Se ocultan tras 1,5 segundos de inactividad."
+                      checked={draft.autoHideScrollbars} onChange={autoHideScrollbars => patch({ autoHideScrollbars })} />
                   </div>
                 </div>
               </>}

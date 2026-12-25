@@ -21,7 +21,9 @@ test("the empty chat style defaults to Horizonte and preserves every user choice
 });
 
 test("old and malformed preferences preserve a usable terminal frame", () => {
-  assert.deepEqual(normalizeDesign({}), { chatWelcome:"horizon",colorScheme:"trex",terminalRadius:22,terminalMargin:12,terminalBorder:true,motion:"system",glass:false,windowBackdrop:"solid",materialTint:60,surfaceHue:40,surfaceTint:100 });
+  assert.deepEqual(normalizeDesign({}), { chatWelcome:"horizon",colorScheme:"trex",terminalRadius:22,terminalMargin:12,terminalBorder:true,autoHideScrollbars:true,motion:"system",glass:false,windowBackdrop:"solid",materialTint:60,surfaceHue:40,surfaceTint:100 });
+  assert.equal(normalizeDesign({autoHideScrollbars:false}).autoHideScrollbars, false);
+  assert.equal(normalizeDesign({autoHideScrollbars:"false"}).autoHideScrollbars, true);
   for (const value of [null, "12", NaN, Infinity]) {
     const settings = normalizeDesign({ terminalRadius:value,terminalMargin:value,colorScheme:value,terminalBorder:value,motion:value,glass:value,windowBackdrop:value,materialTint:value });
     assert.equal(settings.glass,false);
