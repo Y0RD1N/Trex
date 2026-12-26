@@ -127,6 +127,8 @@ export type Settings = {
   terminalMargin: number;
   terminalBorder: boolean;
   autoHideScrollbars: boolean;
+  /** Fila «General» de la barra lateral: chats fuera de los proyectos. */
+  showGeneral: boolean;
   motion: MotionPreference;
   /** Material nativo y cristal en las superficies flotantes. */
   glass: boolean;

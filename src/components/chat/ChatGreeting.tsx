@@ -3,7 +3,8 @@ import type { AgentActivity, AgentProvider } from "../../types";
 import { CHAT_WELCOMES, type ChatWelcomeStyle } from "../../visualDesign";
 import AgentIcon from "../AgentIcon";
 import BrandMark from "../BrandMark";
-import { CheckIcon, FolderIcon } from "../Icons";
+import { CampIcon, CheckIcon, FolderIcon } from "../Icons";
+import { GENERAL_HINT } from "../../general";
 import Horizon from "./welcome/Horizon";
 import Fossil from "./welcome/Fossil";
 import "./ChatGreeting.css";
@@ -37,14 +38,16 @@ type Props = {
   cwd: string;
   provider: AgentProvider;
   activity: AgentActivity;
+  /** Chat del espacio General: no hay proyecto que nombrar. */
+  general?: boolean;
 };
 
-export function ChatGreeting({ variant, projectName, cwd, provider, activity }: Props) {
+export function ChatGreeting({ variant, projectName, cwd, provider, activity, general = false }: Props) {
   const classic = variant === "classic";
   return <div className={`chat-empty greeting-${variant}`}>
     {classic ? <AgentIcon kind={provider} size={30} activity={activity} /> : <WelcomeArt variant={variant} />}
-    <h2>{titles[variant]} <strong>{projectName}</strong>?</h2>
-    <p title={cwd}>{!classic && <FolderIcon size={15} />}<span>{cwd}</span></p>
+    <h2>{general ? "¿Qué resolvemos" : titles[variant]} <strong>{general ? "hoy" : projectName}</strong>?</h2>
+    <p title={cwd}>{general ? <CampIcon size={15} /> : !classic && <FolderIcon size={15} />}<span>{general ? GENERAL_HINT : cwd}</span></p>
   </div>;
 }
 

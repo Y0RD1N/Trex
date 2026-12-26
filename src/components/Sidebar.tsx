@@ -29,6 +29,7 @@ import DropdownMenu from "./DropdownMenu";
 import AgentIcon from "./AgentIcon";
 import BrandMark from "./BrandMark";
 import { AlertIcon, CloseIcon, DownloadIcon, FolderPlusIcon, MoonIcon, PanelIcon, SettingsIcon, SearchIcon, SunIcon } from "./Icons";
+import GeneralItem from "./GeneralItem";
 import ProjectItem from "./ProjectItem";
 import SessionItem from "./SessionItem";
 import { sessionLabel } from "../sessionTitle";
@@ -39,7 +40,13 @@ import type { ProjectFilter } from "../projectFilter";
 type Props = {
   /** Proyectos ya filtrados por el buscador. */
   projects: Project[];
+  /** Todos los proyectos de la persona (sin General). */
   allProjects: Project[];
+  /** El espacio General, o null si está oculto: va aparte y el filtro no le afecta. */
+  general: Project | null;
+  /** Perfil que abre el atajo de General. */
+  defaultProfileId: string;
+  onHideGeneral: () => void;
   projectFilter: ProjectFilter;
   onProjectFilterChange: (filter: ProjectFilter) => void;
   activeProjectId: string | null;
@@ -88,6 +95,9 @@ type Props = {
 export default function Sidebar({
   projects,
   allProjects,
+  general,
+  defaultProfileId,
+  onHideGeneral,
   projectFilter,
   onProjectFilterChange,
   activeProjectId,
@@ -195,7 +205,52 @@ export default function Sidebar({
     ? `Cambiar a modo claro (${shortcutLabel(shortcuts.toggleTheme)})`
     : `Cambiar a modo oscuro (${shortcutLabel(shortcuts.toggleTheme)})`;
   const query = search.trim();
+  const needle = normalizeText(query);
+  /** Chats de un proyecto que se ven: todos, o los que encajan con la búsqueda. */
+  const sessionsOf = (project: Project) => {
+    const all = tabs.filter(tab => tab.projectId === project.id);
+    const named = normalizeText(project.name).includes(needle) || project !== general && normalizeText(project.path).includes(needle);
+    return { all, named, visible: named ? all : all.filter(tab => normalizeText(sessionLabel(tab)).includes(needle)) };
+  };
+  const generalSessions = general ? sessionsOf(general) : null;
+  const generalShown = !!generalSessions && (generalSessions.named || generalSessions.visible.length > 0);
   const noResults = projects.length === 0 && query.length > 0;
+
+  /** Los chats como ramas bajo su fila, igual en General que en un proyecto. */
+  const sessionBranches = (project: Project, visible: TabState[], expanded: boolean) => {
+    if (visible.length === 0) return null;
+    const neighbor = (position: number) => {
+      const tab = visible[position];
+      return tab ? { id: tab.id, label: sessionLabel(tab) } : undefined;
+    };
+    return (
+      <div className={`project-sessions${expanded ? " expanded" : ""}`}
+        inert={!expanded} aria-hidden={!expanded || undefined}
+        aria-label={`Sesiones de ${project.name}`}>
+        <div className="project-sessions-clip"><div className="project-sessions-inner">
+        {visible.map((tab, index) => (
+          <div className="project-branch" key={tab.id}><SubagentBranch tab={tab}
+            selected={tab.id === activeTabId && project.id === activeProjectId ? selectedSubagent : undefined}
+            select={choice => { onSelectSubagent(project.id, choice); if (peek) reveal.hide(); }}
+            renderChat={(branchToggle, branchCount) => <SessionItem
+            tab={tab}
+            branchToggle={branchToggle}
+            branchCount={branchCount}
+            reorder={reorder.row({ kind: "session", group: project.id, id: tab.id, label: sessionLabel(tab) },
+              neighbor(index - 1), neighbor(index + 1))}
+            active={tab.id === activeTabId && project.id === activeProjectId && selectedSubagent?.tab !== tab.id}
+            onSelect={() => {
+              onSelectSession(project.id, tab.id);
+              if (peek) reveal.hide();
+            }}
+            onClose={trigger => onCloseSession(tab.id, trigger)}
+            onRename={(name) => onRenameSession(tab.id, name)}
+          />} /></div>
+        ))}
+        </div></div>
+      </div>
+    );
+  };
 
   const sections = projectSections(projects);
   return (
@@ -256,6 +311,43 @@ export default function Sidebar({
           </div>
         </div>
 
+        {general && generalSessions && generalShown && (
+          <section className="sidebar-general" aria-label="General" onDragOver={reorder.clearInsertion}
+            onDragLeave={event => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) reorder.clearInsertion();
+            }}>
+            <GeneralItem
+              project={general}
+              profiles={profiles}
+              defaultProfileId={defaultProfileId}
+              shortcut={shortcuts.newGeneralChat}
+              active={general.id === activeProjectId}
+              tabCount={generalSessions.all.length}
+              activity={projectActivity(generalSessions.all)}
+              expanded={query.length > 0 || expandedProjects.has(general.id)}
+              onToggleExpanded={() => toggleProject(general.id)}
+              onSelect={() => onSelect(general.id)}
+              onQuickOpen={profileId => {
+                onQuickOpen(general.id, profileId);
+                expandProject(general.id);
+                if (peek) reveal.hide();
+              }}
+              onNewShell={() => {
+                onNewShell(general.id);
+                expandProject(general.id);
+                if (peek) reveal.hide();
+              }}
+              onRecover={() => {
+                onRecover(general.id);
+                if (peek) reveal.hide();
+              }}
+              onReveal={() => onReveal(general.id)}
+              onHide={onHideGeneral}
+            />
+            {sessionBranches(general, generalSessions.visible, query.length > 0 || expandedProjects.has(general.id))}
+          </section>
+        )}
+
         <div className="sidebar-project-heading">
           <ProjectFilterControl projects={allProjects} value={projectFilter} activeProjectId={activeProjectId} onChange={onProjectFilterChange} />
           <button type="button" className="icon-btn tip" data-tip="Nuevo proyecto" aria-label="Añadir proyecto" onClick={onAdd}>
@@ -271,21 +363,14 @@ export default function Sidebar({
           {sections.map(section => <section key={section.id} className="sidebar-project-section" aria-label={section.label}>
           {sections.length > 1 && <div className="sidebar-section-label">{section.label}</div>}
           {section.projects.map((project, index) => {
-            const sessions = tabs.filter((tab) => tab.projectId === project.id);
+            const { all: sessions, visible: visibleSessions } = sessionsOf(project);
             const expanded = query.length > 0 || expandedProjects.has(project.id);
-            const needle = normalizeText(query);
-            const matchesProject = normalizeText(project.name).includes(needle) || normalizeText(project.path).includes(needle);
-            const visibleSessions = matchesProject ? sessions : sessions.filter((tab) => normalizeText(sessionLabel(tab)).includes(needle));
             const projectNeighbor = (position: number) => {
               const neighbor = section.projects[position];
               return neighbor ? { id: neighbor.id, label: neighbor.name } : undefined;
             };
             const projectOrder = reorder.row({ kind: "project", group: section.id, id: project.id, label: project.name },
               projectNeighbor(index - 1), projectNeighbor(index + 1));
-            const sessionNeighbor = (position: number) => {
-              const neighbor = visibleSessions[position];
-              return neighbor ? { id: neighbor.id, label: sessionLabel(neighbor) } : undefined;
-            };
             return (
               <div className="project-group" key={project.id} {...projectOrder.target}>
                 <ProjectItem
@@ -322,33 +407,7 @@ export default function Sidebar({
                   onToggleFavorite={() => onToggleFavorite(project.id)}
                   onDelete={(trigger, returnFocus) => onDelete(project.id, trigger, returnFocus)}
                 />
-                {visibleSessions.length > 0 && (
-                  <div className={`project-sessions${expanded ? " expanded" : ""}`}
-                    inert={!expanded} aria-hidden={!expanded || undefined}
-                    aria-label={`Sesiones de ${project.name}`}>
-                    <div className="project-sessions-clip"><div className="project-sessions-inner">
-                    {visibleSessions.map((tab, sessionIndex) => (
-                      <div className="project-branch" key={tab.id}><SubagentBranch tab={tab}
-                        selected={tab.id === activeTabId && project.id === activeProjectId ? selectedSubagent : undefined}
-                        select={choice => { onSelectSubagent(project.id, choice); if (peek) reveal.hide(); }}
-                        renderChat={(branchToggle, branchCount) => <SessionItem
-                        tab={tab}
-                        branchToggle={branchToggle}
-                        branchCount={branchCount}
-                        reorder={reorder.row({ kind: "session", group: project.id, id: tab.id, label: sessionLabel(tab) },
-                          sessionNeighbor(sessionIndex - 1), sessionNeighbor(sessionIndex + 1))}
-                        active={tab.id === activeTabId && project.id === activeProjectId && selectedSubagent?.tab !== tab.id}
-                        onSelect={() => {
-                          onSelectSession(project.id, tab.id);
-                          if (peek) reveal.hide();
-                        }}
-                        onClose={trigger => onCloseSession(tab.id, trigger)}
-                        onRename={(name) => onRenameSession(tab.id, name)}
-                      />} /></div>
-                    ))}
-                    </div></div>
-                  </div>
-                )}
+                {sessionBranches(project, visibleSessions, expanded)}
               </div>
             );
           })}

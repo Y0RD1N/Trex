@@ -20,6 +20,7 @@ mod chat_workspace;
 mod coordination;
 mod codex_models;
 mod files;
+mod general;
 mod git;
 mod git_history;
 mod git_panel;
@@ -506,6 +507,7 @@ pub fn run() {
             trex_cli::trex_cli_remove_profile,
             trex_cli::trex_cli_conversations,
             app_info,
+            general::general_folder,
             load_config,
             restore_config_backup,
             save_config,

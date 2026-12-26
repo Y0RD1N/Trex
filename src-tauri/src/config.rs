@@ -135,6 +135,8 @@ pub struct Settings {
     pub terminal_margin: u32,
     pub terminal_border: bool,
     pub auto_hide_scrollbars: bool,
+    /// Fila «General» de la barra lateral: chats fuera de los proyectos.
+    pub show_general: bool,
     pub motion: String,
     /// Material nativo y cristal en las superficies flotantes.
     pub glass: bool,
@@ -197,6 +199,7 @@ impl Default for Settings {
             terminal_margin: 12,
             terminal_border: true,
             auto_hide_scrollbars: true,
+            show_general: true,
             motion: "system".into(),
             glass: true,
             window_backdrop: "solid".into(),
@@ -215,6 +218,12 @@ mod settings_tests {
         let saved: Settings = serde_json::from_str(r#"{"autoHideScrollbars":false}"#).unwrap();
         assert!(!saved.auto_hide_scrollbars);
         assert_eq!(serde_json::to_value(saved).unwrap()["autoHideScrollbars"], false);
+    }
+    #[test]
+    fn general_is_shown_unless_the_user_hid_it() {
+        assert!(serde_json::from_str::<Settings>("{}").unwrap().show_general);
+        let hidden: Settings = serde_json::from_str(r#"{"showGeneral":false}"#).unwrap();
+        assert_eq!(serde_json::to_value(hidden).unwrap()["showGeneral"], false);
     }
     #[test]
     fn time_format_migrates_to_24_hours_and_preserves_12_hours() {

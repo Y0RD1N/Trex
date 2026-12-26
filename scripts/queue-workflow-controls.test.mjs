@@ -8,7 +8,7 @@ import { load } from "./ts-loader.mjs";
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
 const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
-  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
+  "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "general", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups", "skills"].map(async name => [`../${name}`, await load(name)])));
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };

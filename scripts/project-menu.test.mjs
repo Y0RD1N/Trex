@@ -4,9 +4,9 @@ import test from "node:test";
 import ts from "typescript";
 import { load } from "./ts-loader.mjs";
 
-const helpers = Object.fromEntries(await Promise.all(["api", "shortcuts", "sidebarGroups", "sessionTitle", "agentActivity"].map(async name => [`../${name}`, await load(name)])));
+const helpers = Object.fromEntries(await Promise.all(["api", "general", "shortcuts", "sidebarGroups", "sessionTitle", "agentActivity"].map(async name => [`../${name}`, await load(name)])));
 const compiled = Object.fromEntries(await Promise.all(Object.entries({
-  Sidebar: "components/Sidebar.tsx", ProjectItem: "components/ProjectItem.tsx",
+  Sidebar: "components/Sidebar.tsx", ProjectItem: "components/ProjectItem.tsx", GeneralItem: "components/GeneralItem.tsx",
   useSidebarReorder: "hooks/useSidebarReorder.ts",
 }).map(async ([name, path]) => {
   const source = await readFile(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -36,7 +36,7 @@ function* elements(node) {
 const find = (tree, predicate) => { const matches = [...elements(tree)].filter(predicate); assert.equal(matches.length, 1); return matches[0]; };
 const label = node => Array.isArray(node.props.children) ? node.props.children.filter(child => typeof child === "string").join("") : node.props.children;
 
-function harness({ peek = false, profiles = [] } = {}) {
+function harness({ peek = false, profiles = [], general = null, tabs = [], search = "" } = {}) {
   const actions = [], icons = new Proxy({}, { get: (_, key) => String(key) }); let hides = 0;
   const modules = { ...helpers, react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./Icons": icons,
     "./NativeSubagents": { SubagentBranch: "SubagentBranch" },
@@ -51,23 +51,25 @@ function harness({ peek = false, profiles = [] } = {}) {
   const loadModule = name => { const exports = {}; compiled[name](specifier => { assert.ok(modules[specifier], `Unexpected dependency ${specifier}`); return modules[specifier]; }, exports, envWindow, envDocument); return exports; };
   modules["../hooks/useSidebarReorder"] = loadModule("useSidebarReorder");
   const ProjectItem = loadModule("ProjectItem").default; modules["./ProjectItem"] = { __esModule: true, default: ProjectItem };
+  const GeneralItem = loadModule("GeneralItem").default; modules["./GeneralItem"] = { __esModule: true, default: GeneralItem };
   const Sidebar = loadModule("Sidebar").default, parent = host(), child = host();
   const props = { projects: [{ id: "target", name: "Other project", path: "D:/other" }, { id: "active", name: "Current project", path: "D:/current" }],
+    general, defaultProfileId: "claude", onHideGeneral: () => actions.push(["hide-general"]),
     allProjects: [], projectFilter: { mode: "all", projectIds: [] }, onProjectFilterChange: noop,
-    profiles, activeProjectId: "active", activeTabId: null, tabs: [], sidebarWidth: 260, sidebarCollapsed: peek,
-    claudeInfo: { found: true }, search: "", shortcuts: helpers["../shortcuts"].DEFAULT_SHORTCUTS, themeMode: "light", searchInputRef: { current: null }, updates: [],
+    profiles, activeProjectId: "active", activeTabId: null, tabs, sidebarWidth: 260, sidebarCollapsed: peek,
+    claudeInfo: { found: true }, search, shortcuts: helpers["../shortcuts"].DEFAULT_SHORTCUTS, themeMode: "light", searchInputRef: { current: null }, updates: [],
     onNewShell: projectId => actions.push(["terminal", projectId]), onWorkflow: projectId => actions.push(["workflow", projectId]),
     onRecover: projectId => actions.push(["recover", projectId]),
     onQuickOpen: (projectId, profileId) => actions.push(["profile", projectId, profileId]), onSelect: projectId => actions.push(["select", projectId]),
     onSearchChange: noop, onAdd: noop, onSelectSession: noop, onCloseSession: noop, onRenameSession: noop, onRename: noop, onToggleFavorite: noop,
     onReorder: move => actions.push(["reorder", move]),
-    onDelete: noop, onReveal: noop, onCopyPath: noop, onOpenSettings: noop, onOpenUsage: noop, onToggleTheme: noop, onToggleSidebar: noop, onResize: noop, onUpdateCli: noop, onDismissUpdate: noop };
+    onDelete: noop, onReveal: projectId => actions.push(["reveal", projectId]), onCopyPath: noop, onOpenSettings: noop, onOpenUsage: noop, onToggleTheme: noop, onToggleSidebar: noop, onResize: noop, onUpdateCli: noop, onDismissUpdate: noop };
   const target = () => find(parent.render(Sidebar, props), node => node.type === ProjectItem && node.props.project.id === "target");
   let tree;
   const render = () => tree = child.render(ProjectItem, target().props);
   render();
   const open = () => { find(tree, node => node.props["aria-label"] === "Opciones de Other project").props.onClick({ currentTarget: {}, stopPropagation: noop }); render(); };
-  return { actions, props, target, render, open, sidebar: () => parent.render(Sidebar, props), get tree() { return tree; }, get hides() { return hides; },
+  return { actions, props, target, GeneralItem, host, render, open, sidebar: () => parent.render(Sidebar, props), get tree() { return tree; }, get hides() { return hides; },
     choose(text) { find(tree, node => node.props.role === "menuitem" && label(node) === text).props.onClick(); render(); },
     get menu() { return find(tree, node => node.type === "DropdownMenu"); } };
 }
@@ -135,4 +137,46 @@ test("dragging a project from its label marks the insertion and moves the entire
   groupOf("active").props.onDrop(event);
   assert.deepEqual(h.actions, [["reorder", { kind: "project", sourceId: "target", targetId: "active", placement: "after" }]]);
   assert.equal(groupOf("active").props["data-reorder-insert"], undefined);
+});
+
+const general = { id: "trex-general", name: "General", path: "D:/trex/general", createdAt: 0 };
+const generalTab = { id: "t-1", projectId: "trex-general", kind: "claude", subtitle: "Limpiar el disco", activity: "idle" };
+function generalRow(options) {
+  const h = harness({ general, ...options }), row = h.host();
+  const props = () => find(h.sidebar(), node => node.type === h.GeneralItem).props;
+  let tree;
+  const render = () => tree = row.render(h.GeneralItem, props());
+  const press = name => { find(tree, node => node.props["aria-label"] === name).props.onClick({ currentTarget: {}, stopPropagation: noop }); render(); };
+  const entries = () => [...elements(tree)].filter(node => node.props.role === "menuitem").map(label);
+  const choose = text => { find(tree, node => node.props.role === "menuitem" && label(node) === text).props.onClick(); render(); };
+  render();
+  return { h, props, press, entries, choose, render, get tree() { return tree; } };
+}
+
+test("General offers its own chats and never the actions of a project", () => {
+  const row = generalRow();
+  row.press("Nuevo chat en General");
+  assert.deepEqual(row.entries(), ["Nueva terminal", "Recuperar chat anterior…"]);
+  const profiles = find(row.tree, node => node.type === "ProfileMenuItems").props;
+  assert.equal(profiles.defaultProfileId, "claude");
+  assert.equal(profiles.defaultShortcut, "Ctrl+Shift+N");
+  profiles.onOpen("codex"); row.render();
+  row.press("Opciones de General");
+  assert.deepEqual(row.entries(), ["Nueva terminal", "Recuperar chat anterior…", "Abrir carpeta de General", "Ocultar de la barra lateral"]);
+  row.choose("Abrir carpeta de General");
+  row.press("Opciones de General"); row.choose("Ocultar de la barra lateral");
+  row.press("Opciones de General"); row.choose("Nueva terminal");
+  assert.deepEqual(row.h.actions, [["profile", "trex-general", "codex"], ["reveal", "trex-general"], ["hide-general"], ["terminal", "trex-general"]]);
+  assert.equal(row.props().expanded, true, "a new chat shows its branch");
+});
+
+test("the project filter and the search leave General in its place", () => {
+  const shown = options => [...elements(harness({ general, tabs: [generalTab], ...options }).sidebar())].some(node => node.props.className === "sidebar-general");
+  assert.equal(shown({}), true);
+  assert.equal(shown({ search: "disco" }), true, "one of its chats matches");
+  assert.equal(shown({ search: "gene" }), true);
+  assert.equal(shown({ search: "D:/trex" }), false, "its internal folder is not something people search for");
+  assert.equal(shown({ general: null }), false, "hidden from Settings");
+  const h = harness({ general, tabs: [generalTab] });
+  assert.ok(![...elements(h.sidebar())].some(node => node.props.project?.id === "trex-general" && node.type !== h.GeneralItem), "never listed as a project");
 });

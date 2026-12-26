@@ -16,7 +16,7 @@ import { useHoverReveal } from "../hooks/useHoverReveal";
 import { usePresence } from "../hooks/usePresence";
 import type { FloatingAnchor } from "../hooks/useFloatingPosition";
 import type { AgentNotice, LauncherProfile, Project, TabState } from "../types";
-import { AlertIcon, BellIcon, CheckIcon, ChevronIcon, FolderIcon, FolderPlusIcon, GridIcon, HistoryIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
+import { AlertIcon, BellIcon, CampIcon, CheckIcon, ChevronIcon, FolderIcon, FolderPlusIcon, GridIcon, HistoryIcon, LayoutIcon, MapIcon, MaximizeIcon, PlusIcon, SearchIcon, SplitIcon, TerminalIcon } from "./Icons";
 import type { SplitDirection } from "../splitLayout";
 import { sessionTitle } from "../sessionTitle";
 import WindowControls from "./WindowControls";
@@ -34,6 +34,8 @@ type Props = {
   chatToolsRef?: (host: HTMLDivElement | null) => void;
   tabs: TabState[];
   projects: Project[];
+  /** El espacio General, si está a la vista: encabeza el selector. */
+  general: Project | null;
   activeProjectId: string | null;
   onNavigate: (projectId: string, tabId?: string) => void;
   onAddProject: () => void;
@@ -71,7 +73,7 @@ type Props = {
 };
 
 export default function TerminalTabs({
-  chatToolsRef, projects, activeProjectId, onNavigate, onAddProject, tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
+  chatToolsRef, projects, general, activeProjectId, onNavigate, onAddProject, tabs, activeTabId, projectName, hasProject, profiles, defaultProfileId,
   autoHideTopBar, onToggleTopBar, closeToTray, onRevealProject, onNew, onNewShell, onWorkflow, onOpenSettings, onOpenProfiles,
   onCommandPalette,onAttention,waitingCount,onRecover,onChangeSplit,splitDirection,shortcuts,
   notices, soundEnabled, liveTabIds, onOpenNotice, onMarkNoticesRead, onClearNotices, onToggleSound, onPreviewSound,
@@ -166,6 +168,14 @@ export default function TerminalTabs({
           triggerRef={pickerRef} align="start" focusSelected className="workspace-picker" onClose={() => setPicker(null)}
           label={picker?.kind === "projects" ? "Cambiar de proyecto" : "Perfil y sesiones"}>
           {picker?.kind === "projects" ? <>
+            {general && <>
+              <button type="button" role="menuitemradio" tabIndex={-1} className="context-item" aria-checked={general.id === activeProjectId}
+                onClick={() => { setPicker(null); if (general.id !== activeProjectId) onNavigate(general.id); }}>
+                <CampIcon size={16} /><span className="picker-label">{general.name}</span>
+                {general.id === activeProjectId && <CheckIcon size={14} />}
+              </button>
+              <div className="context-sep" role="separator" />
+            </>}
             {projects.map(project => <button type="button" key={project.id} role="menuitemradio" tabIndex={-1}
               className="context-item" title={project.path} aria-checked={project.id === activeProjectId}
               onClick={() => { setPicker(null); if (project.id !== activeProjectId) onNavigate(project.id); }}>

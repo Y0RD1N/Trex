@@ -23,6 +23,7 @@ import {
   detectClaude as detectClaudeCode,
   detectCodex,
   formatError,
+  generalFolder,
   getAppInfo,
   loadConfig,
   restoreConfigBackup,
@@ -60,6 +61,7 @@ import type {
 import ClaudeBanner from "./components/ClaudeBanner";
 import DialogProvider, { useDialog } from "./components/DialogProvider";
 import { configFailure, recoverConfig } from "./configRecovery";
+import { GENERAL_ID, GENERAL_NAME, isGeneral, landingProject, userProjects, withGeneral, withoutGeneral } from "./general";
 import { lazyComponent } from "./lazyComponent";
 import { NativeSubagentView, type SubagentSelection } from "./components/NativeSubagents";
 import Sidebar from "./components/Sidebar";
@@ -350,6 +352,11 @@ function AppShell() {
   useEffect(() => {
     let cancelled = false;
 
+    // Sin su carpeta la app arranca igual, solo que sin el espacio General.
+    const general = generalFolder().catch((error: unknown) => {
+      console.warn("general_folder falló:", formatError(error));
+      return null;
+    });
     void (async () => {
       let loaded: AppConfig | null;
       try {
@@ -363,8 +370,9 @@ function AppShell() {
         saveAllowedRef.current = recovery.save;
         if (!recovery.save) showToast("Esta sesión no guardará cambios en la configuración.");
       }
+      const generalPath = await general;
       if (cancelled) return;
-      const normalized = normalizeConfig(loaded ?? DEFAULT_CONFIG);
+      const normalized = withGeneral(normalizeConfig(loaded ?? DEFAULT_CONFIG), generalPath);
       setConfig(normalized);
       loadedRef.current = true;
       applyTheme(
@@ -479,13 +487,13 @@ function AppShell() {
   })));
   useEffect(() => {
     if (!config || !loadedRef.current || !restoredRef.current || !saveAllowedRef.current) return;
-    const payload: AppConfig = {
+    const payload = withoutGeneral({
       ...config,
       ui: {
         ...config.ui,
         lastTabs: JSON.parse(persistedTabsKey) as PersistedTab[],
       },
-    };
+    });
     // Con cambios seguidos se guarda igualmente: como mucho 2 s después del primero.
     const since = pendingSaveRef.current ?? Date.now();
     pendingSaveRef.current = since;
@@ -536,7 +544,7 @@ function AppShell() {
       config.ui.activeProjectId && validIds.has(config.ui.activeProjectId)
         ? config.ui.activeProjectId
         : null;
-    const fallbackProjectId = requested ?? config.projects[0]?.id ?? null;
+    const fallbackProjectId = requested ?? landingProject(config.projects);
 
     const setActiveProject = (projectId: string): void => {
       setConfig((prev) =>
@@ -591,7 +599,7 @@ function AppShell() {
     if (!config) return;
     const exists = config.projects.some((project) => project.id === config.ui.activeProjectId);
     if (!exists) {
-      const first = config.projects[0]?.id ?? null;
+      const first = landingProject(config.projects, tabsRef.current);
       if (first !== config.ui.activeProjectId) {
         setConfig((prev) =>
           prev
@@ -708,7 +716,7 @@ function AppShell() {
       return;
     }
 
-    const projects = configRef.current?.projects ?? [];
+    const projects = userProjects(configRef.current?.projects ?? []);
     const project: Project = {
       id: newProjectId(),
       name: deriveProjectName(path),
@@ -810,7 +818,7 @@ function AppShell() {
       const projects = prev.projects.filter((item) => item.id !== projectId);
       const nextActive =
         prev.ui.activeProjectId === projectId
-          ? projects[0]?.id ?? null
+          ? landingProject(projects, remainingTabs)
           : prev.ui.activeProjectId;
       return {
         ...prev,
@@ -963,6 +971,28 @@ function AppShell() {
     },
   });
 
+  // --- General ----------------------------------------------------------------------
+
+  /** Chat nuevo fuera de los proyectos, con el perfil predeterminado. */
+  const openGeneralChat = useCallback(() => {
+    const current = configRef.current;
+    if (!current) return;
+    if (!current.projects.some(project => isGeneral(project.id))) { showToast("No se pudo preparar la carpeta de General. Reinicia trex para volver a intentarlo."); return; }
+    setSearch("");
+    openTab(GENERAL_ID, defaultProfile({ ...current.settings, profiles: profilesForInstallation(current.settings, trexInstalledRef.current) }).id);
+  }, [openTab, showToast]);
+
+  /** Quita su fila de la barra lateral. Los chats abiertos siguen y el atajo y la paleta la traen de vuelta. */
+  const hideGeneral = useCallback(() => {
+    const current = configRef.current;
+    if (!current) return;
+    setConfig(previous => previous ? { ...previous, settings: { ...previous.settings, showGeneral: false } } : previous);
+    const next = landingProject(current.projects, tabsRef.current);
+    if (!isGeneral(current.ui.activeProjectId)) showToast("General está oculto. Puedes volver a mostrarlo en Ajustes › Proyectos.");
+    else if (next && !isGeneral(next)) { selectProject(next); showToast("General está oculto. Puedes volver a mostrarlo en Ajustes › Proyectos."); }
+    else showToast("General se ocultará cuando abras un proyecto: ahora es lo único que tienes.");
+  }, [selectProject, showToast]);
+
   // --- Lanzador de proyectos ------------------------------------------------------
 
   /**
@@ -978,7 +1008,7 @@ function AppShell() {
         id: newProjectId(),
         name: deriveProjectName(path),
         path,
-        color: PROJECT_COLORS[current.projects.length % PROJECT_COLORS.length],
+        color: PROJECT_COLORS[userProjects(current.projects).length % PROJECT_COLORS.length],
         createdAt: Date.now(),
         lastOpenedAt: null,
       };
@@ -1090,7 +1120,8 @@ function AppShell() {
 
   const openWorkflow = useCallback((projectId: string, context?: HandoffContext, itemIds: string[] = []) => {
     const project = configRef.current?.projects.find(item => item.id === projectId);
-    if (!project) return;
+    // Los flujos planean y ejecutan cambios en un proyecto: en General no hay ninguno.
+    if (!project || isGeneral(project.id)) return;
     workflowSourceRef.current = context ? { context, itemIds } : null;
     setWorkflowError(null);
     setWorkflowProject(project);
@@ -1626,6 +1657,7 @@ function AppShell() {
         const settings = configRef.current?.settings;
         if (projectId && settings) openTab(projectId, defaultProfile({ ...settings, profiles: profilesForInstallation(settings, trexInstalledRef.current) }).id);
       },
+      newGeneralChat: openGeneralChat,
       newShellTab: () => {
         const projectId = configRef.current?.ui.activeProjectId;
         if (projectId) openTab(projectId, null);
@@ -1666,7 +1698,7 @@ function AppShell() {
 
   /** Proyectos visibles: filtrado en vivo por nombre y por ruta, sin acentos. */
   const visibleProjects = useMemo(() => {
-    const all = config ? filterProjects(config.projects, config.ui.projectFilter) : [];
+    const all = config ? filterProjects(userProjects(config.projects), config.ui.projectFilter) : [];
     const needle = normalizeText(search);
     if (!needle) return all;
     return all.filter(
@@ -1681,8 +1713,8 @@ function AppShell() {
   useEffect(() => {
     if (IS_WINDOWS) reportTrayActivity({ working: trayCounts.working, waiting: trayCounts.waiting });
   }, [trayCounts.working, trayCounts.waiting]);
-  // El móvil agrupa las sesiones por proyecto en el mismo orden que la barra lateral.
-  useEffect(() => { remoteBridge.setProjectOrder(config?.projects.map(project => project.id) ?? []); }, [config?.projects]);
+  // El móvil agrupa las sesiones por proyecto en el mismo orden que la barra lateral, con General delante.
+  useEffect(() => { remoteBridge.setProjectOrder([GENERAL_ID, ...userProjects(config?.projects ?? NO_PROJECTS).map(project => project.id)]); }, [config?.projects]);
   // Encargos y mensajes entre proyectos: los chats abiertos que pueden recibir uno.
   useEffect(() => {
     projectChatsStore.set(tabs.filter(usesChatView).filter(tab => !tab.agentTeam && !tab.agentRoom && !tab.workflow && !tab.exited)
@@ -1715,7 +1747,7 @@ function AppShell() {
         }
         const project: Project = {
           id: request.toProjectId, name: request.toName, path: request.toProject,
-          color: PROJECT_COLORS[current.projects.length % PROJECT_COLORS.length],
+          color: PROJECT_COLORS[userProjects(current.projects).length % PROJECT_COLORS.length],
           createdAt: request.createdAt, lastOpenedAt: null,
         };
         setConfig(previous => previous && !previous.projects.some(item => normalizePath(item.path) === path)
@@ -1814,7 +1846,7 @@ function AppShell() {
     const installed = profilesForInstallation(config.settings, trexInstalled);
     const preferred = defaultProfile({ ...config.settings, profiles: installed });
     const catalog: RemoteCatalog = {
-      projects: config.projects.map((project, order) => ({ id: project.id, name: project.name, path: project.path, favorite: !!project.favorite, order })),
+      projects: [...config.projects.filter(project => isGeneral(project.id)), ...userProjects(config.projects)].map((project, order) => ({ id: project.id, name: project.name, path: project.path, favorite: !!project.favorite, order })),
       profiles: installed.filter(profile => profile.provider !== "codex" || codexChatSupported(profile.args))
         .map(profile => ({ id: profile.id, name: profile.name, provider: profile.provider, isDefault: profile.id === preferred.id,
           // Los modos que no se eligen (Antigravity los consulta al conectar) no se ofrecen en el móvil.
@@ -1875,6 +1907,7 @@ function AppShell() {
       }
       case "favorite": {
         projectOf(action.project);
+        if (isGeneral(action.project)) throw new Error("General no es un proyecto: siempre aparece el primero.");
         setConfig(previous => previous ? { ...previous, projects: previous.projects.map(item =>
           item.id === action.project ? { ...item, favorite: action.favorite } : item) } : previous);
         return null;
@@ -1910,7 +1943,12 @@ function AppShell() {
   const preferredProfile = defaultProfile({ ...config.settings, profiles: availableProfiles });
   const standardClaude = preferredProfile.provider === "claude" && preferredProfile.command === "claude";
   const claudeMissing = standardClaude && claudeInfo !== null && !claudeInfo.found;
-  const hasProjects = config.projects.length > 0;
+  const listedProjects = userProjects(config.projects);
+  const generalSpace = config.projects.find(project => isGeneral(project.id)) ?? null;
+  // Oculto en Ajustes, vuelve a verse mientras se está usando: si no, no habría forma de situarse.
+  const shownGeneral = config.settings.showGeneral || isGeneral(activeProjectId) ? generalSpace : null;
+  // Sin proyectos se ve la bienvenida, salvo que se esté usando General.
+  const hasProjects = listedProjects.length > 0 || activeProject !== null || tabs.length > 0;
   const selectedTab = projectTabs.find(tab => tab.id === activeTabId);
   const chatCanvas = !split && !!selectedTab && usesChatView(selectedTab)
     && !(hasProjects && claudeMissing && !bannerDismissed);
@@ -1936,9 +1974,11 @@ function AppShell() {
     {id:"launcher",label:"Abrir proyecto con un agente…",detail:config.settings.projectLauncher.roots.length ? "Busca en tus carpetas de proyectos" : "Elige antes tus carpetas de proyectos",group:"Acciones",
       shortcut:config.settings.projectLauncher.roots.length ? config.settings.shortcuts.openProject : undefined,run:()=>setLauncherOpen(true)},
     {id:"shell",label:"Nueva terminal",group:"Crear sesión",shortcut:config.settings.shortcuts.newShellTab,run:()=>{if(activeProject)openTab(activeProject.id,null);},disabled:!activeProject},
-    {id:"agent-workflow",label:"Planear y ejecutar con agentes…",detail:"Elige un agente y un modelo para cada etapa",group:"Crear sesión",run:()=>{if(activeProject)openWorkflow(activeProject.id);},disabled:!activeProject},
+    {id:"agent-workflow",label:"Planear y ejecutar con agentes…",detail:"Elige un agente y un modelo para cada etapa",group:"Crear sesión",run:()=>{if(activeProject)openWorkflow(activeProject.id);},disabled:!activeProject || isGeneral(activeProject.id)},
+    {id:"general-chat",label:"Nuevo chat en General",detail:"Fuera de tus proyectos",group:"Crear sesión",shortcut:config.settings.shortcuts.newGeneralChat,run:openGeneralChat,disabled:!generalSpace},
     ...availableProfiles.map(profile=>({id:`profile-${profile.id}`,label:`Nueva sesión · ${profile.name}`,detail:profile.command,group:"Crear sesión",run:()=>{if(activeProject)openTab(activeProject.id,profile.id);},disabled:!activeProject})),
-    ...config.projects.map(project=>({id:`project-${project.id}`,label:project.name,detail:project.path,group:"Proyectos",run:()=>{setSearch("");selectProject(project.id);}})),
+    ...(generalSpace ? [{id:"project-general",label:GENERAL_NAME,detail:"Chats fuera de tus proyectos",group:"Proyectos",run:()=>{setSearch("");selectProject(GENERAL_ID);}}] : []),
+    ...listedProjects.map(project=>({id:`project-${project.id}`,label:project.name,detail:project.path,group:"Proyectos",run:()=>{setSearch("");selectProject(project.id);}})),
     ...tabs.map(tab=>({id:`tab-${tab.id}`,label:sessionLabel(tab),detail:config.projects.find(project=>project.id===tab.projectId)?.name,group:"Sesiones abiertas",run:()=>{setSearch("");selectProject(tab.projectId);setActiveTabId(tab.id);}})),
   ];
 
@@ -1946,7 +1986,10 @@ function AppShell() {
     <div className="app">
       <Sidebar
         projects={visibleProjects}
-        allProjects={config.projects}
+        allProjects={listedProjects}
+        general={shownGeneral}
+        defaultProfileId={preferredProfile.id}
+        onHideGeneral={hideGeneral}
         projectFilter={config.ui.projectFilter}
         onProjectFilterChange={setProjectFilter}
         activeProjectId={activeProjectId}
@@ -2005,7 +2048,8 @@ function AppShell() {
         <TerminalTabs
           chatToolsRef={setChatToolsHost}
           tabs={projectTabs}
-          projects={config.projects}
+          projects={listedProjects}
+          general={shownGeneral}
           activeProjectId={activeProjectId}
           onAddProject={() => void addProject()}
           onNavigate={(projectId, tabId) => {
@@ -2031,7 +2075,7 @@ function AppShell() {
           onNewShell={() => {
             if (activeProjectId) openTab(activeProjectId, null);
           }}
-          onWorkflow={() => { if (activeProjectId) openWorkflow(activeProjectId); }}
+          onWorkflow={isGeneral(activeProjectId) ? undefined : () => { if (activeProjectId) openWorkflow(activeProjectId); }}
           onOpenSettings={openSettings}
           onOpenProfiles={openProfiles}
           onCommandPalette={() => setPaletteOpen(true)}
@@ -2107,7 +2151,7 @@ function AppShell() {
                     onWorkflowStatus={workflowStatus}
                     onWorkflowPeer={selectWorkflowPeer}
                     onHandoffRequest={requestHandoff}
-                    onPlanHere={tab.agentRoom || tab.agentTeam ? undefined : planInChat}
+                    onPlanHere={tab.agentRoom || tab.agentTeam || isGeneral(project.id) ? undefined : planInChat}
                     onHandoffConsumed={handoffConsumed}
                     provider={tab.kind}
                     sessionId={tab.id}
@@ -2189,7 +2233,7 @@ function AppShell() {
                 shortcuts={config.settings.shortcuts}
                 onOpen={(profileId) => openTab(activeProject.id, profileId)}
                 onShell={() => openTab(activeProject.id, null)}
-                onWorkflow={() => openWorkflow(activeProject.id)}
+                onWorkflow={isGeneral(activeProject.id) ? undefined : () => openWorkflow(activeProject.id)}
                 onReveal={() => revealProject(activeProject.id)}
               />
             )}
@@ -2252,7 +2296,7 @@ function AppShell() {
         surfaceRef={workspaceSurfaceRef} entering={workspacePresence.entering} leaving={workspacePresence.leaving} /></Suspense>}
       {palettePresence.value && <Suspense fallback={null}><CommandPalette commands={paletteCommands} onClose={()=>setPaletteOpen(false)}
         surfaceRef={paletteSurfaceRef} entering={palettePresence.entering} leaving={palettePresence.leaving} /></Suspense>}
-      {launcherPresence.value && <Suspense fallback={null}><ProjectLauncher projects={config.projects} roots={config.settings.projectLauncher.roots}
+      {launcherPresence.value && <Suspense fallback={null}><ProjectLauncher projects={listedProjects} roots={config.settings.projectLauncher.roots}
         profiles={availableProfiles} initialProfileId={launcherProfileId(config.settings.projectLauncher, availableProfiles.map(profile => profile.id), preferredProfile.id)}
         shortcut={config.settings.projectLauncher.roots.length ? config.settings.shortcuts.openProject : null} onLaunch={launchProject} onAddRoot={() => void addLauncherFolder()} onClose={()=>setLauncherOpen(false)}
         surfaceRef={launcherSurfaceRef} entering={launcherPresence.entering} leaving={launcherPresence.leaving} /></Suspense>}

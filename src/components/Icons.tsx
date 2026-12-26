@@ -26,6 +26,11 @@ export function RotateIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   return <svg {...svgProps(size, strokeWidth)}><path d="M20 10a8 8 0 1 0-2.3 7.8M20 4v6h-6" /></svg>;
 }
 
+/** El campamento base: el espacio General, fuera de las excavaciones (los proyectos). */
+export function CampIcon({ size = 18, strokeWidth = 1.5 }: IconProps) {
+  return <svg {...svgProps(size, strokeWidth)}><path d="M10.4 3.6 12 6.2l1.6-2.6M12 6.2 3.9 19.2h16.2L12 6.2Z" /><path d="M12 12.4 8.4 19.2h7.2L12 12.4Z" /></svg>;
+}
+
 export function StarIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   return <svg {...svgProps(size, strokeWidth)}><path d="m12 3 2.8 5.7 6.3.9-4.55 4.44 1.07 6.27L12 17.35l-5.62 2.96 1.07-6.27L2.9 9.6l6.3-.9Z" /></svg>;
 }

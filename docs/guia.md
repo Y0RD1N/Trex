@@ -3,7 +3,7 @@
 Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
 [README](../README.md).
 
-**En esta guía:** [Qué hace](#qué-hace) · [Chat con Claude Code y Codex](#claude-code-y-codex-como-chat) ·
+**En esta guía:** [Qué hace](#qué-hace) · [General](#general-chats-fuera-de-los-proyectos) · [Chat con Claude Code y Codex](#claude-code-y-codex-como-chat) ·
 [Perfiles y cuentas](#perfiles-y-varias-cuentas) · [Trex CLI y conexiones API](#trex-cli-opcional-y-conexiones-api) ·
 [Cursor](#cursor-de-texto) · [Terminales divididas](#trabajar-con-hasta-cuatro-terminales) ·
 [Recuperar conversaciones](#recuperar-una-conversación) · [Capturas y avisos](#capturas-y-notificaciones) ·
@@ -13,6 +13,8 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
 ## Qué hace
 
 - **Proyectos**: añades carpetas una sola vez y quedan en la barra lateral.
+- **General**: un sitio fijo, encima de los proyectos, para los chats que no son
+  de ninguno (ver [General](#general-chats-fuera-de-los-proyectos)).
 - **Acciones del proyecto**: su menú contextual permite configurar un flujo de
   agentes o abrir una terminal directamente en esa carpeta, además de elegir
   un perfil, sin depender del proyecto activo en la barra superior.
@@ -141,6 +143,33 @@ Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
   lateral y en **Ajustes → Acerca de trex**; **Actualizar** ejecuta
   `claude update` o `codex update`. Las sesiones abiertas siguen con la versión
   anterior hasta reiniciarlas.
+
+## General: chats fuera de los proyectos
+
+Para lo que no es de ningún proyecto, como limpiar el equipo, revisar qué ocupa
+el disco o resolver una duda suelta, está **General**: una fila fija entre el
+buscador y los proyectos. El filtro de proyectos no le afecta y se pliega como
+una carpeta. `+` abre un chat con cualquiera de tus perfiles, una terminal o un
+chat anterior; `Ctrl+Shift+N` abre uno con el perfil predeterminado desde
+cualquier sitio.
+
+- **Permisos e historial**: los mismos que en un proyecto. Se aplica el modo de
+  tu perfil, también el acceso total, y los chats se guardan y se recuperan igual.
+- **Carpeta propia**: trex usa una dentro de sus datos (**··· → Abrir carpeta de
+  General**), así que nada de lo que hagas aquí ensucia un proyecto. No es un
+  repositorio: no hay panel de Git, espacios de trabajo ni flujos de agentes.
+- **Antes de borrar**: el agente recibe la indicación de mirar primero, decirte
+  qué tocaría y cuánto ocupa, esperar a que elijas y preferir la Papelera. Es una
+  instrucción para el agente, no un bloqueo: lo que puede hacer lo deciden los
+  permisos del chat. Lo que va a la Papelera libera espacio cuando la vacías.
+- **Memoria**: los chats de General comparten la suya, separada de la de tus
+  proyectos, además de la global.
+- **Otros proyectos**: desde General puedes preguntar o encargar cosas a tus
+  proyectos. Sus agentes no lo ven como un proyecto más, aunque pueden contestar a
+  un mensaje que salió de aquí.
+
+Si no lo usas, **··· → Ocultar de la barra lateral** quita la fila; vuelve en
+**Ajustes → Proyectos → Espacio General**. Ocultarlo no cierra ni borra sus chats.
 
 ## Claude Code y Codex como chat
 
@@ -750,6 +779,7 @@ se adjuntan en las sesiones de asistentes; los shells normales reciben texto.
 | `Ctrl+Alt+O` | Enfocar el otro panel |
 | `Ctrl+Shift+R` | Recuperar una conversación |
 | `Ctrl+T` | Nueva sesión del perfil predeterminado en el proyecto activo |
+| `Ctrl+Shift+N` | Nuevo chat en General, fuera de los proyectos |
 | `Ctrl+Shift+T` | Nueva terminal (shell limpio) |
 | `Ctrl+W` | Cerrar pestaña |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cambiar de pestaña |

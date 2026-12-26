@@ -42,6 +42,7 @@ import { completedWork, type SummaryCache } from "../workSummary";
 import { resetLabel } from "../planUsage";
 import { applySuggestion, buildSuggestions, findTrigger, insertTrigger, localCommand, parseCommand, type Suggestion } from "../chatCommands";
 import type { AgentActivity, AgentNoticeKind, AgentProvider, Settings } from "../types";
+import { isGeneral } from "../general";
 import { MIN_WORK_MS } from "../agentNotices";
 import { reducedMotion } from "../visualDesign";
 import { enterAfterPaint } from "../motion";
@@ -255,6 +256,7 @@ function storeSide(sessionId: string, tab: SideTab | null): void {
 export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordination?: Coordination; deferView?: boolean }) {
   const { session, sessionId, cwd, projectName, conversationId, settings, visible, focused } = props;
   const { state, provider } = session;
+  const general = isGeneral(props.projectId);
   const [previousPullRequestChat, setPreviousPullRequestChat] = useState<string | null>(null);
   const pullRequests = useChatPullRequests(sessionId, JSON.stringify([provider, props.profileId, props.projectId ?? cwd]),
     state.sessionId ?? (previousPullRequestChat === conversationId ? null : conversationId), state.items, settings.integrations?.github !== false);
@@ -893,7 +895,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     let cancelled = false;
     let request = 0;
     const refresh = (): void => {
-      if (!visible || running) return;
+      // General no es un repositorio: ni se consulta.
+      if (!visible || running || general) return;
       const next = ++request;
       void gitBranch(cwd).then(name => { if (!cancelled && next === request) setBranch(name); }).catch(() => undefined);
     };
@@ -1647,7 +1650,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // Una pestaña sin contenido (sin equipo o sin repositorio) no se muestra.
   // Otras sesiones vivas en este proyecto: su pestaña solo existe mientras las haya.
   const peers = coordination ? peersOf(coordination.board, coordination.session) : [];
-  const gitAvailable = !!branch || pullRequests.links.length > 0;
+  const gitAvailable = !general && (!!branch || pullRequests.links.length > 0);
   const activeSide = sideTab === "git" && !gitAvailable || sideTab === "team" && !props.toolbar || sideTab === "peers" && !peers.length ? null : sideTab;
   const tasksOpen = activeSide === "tasks", gitOpen = activeSide === "git", usageOpen = activeSide === "usage", peersOpen = activeSide === "peers", memoryOpen = activeSide === "memory";
   const tasksDone = tasks.filter(task => task.status === "completed").length;
@@ -1843,7 +1846,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           </div>
         </div>}
         {empty && !handoffPending && (props.emptyState ? <ChatWelcome content={props.emptyState} provider={provider} /> : <ChatGreeting
-          variant={settings.chatWelcome} projectName={projectName} cwd={cwd} provider={provider} activity={activity}
+          variant={settings.chatWelcome} projectName={projectName} cwd={cwd} provider={provider} activity={activity} general={general}
         />)}
         {threadStart > 0 && <button type="button" className="chat-earlier" onClick={showEarlier}>
           Mostrar mensajes anteriores
@@ -2155,7 +2158,7 @@ function ChatView(input: ChatViewProps) {
     ? () => imageBridge(input.sessionId).catch(reason => { input.onMessage("No se conectaron las imágenes. " + formatError(reason)); return null; })
     : undefined;
   const props = { ...input, imageServer, chatLabel: chatLabel(input), desktopEnabled, desktopFast, desktopAssist, a11yEnabled, integrations: input.settings.integrations, autoCompact: input.settings.autoCompact,
-    awake, onWake: wake, projectRequests: true, worktreeRoot: input.settings.worktreeRoot };
+    awake, onWake: wake, projectRequests: true, worktreeRoot: input.settings.worktreeRoot, general: isGeneral(input.projectId) };
   return props.provider === "antigravity" ? <AntigravityChat {...props} /> : props.provider === "trex" ? <TrexChat {...props} /> : props.provider === "codex" ? <CodexChat {...props} /> : <ClaudeChat {...props} />;
 }
 

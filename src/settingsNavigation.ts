@@ -88,6 +88,7 @@ const entries: Record<SectionId, Entry[]> = {
   memory: [["Memoria global y por proyecto", undefined, "recuerdos"]],
   skills: [["Skills compartidas", undefined, "reglas procedimientos aprendizaje automático mejoras agentes"]],
   projects: [
+    ["Espacio General", "general", "chats fuera de proyectos sin proyecto limpiar equipo barra lateral ocultar mostrar"],
     ["Carpetas de proyectos", "folders"],
     ["Lanzador", "launcher", "abrir con atajo volver chat"],
     ["Espacios de trabajo Git", "worktrees", "worktree repositorio"],

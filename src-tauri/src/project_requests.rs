@@ -24,6 +24,7 @@
 use crate::agent_team::{ceil_boundary, floor_boundary, TaskUsage};
 use crate::config::AppConfig;
 use crate::coordination;
+use crate::general;
 use crate::message_queue::atomic_replace;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -158,6 +159,9 @@ pub struct Directory {
     pub projects: Vec<DirectoryProject>,
     #[serde(default)]
     roots: Vec<String>,
+    /// Carpeta del espacio General. No está en `projects`: los demás solo pueden contestarle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    general: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -182,12 +186,13 @@ fn directory_from(config: &AppConfig) -> Directory {
     let roots = config.settings.project_launcher.roots.iter()
         .filter_map(|path| coordination::project_root(path))
         .collect();
-    Directory { projects, roots }
+    Directory { projects, roots, general: None }
 }
 
 /// Escribe el directorio que leen los servidores MCP de los chats (si cambió).
 pub fn publish_directory(root: &Path, config: &AppConfig) -> Result<(), String> {
-    let directory = directory_from(config);
+    let mut directory = directory_from(config);
+    directory.general = coordination::project_root(&general::folder(root).to_string_lossy());
     if load_directory(root).as_ref() == Some(&directory) {
         return Ok(());
     }
@@ -213,7 +218,14 @@ impl Directory {
         self.projects.iter().filter(move |project| !coordination::same_project(&project.path, from))
     }
 
+    fn is_general(&self, path: &str) -> bool {
+        self.general.as_deref().is_some_and(|general| coordination::same_project(general, path))
+    }
+
     fn name_of(&self, path: &str) -> String {
+        if self.is_general(path) {
+            return general::NAME.into();
+        }
         self.projects
             .iter()
             .find(|project| coordination::same_project(&project.path, path))
@@ -644,7 +656,14 @@ fn message_tool(journal: &mut Journal, directory: &Directory, from: &str, sessio
     if let Some(existing) = journal.requests.iter().find(|request| request.from_session == session && request.key == key) {
         return Ok(format!("Ya enviaste esto ({}, a «{}»): {}. No lo repitas.", existing.id, existing.to_name, status_label(existing)));
     }
-    let target = directory.resolve(&project, from)?;
+    // General no se ofrece como destino, pero un mensaje que salió de allí sí se puede contestar.
+    let general = reply_to.as_ref().and_then(|id| journal.requests.iter().find(|request| &request.id == id && request.message()))
+        .filter(|original| directory.is_general(&original.from_project))
+        .map(|original| DirectoryProject { id: general::ID.into(), name: general::NAME.into(), path: original.from_project.clone() });
+    let target = match &general {
+        Some(target) => target,
+        None => directory.resolve(&project, from)?,
+    };
     if let Some(reply_to) = &reply_to {
         // Solo se contesta un mensaje que llegó a este chat desde ese proyecto.
         let original = journal.requests.iter().find(|request| &request.id == reply_to && request.message()).ok_or("No hay ningún mensaje con ese replyTo.")?;
@@ -718,7 +737,7 @@ fn new_project_target(directory: &Directory, from: &str, root: Option<&str>, nam
     let root = if let Some(root) = root {
         let absolute = coordination::project_root(root);
         let mut matches = Vec::<&str>::new();
-        for candidate in std::iter::once(from).chain(directory.roots.iter().map(String::as_str)) {
+        for candidate in std::iter::once(from).filter(|from| !directory.is_general(from)).chain(directory.roots.iter().map(String::as_str)) {
             let matched = if let Some(path) = &absolute {
                 coordination::same_project(path, candidate)
             } else {
@@ -732,6 +751,13 @@ fn new_project_target(directory: &Directory, from: &str, root: Option<&str>, nam
             [path] => *path,
             [] => return Err("Usa la carpeta de este chat o una raíz configurada en el lanzador de Trex.".into()),
             _ => return Err("Hay varias raíces con ese nombre. Indica su ruta completa.".into()),
+        }
+    } else if directory.is_general(from) {
+        // La carpeta de General es de trabajo, no un sitio donde guardar proyectos.
+        match directory.roots.as_slice() {
+            [root] => root,
+            [] => return Err("Este chat está en General, fuera de los proyectos. Pide a la persona que elija su carpeta de proyectos en Ajustes › Proyectos.".into()),
+            _ => return Err("Este chat está en General, fuera de los proyectos. Indica en root una de las carpetas de proyectos de Trex.".into()),
         }
     } else {
         from
@@ -2167,6 +2193,45 @@ mod tests {
             args["replyTo"] = json!(reply_to);
         }
         call(root, from, session, "trex_message_project", &args)
+    }
+
+    #[test]
+    fn general_can_reach_projects_but_is_never_offered_as_one() {
+        let dir = TestDir::new();
+        publish_directory(&dir.0, &config()).unwrap();
+        let general = general::folder(&dir.0).to_string_lossy().into_owned();
+        let names: Vec<_> = offered_tools(&dir.0, &general, "t-general").iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect();
+        assert!(names.iter().any(|name| name == "trex_ask_project") && !names.iter().any(|name| name == "trex_open_chat"), "{names:?}");
+        assert!(!text(&call(&dir.0, AFELIO, "t-afelio", "trex_projects", &json!({}))).contains("General"));
+        assert_eq!(message(&dir.0, AFELIO, "t-afelio", "General", "g0", None)["isError"], true);
+
+        let sent = message(&dir.0, &general, "t-general", "zmodal", "g1", None);
+        assert_eq!(sent["isError"], false, "{}", text(&sent));
+        let note = only(&dir.0);
+        assert_eq!(note.from_name, "General");
+        assign(&dir.0, &note.id, "t-zmodal").unwrap();
+        with_journal(&dir.0, |journal, now| (sent_board(journal, &note.id, "t-zmodal", now), true)).unwrap().unwrap();
+        // Quien recibe un mensaje de General sí puede contestarlo.
+        let reply = message(&dir.0, ZMODAL, "t-zmodal", "General", "g2", Some(&note.id));
+        assert_eq!(reply["isError"], false, "{}", text(&reply));
+        let answer = only(&dir.0);
+        assert_eq!((answer.to_project_id.as_str(), answer.to_name.as_str()), (general::ID, "General"));
+        assert!(coordination::same_project(&answer.to_project, &general));
+    }
+
+    #[test]
+    fn projects_created_from_general_never_land_in_its_folder() {
+        let general = "D:/datos/general";
+        let mut directory = Directory { general: Some(general.into()), ..Directory::default() };
+        assert!(new_project_target(&directory, general, None, "web").is_err());
+        assert!(new_project_target(&directory, general, Some(general), "web").is_err());
+        directory.roots = vec!["D:/projects".into()];
+        assert_eq!(new_project_target(&directory, general, None, "web").unwrap().path, "D:/projects/web");
+        directory.roots.push("D:/otros".into());
+        assert!(new_project_target(&directory, general, None, "web").is_err());
+        assert_eq!(new_project_target(&directory, general, Some("otros"), "web").unwrap().path, "D:/otros/web");
+        // Un proyecto normal sigue usando su propia carpeta.
+        assert_eq!(new_project_target(&directory, "D:/projects/afelio", None, "web").unwrap().path, "D:/projects/afelio/web");
     }
 
     #[test]

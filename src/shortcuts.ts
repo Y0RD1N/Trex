@@ -13,6 +13,11 @@ export const SHORTCUT_ACTIONS = [
     label: "Nueva sesión del perfil predeterminado",
     key: "Ctrl+T",
   },
+  {
+    id: "newGeneralChat",
+    label: "Nuevo chat en General",
+    key: "Ctrl+Shift+N",
+  },
   { id: "newShellTab", label: "Nueva terminal", key: "Ctrl+Shift+T" },
   { id: "closeTab", label: "Cerrar sesión", key: "Ctrl+W" },
   { id: "nextTab", label: "Siguiente sesión", key: "Ctrl+Tab" },
@@ -63,6 +68,7 @@ export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]["id"];
 /** Alternativas para una acción nueva cuyo atajo de fábrica ya usa la persona en otra. */
 const FALLBACK_KEYS: Partial<Record<ShortcutAction, string[]>> = {
   openProject: ["Ctrl+Shift+Space", "Ctrl+Alt+Space", "Ctrl+Alt+P"],
+  newGeneralChat: ["Ctrl+Alt+N", "Ctrl+Alt+G", "Ctrl+Alt+Shift+N"],
 };
 export type ShortcutBindings = Record<ShortcutAction, string>;
 export const DEFAULT_SHORTCUTS = Object.fromEntries(

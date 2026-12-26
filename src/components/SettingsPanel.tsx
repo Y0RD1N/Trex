@@ -437,6 +437,13 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
               {item.id === "notifications" && <NotificationsSettings settings={draft} onChange={patch} />}
 
               {item.id === "projects" && <>
+                <div className="settings-block settings-surface" data-setting="general">
+                  <h4>Espacio General</h4>
+                  <div className="settings-toggles">
+                    <SettingToggle label="Mostrar General en la barra lateral" info={`Un sitio para los chats que no son de ningún proyecto, como limpiar el equipo. Tiene su propia carpeta e historial y usa los permisos de tu perfil. Si lo ocultas, sus chats se conservan y ${shortcutLabel(draft.shortcuts.newGeneralChat)} sigue abriendo uno nuevo.`}
+                      checked={draft.showGeneral} onChange={showGeneral => patch({ showGeneral })} />
+                  </div>
+                </div>
                 <div className="settings-block settings-surface" data-setting="folders">
                   <div className="settings-block-head">
                     <h4>Carpetas de proyectos<SettingInfo text="Cada subcarpeta de estas carpetas aparece en el lanzador como un proyecto. Al abrirla con un agente se añade sola a trex." /></h4>

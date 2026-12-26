@@ -102,6 +102,9 @@ export const a11yStatus = (): Promise<A11yStatus> => invoke("trex_a11y_status");
 /** macOS: pide el permiso de Accesibilidad y abre Ajustes del Sistema donde se concede. */
 export const a11yRequestPermission = (): Promise<void> => invoke("trex_a11y_request_permission");
 
+/** Carpeta del espacio General (la crea si falta); ver general.ts. */
+export const generalFolder = (): Promise<string> => invoke<string>("general_folder");
+
 export const saveConfig = (config: AppConfig): Promise<AppConfig> =>
   invoke<AppConfig>("save_config", { config });
 
@@ -277,6 +280,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyWhenFocused: false,
   confirmCloseTab: true,
   restoreOnStart: true,
+  showGeneral: true,
   // Cerrar la ventana deja trex en la bandeja (solo Windows); se apaga en Ajustes → Inicio.
   closeToTray: true,
   launchMode: "arg",
@@ -539,6 +543,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     notifyWhenFocused: asBool(settingsRaw.notifyWhenFocused, false),
     confirmCloseTab: asBool(settingsRaw.confirmCloseTab, DEFAULT_SETTINGS.confirmCloseTab),
     restoreOnStart: asBool(settingsRaw.restoreOnStart, DEFAULT_SETTINGS.restoreOnStart),
+    showGeneral: asBool(settingsRaw.showGeneral, DEFAULT_SETTINGS.showGeneral),
     closeToTray: asBool(settingsRaw.closeToTray, DEFAULT_SETTINGS.closeToTray),
     launchMode: asString(settingsRaw.launchMode, DEFAULT_SETTINGS.launchMode),
     theme: asAccent(settingsRaw.theme),

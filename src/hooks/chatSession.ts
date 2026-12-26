@@ -21,6 +21,8 @@ import { AgentTerminals, type TerminalSession } from "../agentTerminals";
 /** Datos de la pestaña que necesita una sesión de chat. */
 export type ChatSessionOptions = {
   worktreeRoot?: string;
+  /** Chat del espacio General: sin proyecto, con la guía para trabajar sobre el equipo. */
+  general?: boolean;
   /** Identidad estable de la cola cuando el proceso de un equipo cambia de generación. */
   queueId?: string;
   /**

@@ -21,7 +21,7 @@
 //!   - topes (los de Claude: 200 líneas o 25 KB del índice y 200 archivos) para no cortarse en silencio;
 //!   - credenciales rechazadas al escribir y procedencia en cada recuerdo;
 //!   - lo que parece una orden (memoria envenenada) sale de la carpeta de los agentes hasta que se apruebe.
-use crate::{coordination, project_requests};
+use crate::{coordination, general, project_requests};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -1324,7 +1324,7 @@ pub async fn memory_session(app: AppHandle, project: String) -> Result<SessionMe
             brief: store.brief(true)?,
             global_brief: store.brief(false)?,
             guidance: GUIDANCE,
-            project_guidance: PROJECT_GUIDANCE,
+            project_guidance: if general::is_general(&root, &project) { general::MEMORY_GUIDANCE } else { PROJECT_GUIDANCE },
         })
     }).await
 }

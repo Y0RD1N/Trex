@@ -611,6 +611,15 @@ body.dragging-sidebar .sidebar { transition: none; }
 .search-field:hover .search-kbd, .search-field:focus-within .search-kbd { opacity: 1; }
 .search-field .search-clear { flex: none; width: 24px; height: 24px; margin-right: -4px; }
 
+/* General: los chats sin proyecto, en su propio hueco entre el buscador y los proyectos. */
+.sidebar-search:has(+ .sidebar-general) { padding-bottom: var(--sp-3); }
+.sidebar-general { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 36px; max-height: 45%; margin-bottom: var(--sp-3-5); padding: 0 var(--sp-3); overflow-y: auto; }
+.sidebar-general > * { flex: none; }
+.sidebar-general .project-menu-btn { opacity: 1; }
+.sidebar-general :is(.project-name, .project-icon) { color: var(--text); }
+.sidebar-general .project-sessions-inner { margin-bottom: 0; }
+.sidebar-general + .sidebar-project-heading { margin-inline: var(--sp-3); padding: var(--sp-2) 0 var(--sp-1-5); border-top: 1px solid var(--border-subtle); }
+
 /* Un mismo encabezado para la vista de proyectos y el alta de carpetas. */
 .sidebar-project-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-3) var(--sp-1-5); }
 .sidebar-project-heading > .icon-btn { flex: none; }
@@ -1037,7 +1046,10 @@ body.dragging-sidebar .sidebar { transition: none; }
 .sidebar.compact .search-kbd, .sidebar.compact .project-favorite-mark { display: none; }
 .sidebar.compact .sidebar-header { gap: var(--sp-2); padding-inline: var(--sp-3-5); }
 .sidebar.compact :is(.sidebar-search, .sidebar-project-heading) { padding-inline: var(--sp-2-5); }
-.sidebar.compact .project-list { padding-inline: var(--sp-1-5); }
+.sidebar.compact :is(.project-list, .sidebar-general) { padding-inline: var(--sp-1-5); }
+/* Sus dos botones siempre se ven: algo más juntos para que quepa el nombre. */
+.sidebar.compact .sidebar-general .project-menu-btn { width: 22px; padding: 0; }
+.sidebar.compact .sidebar-general + .sidebar-project-heading { margin-inline: var(--sp-2-5); padding-inline: 0; }
 .sidebar.compact .project-item { gap: var(--sp-1); }
 .sidebar.compact .project-sessions-inner { margin-left: 19px; }
 .sidebar.compact .sidebar-footer { padding-inline: var(--sp-2); }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AppConfig, TabState } from "../types";
+import { userProjects } from "../general";
 import { WORKTREES_CHANGED, worktreeCleanup, type WorktreeCleanup } from "../worktrees";
 
 export function useWorktrees(config: AppConfig | null, tabs: readonly TabState[], ready: boolean) {
@@ -14,7 +15,7 @@ export function useWorktrees(config: AppConfig | null, tabs: readonly TabState[]
   const cleanup = useCallback((project?: string): Promise<WorktreeCleanup> => {
     if (active.current) return active.current;
     const config = state.current.config;
-    const projects = config?.projects.filter(entry => !project || entry.path === project).map(entry => entry.path) ?? [];
+    const projects = userProjects(config?.projects ?? []).filter(entry => !project || entry.path === project).map(entry => entry.path);
     const operation = worktreeCleanup(projects, openPaths(), config?.settings.integrations.github === true).then(result => {
       window.dispatchEvent(new Event(WORKTREES_CHANGED));
       return result;
