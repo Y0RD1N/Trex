@@ -135,6 +135,7 @@ const RecoverConversations = lazyComponent(() => import("./components/RecoverCon
 const UsageDialog = lazyComponent(() => import("./components/UsageDialog"));
 const AgentWorkflowDialog = lazyComponent(() => import("./components/AgentWorkflowDialog"));
 const ProjectLauncher = lazyComponent(() => import("./components/ProjectLauncher"));
+const OfficeView = lazyComponent(() => import("./office/OfficeView"));
 // Solo con las preguntas entre proyectos encendidas (Ajustes → Proyectos); apagadas, ni se descarga.
 const ProjectRequestsHost = lazy(() => import("./components/ProjectRequestsHost"));
 const TerminalView = lazy(() => import("./components/TerminalView"));
@@ -253,6 +254,8 @@ function AppShell() {
   const [settingsInitialSection, setSettingsInitialSection] = useState<"appearance" | "profiles">("appearance");
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** La vista «Oficina» tapa el área de trabajo; cualquier paso hacia un chat o un proyecto la cierra. */
+  const [officeOpen, setOfficeOpen] = useState(false);
   useEffect(() => {
     let current = true;
     void invoke<boolean>("trex_cli_installed").then(installed => {
@@ -640,6 +643,7 @@ function AppShell() {
     if (!current?.ui.activeProjectId || !active) return;
     const ids = tabsRef.current.filter(tab => tab.projectId === current.ui.activeProjectId).map(tab => tab.id);
     if (!ids.includes(active)) return;
+    setOfficeOpen(false);
     setExpandedPaneId(null);
     const previous = visibleSplit(current.ui.splitLayouts[current.ui.activeProjectId] ?? null,ids,active);
     updateSplit(direction ? createSplitLayout(direction, ids, active, previous) : null);
@@ -649,6 +653,7 @@ function AppShell() {
     if (!split) return;
     const ids = split.panes.filter((id): id is string => id !== null);
     const index = ids.indexOf(activeTabIdRef.current ?? "");
+    setOfficeOpen(false);
     if (ids.length) setActiveTabId(ids[(index + 1) % ids.length]);
   },[split]);
   const splitKey = JSON.stringify(split);
@@ -667,6 +672,7 @@ function AppShell() {
   // --- Proyectos ---------------------------------------------------------------
 
   const selectProject = useCallback((projectId: string) => {
+    setOfficeOpen(false);
     setExpandedPaneId(null);
     setConfig((prev) =>
       prev
@@ -927,6 +933,7 @@ function AppShell() {
     const nextTabs = [...tabsRef.current, tab];
     tabsRef.current = nextTabs;
     if (background) { setTabs(nextTabs); return tab.id; }
+    setOfficeOpen(false);
     activeTabIdRef.current = tab.id;
     setTabs(nextTabs);
     setActiveTabId(tab.id);
@@ -1393,6 +1400,7 @@ function AppShell() {
     const currentIndex = list.findIndex((tab) => tab.id === activeTabIdRef.current);
     const nextIndex =
       currentIndex === -1 ? 0 : (currentIndex + direction + list.length) % list.length;
+    setOfficeOpen(false);
     setActiveTabId(list[nextIndex].id);
   }, []);
 
@@ -1403,6 +1411,7 @@ function AppShell() {
       (tab) => tab.projectId === currentConfig.ui.activeProjectId,
     );
     if (index < 0 || index >= list.length) return;
+    setOfficeOpen(false);
     setActiveTabId(list[index].id);
   }, []);
 
@@ -1648,6 +1657,24 @@ function AppShell() {
     );
   }, []);
 
+  // --- Oficina ----------------------------------------------------------------------
+
+  // Cuándo estuvo a la vista cada chat: la oficina distingue lo que terminó sin que lo vieras.
+  const seenTabs = useRef(new Map<string, number>());
+  const shownTabs = officeOpen ? "" : (displayedSplit?.panes.filter(id => id !== null) ?? [activeTabId]).join("\n");
+  useEffect(() => {
+    const mark = (): void => { for (const id of shownTabs.split("\n")) seenTabs.current.set(id, Date.now()); };
+    mark();
+    return mark;
+  }, [shownTabs]);
+  const tabSeenAt = useCallback((id: string) => seenTabs.current.get(id) ?? 0, []);
+  const shownTabsRef = useRef(shownTabs); shownTabsRef.current = shownTabs;
+  const toggleOffice = useCallback(() => {
+    // Antes de abrirla: lo que terminó mientras lo mirabas ya está visto.
+    for (const id of shownTabsRef.current.split("\n")) seenTabs.current.set(id, Date.now());
+    setOfficeOpen(open => !open);
+  }, []);
+
   // --- Atajos de teclado -----------------------------------------------------------
 
   useShortcuts(
@@ -1670,10 +1697,12 @@ function AppShell() {
       focusOtherPane,
       toggleSidebar,
       toggleTopBar,
-      closeTab: closeActiveTab,
+      // Con la oficina delante no se ve qué chat se cerraría: el atajo cierra la oficina.
+      closeTab: officeOpen ? toggleOffice : closeActiveTab,
       nextTab: () => cycleTab(1),
       prevTab: () => cycleTab(-1),
       selectTab: selectTabByIndex,
+      toggleOffice,
       toggleSettings: () => {
         if (settingsOpen) window.dispatchEvent(new Event("trex:settings-close"));
         else openSettings();
@@ -1950,7 +1979,7 @@ function AppShell() {
   // Sin proyectos se ve la bienvenida, salvo que se esté usando General.
   const hasProjects = listedProjects.length > 0 || activeProject !== null || tabs.length > 0;
   const selectedTab = projectTabs.find(tab => tab.id === activeTabId);
-  const chatCanvas = !split && !!selectedTab && usesChatView(selectedTab)
+  const chatCanvas = !officeOpen && !split && !!selectedTab && usesChatView(selectedTab)
     && !(hasProjects && claudeMissing && !bannerDismissed);
   // Las claves conservan cada PTY; el orden del DOM sigue el orden visual para Tab.
   const terminalTabs = split ? [...tabs].sort((a,b) => {
@@ -1966,6 +1995,7 @@ function AppShell() {
     {id:"deliveries",label:"Entregables del proyecto",group:"Conversaciones",run:()=>setWorkspaceSection("files"),disabled:!activeProject},
     {id:"recover",label:"Recuperar conversación",group:"Acciones",shortcut:config.settings.shortcuts.recoverSessions,run:()=>openRecovery(),disabled:!activeProject},
     {id:"usage",label:"Ver uso de las cuentas",detail:"Sesión de 5 horas y semana de cada perfil",group:"Acciones",run:openUsage},
+    {id:"office",label:officeOpen ? "Cerrar la oficina" : "Abrir la oficina",detail:"Todos los chats abiertos, dibujados",group:"Acciones",shortcut:config.settings.shortcuts.toggleOffice,run:toggleOffice},
     {id:"settings",label:"Abrir ajustes",group:"Acciones",shortcut:config.settings.shortcuts.toggleSettings,run:openSettings},
     {id:"theme",label:"Cambiar tema claro / oscuro",group:"Acciones",shortcut:config.settings.shortcuts.toggleTheme,run:toggleTheme},
     {id:"sidebar",label:"Mostrar / ocultar barra lateral",group:"Acciones",shortcut:config.settings.shortcuts.toggleSidebar,run:toggleSidebar},
@@ -2032,6 +2062,8 @@ function AppShell() {
         onCopyPath={copyPath}
         onOpenSettings={openSettings}
         onToggleTheme={toggleTheme}
+        officeOpen={officeOpen}
+        onToggleOffice={toggleOffice}
         onToggleSidebar={toggleSidebar}
         onResize={setSidebarWidth}
         updates={pendingUpdates}
@@ -2095,7 +2127,11 @@ function AppShell() {
           onPreviewSound={() => void playNotificationSound()}
         />
 
-        {hasProjects && claudeMissing && !bannerDismissed && (
+        {officeOpen && <Suspense fallback={null}><OfficeView tabs={tabs} projects={generalSpace ? [generalSpace, ...listedProjects] : listedProjects}
+          activeProjectId={activeProjectId} profiles={availableProfiles} notices={notices} seenAt={tabSeenAt}
+          onOpenChat={openSession} onOpenProject={projectId => { setSearch(""); selectProject(projectId); }} onNewChat={openTab} onClose={toggleOffice} /></Suspense>}
+
+        {!officeOpen && hasProjects && claudeMissing && !bannerDismissed && (
           <ClaudeBanner
             hint={claudeInfo?.hint ?? null}
             onHowToInstall={openProfiles}
@@ -2104,13 +2140,14 @@ function AppShell() {
         )}
 
         {hasProjects ? (
-          <div className={`terminals${displayedSplit ? ` split-${displayedSplit.direction}` : ""}`}>
+          // Con la oficina abierta los chats siguen montados y trabajando, solo que tapados.
+          <div className={`terminals${displayedSplit ? ` split-${displayedSplit.direction}` : ""}`} hidden={officeOpen}>
             {terminalTabs.map((tab) => {
               const project = config.projects.find((item) => item.id === tab.projectId);
               if (!project) return null;
               const isActive = tab.id === activeTabId && tab.projectId === activeProjectId;
               const paneIndex = split?.panes.indexOf(tab.id) ?? -1;
-              const isVisible = tab.projectId === activeProjectId && (displayedSplit ? paneIndex !== -1 : isActive);
+              const isVisible = !officeOpen && tab.projectId === activeProjectId && (displayedSplit ? paneIndex !== -1 : isActive);
               const paneStyle = displayedSplit && isVisible ? splitPaneStyle(displayedSplit, paneIndex) : {};
               const chat = usesChatView(tab);
               const child = selectedSubagent?.tab === tab.id ? selectedSubagent : undefined;
@@ -2244,7 +2281,7 @@ function AppShell() {
               </div>
             )}
           </div>
-        ) : (
+        ) : !officeOpen && (
           <WelcomeScreen
             claudeInfo={claudeInfo}
             codexInfo={codexInfo}

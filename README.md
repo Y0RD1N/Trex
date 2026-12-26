@@ -52,6 +52,7 @@ cuando a uno se le acaba la cuota, **coordinar un equipo de agentes** o darles u
 |---|---|
 | 📁 **Proyectos** | Añade carpetas una vez; quedan en la barra lateral con sus sesiones, y puedes marcar favoritos. |
 | ⛺ **General** | Chats que no son de ningún proyecto, como limpiar el equipo, sin crear una carpeta para ello. |
+| 🦕 **Oficina** | Tus chats abiertos en un edificio de pixel art: quién trabaja, quién descansa y quién te necesita. |
 | 🗂️ **Pestañas y paneles** | Varias terminales vivas a la vez. Divide en dos o en una cuadrícula 2 × 2, con foco independiente. |
 | 🤖 **Perfiles de asistentes** | Claude Code, Codex, Antigravity, modelos con API key (Trex CLI) o los tuyos. Varias cuentas del mismo asistente, cada una con su carpeta de configuración. |
 | 🧭 **Planificar e implementar** | Un modelo planifica en solo lectura y otro implementa: Claude → Codex, Codex → Claude o dos modelos del mismo perfil. |

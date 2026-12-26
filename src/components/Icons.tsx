@@ -91,6 +91,17 @@ export function MoonIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   );
 }
 
+/** Edificio con una ventana encendida: la oficina. */
+export function OfficeIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
+  return (
+    <svg {...svgProps(size, strokeWidth)}>
+      <path d="M4.8 20.2V6.4a2 2 0 0 1 2-2h10.4a2 2 0 0 1 2 2v13.8M3 20.2h18M10 20.2v-4h4v4" />
+      <path d="M8.6 8.4h2M8.6 12.2h2M13.4 12.2h2" />
+      <rect x="13.4" y="7.4" width="2" height="2" rx=".4" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** Monitor: seguir el tema del sistema. */
 export function SystemIcon({ size = 16, strokeWidth = 1.6 }: IconProps) {
   return (

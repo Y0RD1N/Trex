@@ -201,6 +201,7 @@ type Project = { members: Map<string, Member>; timer: ReturnType<typeof setTimeo
 export class CoordinationHub {
   private projects = new Map<string, Project>();
   private wakes = new Map<string, number>();
+  private observers = new Set<(board: PeerBoard) => void>();
 
   constructor(
     private readonly sync: typeof coordinationSync = coordinationSync,
@@ -208,6 +209,12 @@ export class CoordinationHub {
     private readonly schedule: (run: () => void, ms: number) => ReturnType<typeof setTimeout> = (run, ms) => setTimeout(run, ms),
     private readonly cancel: (timer: ReturnType<typeof setTimeout>) => void = timer => clearTimeout(timer),
   ) {}
+
+  /** Ve pasar cada registro leído, sin ser una sesión ni provocar lecturas (la vista Oficina). */
+  observe(listener: (board: PeerBoard) => void): () => void {
+    this.observers.add(listener);
+    return () => { this.observers.delete(listener); };
+  }
 
   /** Da de alta una sesión; devuelve cómo darla de baja (la saca del registro y suelta sus reservas). */
   join(project: string, session: string, member: Member): () => void {
@@ -235,7 +242,11 @@ export class CoordinationHub {
     if (entry.timer) { this.cancel(entry.timer); entry.timer = null; }
     const presences = [...entry.members.values()].map(member => member.presence()).filter((p): p is Presence => !!p);
     entry.running = (presences.length ? this.sync(project, presences) : Promise.resolve(null))
-      .then(board => { if (board) for (const member of entry.members.values()) member.listener(board); })
+      .then(board => {
+        if (!board) return;
+        for (const member of entry.members.values()) member.listener(board);
+        for (const observer of this.observers) observer(board);
+      })
       .catch(() => undefined)
       .finally(() => {
         entry.running = null;

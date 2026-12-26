@@ -3,8 +3,8 @@ import type { Settings } from "../types";
 import { parseShortcut, shortcutFromEvent } from "../paste";
 import { bindingError, DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, shortcutLabel, type ShortcutAction } from "../shortcuts";
 const shortcutGroups: { label: string; keys: ShortcutAction[] }[] = [
-  { label: "Navegación", keys: ["commandPalette", "focusSearch", "openProject", "openInExplorer", "toggleSettings"] },
-  { label: "Chats", keys: ["newClaudeTab", "closeTab", "nextTab", "prevTab", "recoverSessions"] },
+  { label: "Navegación", keys: ["commandPalette", "focusSearch", "openProject", "openInExplorer", "toggleOffice", "toggleSettings"] },
+  { label: "Chats", keys: ["newClaudeTab", "newGeneralChat", "closeTab", "nextTab", "prevTab", "recoverSessions"] },
   { label: "Terminal", keys: ["newShellTab", "toggleSplit", "focusOtherPane", "terminalSearch", "copySelection"] },
   { label: "Interfaz", keys: ["toggleSidebar", "toggleTopBar", "toggleTheme", "increaseFont", "decreaseFont", "resetFont"] },
 ];

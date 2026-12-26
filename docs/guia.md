@@ -3,7 +3,7 @@
 Todo lo que puede hacer trex, con detalle. Si es tu primera vez, empieza por el
 [README](../README.md).
 
-**En esta guía:** [Qué hace](#qué-hace) · [General](#general-chats-fuera-de-los-proyectos) · [Chat con Claude Code y Codex](#claude-code-y-codex-como-chat) ·
+**En esta guía:** [Qué hace](#qué-hace) · [General](#general-chats-fuera-de-los-proyectos) · [Oficina](#oficina-tus-chats-en-un-edificio) · [Chat con Claude Code y Codex](#claude-code-y-codex-como-chat) ·
 [Perfiles y cuentas](#perfiles-y-varias-cuentas) · [Trex CLI y conexiones API](#trex-cli-opcional-y-conexiones-api) ·
 [Cursor](#cursor-de-texto) · [Terminales divididas](#trabajar-con-hasta-cuatro-terminales) ·
 [Recuperar conversaciones](#recuperar-una-conversación) · [Capturas y avisos](#capturas-y-notificaciones) ·
@@ -170,6 +170,38 @@ cualquier sitio.
 
 Si no lo usas, **··· → Ocultar de la barra lateral** quita la fila; vuelve en
 **Ajustes → Proyectos → Espacio General**. Ocultarlo no cierra ni borra sus chats.
+
+## Oficina: tus chats, en un edificio
+
+El botón del edificio, abajo en la barra lateral, abre la **Oficina**: tus chats
+abiertos dibujados en pixel art. También se abre con `Ctrl+Shift+O` o desde la
+paleta de comandos. Cada planta es un proyecto y cada despacho, un chat, con el
+dinosaurio de su asistente. Los chats siguen trabajando mientras la miras.
+
+| Lo que ves | Lo que pasa |
+|---|---|
+| Despacho encendido | El chat está trabajando |
+| Un cartel con «?» y la etiqueta en ámbar | Espera tu respuesta |
+| Etiqueta en verde | Ha terminado y aún no lo has abierto |
+| Cafetería | Chats en espera; los que llevan más tiempo duermen en su despacho, a oscuras |
+| Crías con papeles | Subagentes de ese chat (se ven dos por chat como máximo) |
+| Sala de reuniones | Un chat con dos asistentes, mientras trabajan |
+| Cápsulas por los tubos | Mensajes que se mandan los chats entre sí |
+| Esqueleto del vestíbulo | Las tareas: está entero cuando no queda ninguna |
+| Furgoneta en el garaje | Cambios sin confirmar o sin subir en los proyectos con chats abiertos |
+| Armarios encendidos | Terminales abiertas |
+| Volcán, por la ventana de la sala de reuniones | El plan que más has gastado |
+
+- **Acercarte**: pulsa una sala o la etiqueta de un chat. La ficha dice qué hace,
+  cuántas tareas lleva y deja abrirlo. `Esc` vuelve al edificio y, otra vez, a tu chat.
+- **Permisos**: si la petición se puede leer entera, la ficha permite aceptarla o
+  rechazarla sin salir. Las que no caben, las preguntas y los planes se responden
+  en el chat.
+- **Despacho libre**: elige un perfil y abre un chat nuevo en ese proyecto.
+- **Luz**: de día, de tarde o de noche. En **Auto** sigue la hora del equipo.
+
+La oficina solo mira: no arranca asistentes ni consulta cuentas, y deja de dibujar
+cuando no está a la vista. Con el movimiento reducido se queda quieta.
 
 ## Claude Code y Codex como chat
 
@@ -780,6 +812,7 @@ se adjuntan en las sesiones de asistentes; los shells normales reciben texto.
 | `Ctrl+Shift+R` | Recuperar una conversación |
 | `Ctrl+T` | Nueva sesión del perfil predeterminado en el proyecto activo |
 | `Ctrl+Shift+N` | Nuevo chat en General, fuera de los proyectos |
+| `Ctrl+Shift+O` | Abrir o cerrar la oficina |
 | `Ctrl+Shift+T` | Nueva terminal (shell limpio) |
 | `Ctrl+W` | Cerrar pestaña |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cambiar de pestaña |

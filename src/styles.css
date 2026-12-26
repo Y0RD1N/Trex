@@ -1009,6 +1009,7 @@ body.dragging-sidebar .sidebar { transition: none; }
 /* Hay actualizaciones: un botón más en la fila, con el número, en el color de acento. */
 .sidebar-footer-control.sidebar-updates.icon-btn { flex: 0 0 auto; width: auto; gap: var(--sp-1); padding: 0 var(--sp-2); color: var(--accent-strong); font: var(--fw-semibold) var(--fs-sm)/1 var(--font-mono); }
 .sidebar-footer-control.sidebar-updates[aria-expanded="true"] { background: var(--selected); }
+.sidebar-footer-control.sidebar-office[aria-pressed="true"] { background: var(--selected); color: var(--text); }
 .updates-menu { display: flex; flex-direction: column; gap: var(--sp-2); width: 280px; padding: var(--sp-2-5); }
 .updates-menu-head { padding: 0 var(--sp-1); color: var(--text-dim); font: var(--fs-xs) var(--font-mono); }
 .updates-menu .cli-update { animation: none; }
@@ -1333,6 +1334,7 @@ body.dragging-sidebar .sidebar { transition: none; }
 
 /* --- Zona de terminales ----------------------------------------------------------- */
 .terminals { position: relative; flex: 1; min-height: 0; background: var(--bg-app); }
+.terminals[hidden] { display: none; }
 .terminals-empty {
   position: absolute;
   inset: 0;

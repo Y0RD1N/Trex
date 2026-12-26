@@ -33,6 +33,7 @@ export const SHORTCUT_ACTIONS = [
     label: "Recuperar una conversación",
     key: "Ctrl+Shift+R",
   },
+  { id: "toggleOffice", label: "Abrir o cerrar la oficina", key: "Ctrl+Shift+O" },
   { id: "toggleSettings", label: "Abrir ajustes", key: "Ctrl+," },
   {
     id: "toggleSidebar",
@@ -69,6 +70,7 @@ export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]["id"];
 const FALLBACK_KEYS: Partial<Record<ShortcutAction, string[]>> = {
   openProject: ["Ctrl+Shift+Space", "Ctrl+Alt+Space", "Ctrl+Alt+P"],
   newGeneralChat: ["Ctrl+Alt+N", "Ctrl+Alt+G", "Ctrl+Alt+Shift+N"],
+  toggleOffice: ["Ctrl+Alt+Shift+O", "Ctrl+Alt+U", "Ctrl+Alt+Shift+U"],
 };
 export type ShortcutBindings = Record<ShortcutAction, string>;
 export const DEFAULT_SHORTCUTS = Object.fromEntries(

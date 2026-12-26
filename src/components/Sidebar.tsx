@@ -28,7 +28,7 @@ import type { UpdateKind, UpdateNotice } from "../cliUpdates";
 import DropdownMenu from "./DropdownMenu";
 import AgentIcon from "./AgentIcon";
 import BrandMark from "./BrandMark";
-import { AlertIcon, CloseIcon, DownloadIcon, FolderPlusIcon, MoonIcon, PanelIcon, SettingsIcon, SearchIcon, SunIcon } from "./Icons";
+import { AlertIcon, CloseIcon, DownloadIcon, FolderPlusIcon, MoonIcon, OfficeIcon, PanelIcon, SettingsIcon, SearchIcon, SunIcon } from "./Icons";
 import GeneralItem from "./GeneralItem";
 import ProjectItem from "./ProjectItem";
 import SessionItem from "./SessionItem";
@@ -84,6 +84,9 @@ type Props = {
   onCopyPath: (path: string) => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
+  /** La oficina: todos los chats abiertos, dibujados. */
+  officeOpen: boolean;
+  onToggleOffice: () => void;
   onToggleSidebar: () => void;
   onResize: (width: number) => void;
   /** Versiones nuevas pendientes: Claude Code, Codex, Antigravity y el propio trex (con Trex CLI). */
@@ -131,6 +134,8 @@ export default function Sidebar({
   onCopyPath,
   onOpenSettings,
   onToggleTheme,
+  officeOpen,
+  onToggleOffice,
   onToggleSidebar,
   onResize,
   updates,
@@ -488,6 +493,10 @@ export default function Sidebar({
                 ))}
               </DropdownMenu>
             </>}
+            <button type="button" className="icon-btn sidebar-footer-control sidebar-office tip" aria-label="Oficina" aria-pressed={officeOpen}
+              data-tip={`${officeOpen ? "Cerrar la oficina" : "Oficina"} (${shortcutLabel(shortcuts.toggleOffice)})`} onClick={onToggleOffice}>
+              <OfficeIcon size={19} strokeWidth={1.7} />
+            </button>
             <button
               type="button"
               className="icon-btn sidebar-footer-control sidebar-theme tip"

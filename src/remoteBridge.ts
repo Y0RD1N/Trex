@@ -212,6 +212,11 @@ class RemoteBridge {
     try { return this.entries.get(id)?.voiceDetail() ?? null; } catch { return null; }
   }
 
+  /** Tareas y petición pendiente de una sesión, sin publicarlas en ningún móvil. */
+  detailOf(id: string): RemoteDetail | null {
+    try { return this.entries.get(id)?.detail() ?? null; } catch { return null; }
+  }
+
   has(id: string): boolean { return this.entries.has(id); }
 
   /** Ejecuta una orden en una sesión por el mismo camino que el móvil. */
