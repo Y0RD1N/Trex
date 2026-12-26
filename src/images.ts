@@ -27,13 +27,16 @@ export function useImages({ session, settings, provider, cwd, mode, blocked, nat
   const [jobs, setJobs] = useState<ImageJob[]>([]);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<StudioDraft | null>(null);
+  // Photos that a reply is showing right now, with how many cards show each one.
+  const [shown, setShown] = useState<ReadonlyMap<string, number>>(new Map());
+  const library = useRef<Promise<Photo[]> | null>(null);
   const used = useRef(false);
   const report = useCallback((reason: unknown) => setError(formatError(reason)), []);
   useEffect(() => () => {
     if (used.current) void invoke("images_bind", { session, scope: null, release: true }).catch(() => {});
   }, [session]);
   useEffect(() => {
-    setBound(""); setDraft(null); setError(""); setJobs([]);
+    setBound(""); setDraft(null); setError(""); setJobs([]); library.current = null;
   }, [session, binding]);
   useEffect(() => {
     let stopped = false;
@@ -66,12 +69,31 @@ export function useImages({ session, settings, provider, cwd, mode, blocked, nat
     void invoke("images_decide", { session, id, approve }).catch(report);
   }, [session, report]);
   const load = useCallback(() => invoke<Photo[]>("images_library", { session }), [session]);
+  /** A photo of this project by its id. The library is read once, and again only for an id it lacks. */
+  const find = useCallback(async (id: string): Promise<Photo | undefined> => {
+    const search = async (pending: Promise<Photo[]>) => (await pending).find(photo => photo.id === id);
+    const known = library.current;
+    const found = known && await search(known).catch(() => undefined);
+    if (found) return found;
+    if (!library.current || library.current === known) library.current = load();
+    return search(library.current);
+  }, [load]);
+  /** A reply shows this photo: its job card stops repeating it until the returned function runs. */
+  const show = useCallback((id: string) => {
+    const count = (step: number) => setShown(previous => {
+      const next = new Map(previous), total = (next.get(id) ?? 0) + step;
+      if (total > 0) next.set(id, total); else next.delete(id);
+      return next;
+    });
+    count(1);
+    return () => count(-1);
+  }, []);
   const importNative = useCallback((item: unknown) => invoke<Photo>("images_import", { session, item }), [session]);
   const ready = !!binding && bound === binding;
   const open = useCallback((initial: StudioDraft) => setDraft(initial), []);
   const close = useCallback(() => setDraft(null), []);
   const clearError = useCallback(() => setError(""), []);
   return useMemo(() => ({
-    ready, enabled, profile, prefs, jobs, error, draft, open, close, report, clearError, load, create, decide, importNative,
-  }), [ready, enabled, profile, prefs, jobs, error, draft, open, close, report, clearError, load, create, decide, importNative]);
+    ready, enabled, profile, prefs, jobs, error, draft, shown, open, close, report, clearError, load, find, show, create, decide, importNative,
+  }), [ready, enabled, profile, prefs, jobs, error, draft, shown, open, close, report, clearError, load, find, show, create, decide, importNative]);
 }

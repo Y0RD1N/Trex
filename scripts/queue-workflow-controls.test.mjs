@@ -856,9 +856,9 @@ test("an inherited chat is delivered only to the role that does not resume it", 
 // --- Conversación entre sesiones: el chat libre se despierta para contestar ---------------
 const peerCoordination = dependencies["../coordination"];
 let peerProjects = 0;
-function peerHarness(t, { state = {}, notes = [], workflow, deferView = false } = {}) {
+function peerHarness(t, { state = {}, notes = [], workflow, deferView = false, overrides = {} } = {}) {
   const env = environment(), panelHost = host(t), sends = [], delivered = [], announced = [];
-  const { ChatPanel } = panelModule(env, { "../api": { ...api, gitBranch: async () => null } });
+  const { ChatPanel } = panelModule(env, { "../api": { ...api, gitBranch: async () => null }, ...overrides });
   const project = `D:/peers/${++peerProjects}`;
   const board = { sessions: [{ id: "me" }, { id: "other", label: "Codex · API", working: false }], claims: [], notes };
   const session = { provider: "codex", state: { ...dependencies["../chatState"].initialChatState(), process: "ready", ...state }, queue: queueStore(),
@@ -969,4 +969,38 @@ test("six automatic turns in a row pause the agents' conversation until the pers
   h.board([peerNote("n7")]); await flush(); // the hub's refresh hands every chat a fresh board
   assert.equal(h.sends.length, peerCoordination.WAKE_LIMIT + 1, "«Dejar que sigan» or a message from the person resumes it");
   assert.equal(hub.paused(h.project), false);
+});
+
+test("a generated image stays where it was requested while the chat goes on", t => {
+  const studio = { enabled: true, ready: true, draft: null, jobs: [], open: noop };
+  const h = peerHarness(t, { overrides: { "../images": { useImages: () => studio, imageBridge: noop } } });
+  h.props = { ...h.props, visible: true };
+  const job = (id, requestId, status = "running") => ({ id, requestId, status, prompt: "", photos: [], error: null, count: 1, transparent: false });
+  const tool = (id, name, input = {}) => ({ kind: "tool", id, name, input, status: "done", output: null, patch: null });
+  const text = id => ({ kind: "text", id, messageId: id, text: id, final: true });
+  // What the thread shows, in order: tools, texts and the cards of each place.
+  const order = tree => [...elements(tree)].flatMap(node => node.type === "ImageJobs" ? [`[${node.props.ids}]`]
+    : node.type === "./chat/ChatItems:ToolRow" ? [node.props.item.id] : node.type === "./chat/ChatItems:AssistantText" ? [node.props.text]
+    : node.type === "details" && node.props.className === "chat-commands" ? ["commands"] : []);
+  const items = [tool("ask", "mcp__trex_images__generate_image", { requestId: "r1" }), tool("wait", "mcp__trex_images__image_status")];
+  studio.jobs = [job("agent", "r1")];
+  assert.deepEqual(order(h.set({ items })), ["ask", "[agent]", "wait"]);
+  items.push(text("reply"));
+  studio.jobs = [job("agent", "r1", "completed"), job("mine", "composer")];
+  assert.deepEqual(order(h.set({ items: [...items] })), ["ask", "[agent]", "wait", "reply", "[mine]"]);
+  items.push(text("next"), tool("c1", "Bash"), tool("c2", "Bash"));
+  assert.deepEqual(order(h.set({ items: [...items] })), ["ask", "[agent]", "wait", "reply", "[mine]", "next", "commands", "c1", "c2"]);
+  // A card requested between folded commands goes after the whole group, never inside it.
+  studio.jobs = [...studio.jobs, job("folded", "other")];
+  h.set({ items: [...items] });
+  items.push(tool("c3", "Bash"), text("end"));
+  assert.deepEqual(order(h.set({ items: [...items] })).slice(-6), ["commands", "c1", "c2", "c3", "[folded]", "end"]);
+  // Far back in a long chat: finished cards stay with the hidden messages, one still working stays in view.
+  const long = [...items, ...Array.from({ length: 400 }, (_, index) => text(`m${index}`))];
+  const h2 = peerHarness(t, { overrides: { "../images": { useImages: () => studio, imageBridge: noop } } });
+  h2.props = { ...h2.props, visible: true };
+  studio.jobs = [job("agent", "r1", "completed")];
+  assert.equal(order(h2.set({ items: long })).includes("[agent]"), false);
+  studio.jobs = [job("agent", "r1")];
+  assert.equal(order(h2.set({ items: [...long] }))[0], "[agent]");
 });

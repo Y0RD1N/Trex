@@ -29,7 +29,7 @@ import {
   shownUsage, supportedEfforts, type ChatItem, type OutgoingImage, type PermissionItem, type QuestionChoice,
 } from "../chatState";
 import { messageAttachments } from "../chatMessages";
-import { imagesAllowed } from "../imageGeneration";
+import { activeImageJob, imagesAllowed, placeImageJobs } from "../imageGeneration";
 import { imageBridge, useImages } from "../images";
 import { ImageConsent, ImageContext, ImageJobs, ImageStudio, NativeImage } from "./ImageStudio";
 import { ImageIcon } from "./Icons";
@@ -1558,6 +1558,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     return () => cancelAnimationFrame(frame);
   }, [jump, target, threadItems, threadStart]);
 
+  const jobSpotsRef = useRef(new Map<string, string>());
   const rows = useMemo(() => {
     // Las filas de herramientas con un permiso pendiente se sustituyen por la tarjeta.
     const askingFor = new Set(threadItems.flatMap(item => item.kind === "permission" && item.state === "pending" && item.toolUseId ? [item.toolUseId] : []));
@@ -1628,7 +1629,22 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     const targetIndex = target ? visibleItems.findIndex(item => item.id === target) : -1;
     if (targetIndex >= 0) rendered[targetIndex] = <div key={target} data-workspace-target tabIndex={-1}
       className="chat-workspace-target">{rendered[targetIndex]}</div>;
-    return chatDisplayGroups(visibleItems, props.itemLabels, target).map(group => {
+    const groups = chatDisplayGroups(visibleItems, props.itemLabels, target);
+    // Cada imagen va bajo el paso o el mensaje en que se pidió. Las de mensajes anteriores que no
+    // están a la vista se quedan con ellos, salvo las que siguen en marcha: esas abren el hilo.
+    const imagesAfter = new Map<number, string[]>();
+    const places = placeImageJobs(threadItems, studio.jobs, jobSpotsRef.current);
+    for (const job of studio.jobs) {
+      const at = places.get(job.id)! - threadStart;
+      if (at < 0 && threadStart > 0 && !activeImageJob(job)) continue;
+      const group = at < 0 ? -1 : groups.findIndex(entry => at < entry.end);
+      imagesAfter.set(group, [...imagesAfter.get(group) ?? [], job.id]);
+    }
+    const imagesAt = (group: number): ReactNode => {
+      const ids = imagesAfter.get(group);
+      return ids && <ImageJobs key={`images-${ids[0]}`} ids={ids} />;
+    };
+    const shownGroups = groups.map(group => {
       if (!group.author) {
         const count = group.end - group.start;
         if (count === 1) return rendered[group.start];
@@ -1644,7 +1660,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       return <SubagentActivity key={items[0].id} author={group.author} items={items} live={live} attention={attention} onOpen={props.onOpenSubagent}>
         {props.onOpenSubagent ? null : rendered.slice(group.start, group.end).filter((_row, at) => items[at].kind !== "user")}</SubagentActivity>;
     });
-  }, [threadItems, threadStart, enterFrom, provider, editingId, running, submittingEdit, busy, responseOrigins, summaries, latestTodos, latestPlan,
+    return [imagesAt(-1), ...shownGroups.flatMap((row, index) => imagesAfter.has(index) ? [row, imagesAt(index)] : [row])];
+  }, [threadItems, studio.jobs, threadStart, enterFrom, provider, editingId, running, submittingEdit, busy, responseOrigins, summaries, latestTodos, latestPlan,
     planReady, cwd, agent.name, beginEdit, resendMessage, regenerateMessage, implementPlan, answer, props.historyReadOnly, props.itemLabels, props.onOpenSubagent, props.planningOnly, mode, session, tasks.length, target, gitChanges.turns, sessionRequests, props.onOpenSession]);
   const stderrTail = state.stderr.slice(-6).join("\n");
   // Una pestaña sin contenido (sin equipo o sin repositorio) no se muestra.
@@ -1852,7 +1869,6 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
           Mostrar mensajes anteriores
         </button>}
         {rows}
-        <ImageJobs />
         {controlRows.map(row => <ControlRegistration key={row.sessionId} row={row} />)}
         {visible && !empty && <ControlActivity current={sessionId} project={controlProject} />}
         {running && permissions === 0 && !showingControls && <div className="chat-working" role="status">

@@ -19,6 +19,7 @@ import {
 } from "../../sharedFiles";
 import { useFileViewer } from "../FileViewer";
 import { useImageViewer, type ViewerImage } from "../ImageViewer";
+import { useLibraryPhoto, type PhotoAction } from "../ImageStudio";
 import { CheckIcon, DownloadIcon, ExternalIcon, FileIcon, FolderIcon } from "../Icons";
 
 /** Carpeta del proyecto (para las rutas relativas) y si la respuesta aún está llegando. */
@@ -190,6 +191,21 @@ function FileActions({ path, name, dir, onError }: { path: string; name: string;
   </span>;
 }
 
+/** Botones de una imagen creada con Trex: adjuntar, editar, reutilizar las instrucciones y copiar. */
+function PhotoButtons({ actions, name, onError }: { actions: PhotoAction[]; name: string; onError: (message: string | null) => void }) {
+  const [done, setDone] = useState("");
+  return <span className="chat-file-actions">{actions.map(action => <button key={action.label} type="button" className="chat-file-btn tip" disabled={action.disabled}
+    data-tip={done === action.label ? action.done : action.label} aria-label={`${action.label}: ${name}`}
+    onClick={() => {
+      onError(null);
+      void action.run().then(() => {
+        if (!action.done) return;
+        setDone(action.label);
+        window.setTimeout(() => setDone(""), 1600);
+      }).catch(error => onError(formatError(error)));
+    }}>{done === action.label ? <CheckIcon size={15} /> : action.icon(15)}</button>)}</span>;
+}
+
 function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }) {
   const { cwd, projectRoot = cwd, streaming } = useContext(SharedFilesContext);
   const homePath = useHome();
@@ -206,6 +222,7 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
   const image = useImage(item.path, isImage && !!info?.exists);
   const missing = info !== null && !info.exists;
   const pending = info === null || (missing && streaming);
+  const photo = useLibraryPhoto(item.path, name, !!image.src);
 
   const show = (): void => {
     if (!info?.exists) return;
@@ -235,7 +252,7 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
     {isImage && !missing && <button type="button" className="chat-file-preview" aria-label={`Ver ${name}`} onClick={show} disabled={!image.src}>
       {image.src ? <img src={image.src} alt={name} /> : <span className="chat-file-preview-empty">{image.failed ? "Sin vista previa" : ""}</span>}
     </button>}
-    <div className="chat-file-row">
+    <div className={`chat-file-row${photo.length ? " photo" : ""}`}>
       <button type="button" className="chat-file-main" onClick={show} disabled={!info?.exists}
         aria-label={isImage || readable ? `Ver ${name}` : `Abrir ${name}`}>
         {!isImage && <FileBadge name={item.path} dir={dir} />}
@@ -244,6 +261,7 @@ function FileCard({ item, gallery }: { item: Attachment; gallery: Attachment[] }
           <span className="chat-file-detail">{error ?? details}</span>
         </span>
       </button>
+      {info?.exists && !!photo.length && <PhotoButtons actions={photo} name={name} onError={setError} />}
       {info?.exists && <FileActions path={item.path} name={baseName(item.path)} dir={dir} onError={setError} />}
     </div>
   </div>;

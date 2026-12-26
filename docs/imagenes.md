@@ -28,6 +28,15 @@ Con **Acceso total**, Trex envía las solicitudes nuevas sin pedir otra confirma
 
 En los demás modos compatibles puedes confirmar **Una vez por chat** o **Siempre**. Al salir de acceso total se vuelve a pedir permiso. Pulsar **Generar** en el compositor autoriza solo esa solicitud.
 
+## Dónde aparece la imagen en el chat
+
+- **Mientras se genera**, la tarjeta con el estado y **Cancelar** está debajo del paso en que el agente la pidió. Lo que el agente haga después queda debajo de ella.
+- **Cuando el agente la muestra en su respuesta**, queda solo esa imagen. Debajo tiene **Adjuntar al chat**, **Editar imagen**, **Reutilizar instrucciones** y **Copiar imagen**, junto a los botones de cualquier archivo. Si muestra solo algunas de las pedidas, las demás siguen en la tarjeta.
+- **Si el agente no la muestra**, la tarjeta se queda en su paso con la imagen.
+- **Si la creas desde el compositor**, la tarjeta se queda en el punto del chat donde la pediste.
+
+Al cerrar y volver a abrir el chat, las imágenes de las respuestas siguen ahí con sus botones, siempre que el servicio esté activado y el proyecto sea el mismo. Las tarjetas que no están en una respuesta no se conservan, pero sus imágenes siguen en la biblioteca.
+
 ## Cuenta, privacidad y archivos
 
 - El servicio usa el ejecutable de Codex y la carpeta de cuenta del perfil. En Windows requiere `codex.exe`. Se omiten los argumentos de terminal y los alias del perfil. Trex deja la autenticación a Codex y rechaza las cuentas por clave API y el plan Free. No cambia a la facturación API si la generación falla.

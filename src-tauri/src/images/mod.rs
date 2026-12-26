@@ -97,7 +97,7 @@ pub struct Job {
     status: &'static str,
     photos: Vec<Photo>,
     error: Option<String>,
-    #[serde(skip)]
+    // The chat places the card under the tool call that carries the same value.
     request_id: String,
     #[serde(skip)]
     cancel: watch::Sender<bool>,

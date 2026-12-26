@@ -85,7 +85,9 @@
 .im-tools button, .im-close { color: var(--text-muted); background: transparent; display: inline-grid; place-items: center; width: 31px; height: 31px; border: none; border-radius: var(--radius-sm); cursor: pointer; }
 .im-tools button:enabled:hover, .im-close:hover, .im-source:hover, .im-attachment:hover { color: var(--text); background: var(--active); }
 .im-tools button:disabled { opacity: .4; cursor: default; }
-.im-job { border-top: 1px solid var(--border-subtle); padding: 14px 0; }
+/* Bajo el paso que la pidió, alineada con su nombre. Desde el compositor no hay paso y ocupa el ancho. */
+.im-job { padding: 2px 0; }
+:has(> .chat-tool) + .im-job { padding-left: 30px; }
 .im-job-title { min-height: 23px; color: var(--text-muted); font-size: 12px; }
 .im-job-title button { margin-left: auto; }
 .im-prompt { white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.5; margin-top: 4px; }

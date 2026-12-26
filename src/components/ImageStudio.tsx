@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { formatError } from "../api";
 import { readImageFile, type ChatAttachment } from "../chatImages";
 import { saveFileCopy } from "../sharedFiles";
 import { nativePicture } from "../codexChat";
-import { activeImageJob, type ImageJob, type Photo } from "../imageGeneration";
+import { activeImageJob, libraryPhotoId, type ImageJob, type Photo } from "../imageGeneration";
 import type { Studio, StudioDraft } from "../images";
 import type { ToolItem } from "../chatState";
 import { useImageViewer } from "./ImageViewer";
@@ -33,8 +33,49 @@ function Thumbnail({ path, alt }: { path: string; alt: string }) {
   }, [path]);
   return <span className="im-thumb" ref={ref}>{src && src !== "error" ? <img src={src} alt={alt} /> : src === "error" ? "Sin vista previa" : <ImageIcon />}</span>;
 }
+export type PhotoAction = { label: string; done?: string; icon: (size?: number) => ReactNode; disabled?: boolean; run: () => Promise<void> };
+/** What can be done with a photo, shared by its card and by the reply that shows it. */
+function photoActions({ studio, attach, canAttach }: Controls, photo: Photo, name: string): PhotoAction[] {
+  return [
+    { label: "Adjuntar al chat", icon: size => <PaperclipIcon size={size} />, disabled: !canAttach,
+      run: async () => { await attach(photo); studio.close(); } },
+    { label: "Editar imagen", icon: size => <PencilIcon size={size} />,
+      run: async () => studio.open({ prompt: "", reference: photo.id, preview: photo.preview, label: name, transparent: photo.transparent }) },
+    ...(photo.prompt ? [{ label: "Reutilizar instrucciones", icon: (size?: number) => <RotateIcon size={size} />,
+      run: async () => studio.open({ prompt: photo.prompt, transparent: photo.transparent, reference: photo.source ?? undefined, label: photo.source ? "Referencia original" : undefined }) }] : []),
+    { label: "Copiar imagen", done: "Imagen copiada", icon: size => <CopyIcon size={size} />, run: async () => {
+      const data = await readImageFile(photo.path);
+      const bytes = Uint8Array.from(atob(data.data), c => c.charCodeAt(0));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes], { type: "image/png" }) })]);
+    } },
+  ];
+}
+/**
+ * Actions for a file card of a reply when the file is a photo of the library,
+ * also after reopening the chat. While the card has its picture on screen
+ * (`visible`), the photo is not repeated where it was requested.
+ */
+export function useLibraryPhoto(path: string, name: string, visible: boolean): PhotoAction[] {
+  const controls = useContext(ImageContext);
+  const studio = controls?.studio;
+  const id = libraryPhotoId(path);
+  const recent = id ? studio?.jobs.flatMap(job => job.photos).find(photo => photo.id === id) : undefined;
+  const [stored, setStored] = useState<Photo>();
+  const find = studio?.ready ? studio.find : undefined;
+  const show = studio?.show;
+  const pending = !recent && stored?.id !== id;
+  useEffect(() => {
+    if (!id || !find || !pending) return;
+    let live = true;
+    void find(id).then(photo => { if (live) setStored(photo); }, () => {});
+    return () => { live = false; };
+  }, [id, find, pending]);
+  useLayoutEffect(() => id && visible ? show?.(id) : undefined, [id, visible, show]);
+  const photo = recent ?? (stored?.id === id ? stored : undefined);
+  return controls && studio?.enabled && photo ? photoActions(controls, photo, name) : [];
+}
 function PhotoCard({ photo }: { photo: Photo }) {
-  const { studio, attach, canAttach } = useContext(ImageContext)!;
+  const controls = useContext(ImageContext)!;
   const viewer = useImageViewer();
   const name = "imagen-" + photo.id.slice(0,8) + ".png";
   const [feedback, setFeedback] = useState("");
@@ -42,12 +83,6 @@ function PhotoCard({ photo }: { photo: Photo }) {
   const view = async () => {
     const src = await picture(photo.path);
     viewer.open([{ src, name, path: photo.path }], 0);
-  };
-  const copy = async () => {
-    const data = await readImageFile(photo.path);
-    const bytes = Uint8Array.from(atob(data.data), c => c.charCodeAt(0));
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes], { type: "image/png" }) })]);
-    setFeedback("Imagen copiada");
   };
   const saveAs = async () => {
     const target = await save({ title: "Guardar una copia", defaultPath: name, filters: [{ name: "PNG", extensions: ["png"] }] });
@@ -59,10 +94,8 @@ function PhotoCard({ photo }: { photo: Photo }) {
       <small>{photo.width} × {photo.height}</small>
     </button>
     <div className="im-tools">
-      <button type="button" disabled={!canAttach} onClick={() => act(async () => { await attach(photo); studio.close(); })} title="Adjuntar al chat" aria-label="Adjuntar al chat"><PaperclipIcon /></button>
-      <button type="button" title="Editar imagen" aria-label="Editar imagen" onClick={() => studio.open({ prompt: "", reference: photo.id, preview: photo.preview, label: name, transparent: photo.transparent })}><PencilIcon /></button>
-      {photo.prompt && <button type="button" title="Reutilizar instrucciones" aria-label="Reutilizar instrucciones" onClick={() => studio.open({ prompt: photo.prompt, transparent: photo.transparent, reference: photo.source ?? undefined, label: photo.source ? "Referencia original" : undefined })}><RotateIcon /></button>}
-      <button type="button" title="Copiar imagen" aria-label="Copiar imagen" onClick={() => act(copy)}><CopyIcon /></button>
+      {photoActions(controls, photo, name).map(action => <button key={action.label} type="button" disabled={action.disabled} title={action.label} aria-label={action.label}
+        onClick={() => act(async () => { await action.run(); if (action.done) setFeedback(action.done); })}>{action.icon()}</button>)}
       <button type="button" title="Guardar como…" aria-label="Guardar como" onClick={() => act(saveAs)}><DownloadIcon /></button>
     </div>
     {feedback && <small role="status">{feedback}</small>}
@@ -87,20 +120,24 @@ const status = { approval: "Por confirmar", queued: "En cola", running: "Generan
 function JobRow({ job }: { job: ImageJob }) {
   const { studio } = useContext(ImageContext)!;
   const active = activeImageJob(job);
+  const photos = job.photos.filter(photo => !studio.shown.has(photo.id));
+  // The reply already shows everything this job made.
+  if (job.status === "completed" && job.photos.length && !photos.length) return null;
   return <div className="im-job">
     <div className="im-job-title" role="status"><ImageIcon size={15} /> {status[job.status]} · Codex
-      {job.count > 1 && <span>{job.photos.length} de {job.count}</span>}
+      {job.count > 1 && photos.length === job.photos.length && <span>{job.photos.length} de {job.count}</span>}
       {active && <button type="button" className="btn btn-small" onClick={() => studio.decide(job.id, false)}>Cancelar</button>}
     </div>
     <div className="im-prompt" title={job.prompt}>{job.prompt}</div>
     {job.error && <div className="im-error" role="alert">{job.error}</div>}
-    {!!job.photos.length && <div className="im-results">{job.photos.map(photo => <PhotoCard key={photo.id} photo={photo} />)}</div>}
+    {!!photos.length && <div className="im-results">{photos.map(photo => <PhotoCard key={photo.id} photo={photo} />)}</div>}
   </div>;
 }
-export function ImageJobs() {
+/** The jobs requested at one point of the chat. */
+export function ImageJobs({ ids }: { ids: string[] }) {
   const { studio } = useContext(ImageContext)!;
   if (!studio.enabled) return null;
-  return <>{studio.jobs.map(job => <JobRow key={job.id} job={job} />)}</>;
+  return <>{studio.jobs.filter(job => ids.includes(job.id)).map(job => <JobRow key={job.id} job={job} />)}</>;
 }
 export function ImageConsent() {
   const { studio } = useContext(ImageContext)!;

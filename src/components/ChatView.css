@@ -521,6 +521,10 @@
 }
 .chat-file-btn:hover, .chat-file-btn:focus-visible { background: var(--hover); color: var(--text); outline: none; }
 .chat-file-btn:active { transform: scale(0.92); }
+.chat-file-btn:disabled { opacity: 0.4; background: none; color: var(--text-dim); cursor: default; }
+/* Una imagen creada con Trex suma sus acciones: si no caben junto al nombre, pasan debajo. */
+.chat-file-row.photo { flex-wrap: wrap; }
+.chat-file-row.photo .chat-file-main { flex: 1 1 150px; }
 /* Imágenes: la vista previa ocupa la tarjeta y se amplía en el visor. */
 .chat-file.image { width: min(100%, 420px); }
 .chat-file-preview {

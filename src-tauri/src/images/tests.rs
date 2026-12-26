@@ -186,6 +186,14 @@ fn confirmation_is_per_chat_and_a_repeated_request_never_spends_quota() {
     assert!(other.access == Access::Confirm);
 }
 #[test]
+fn the_chat_can_match_a_job_with_the_call_that_asked_for_it() {
+    let mut chat = test_chat();
+    prepare(&mut chat, request("cover-1"), false).unwrap();
+    let job = serde_json::to_value(&chat.jobs[0]).unwrap();
+    assert_eq!(job["requestId"], "cover-1");
+    assert!(job.get("inline").is_none() && job.get("cancel").is_none());
+}
+#[test]
 fn full_access_is_live_scoped_and_does_not_replay_or_cancel_jobs() {
     for policy in ["always", "session"] {
         let mut chat = test_chat();
