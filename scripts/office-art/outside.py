@@ -1,12 +1,10 @@
-"""Lo de fuera: montanas, volcan, ciudad, suelo, azotea y plantas de la calle."""
+"""Lo de fuera: montanas, volcan, ciudad, suelo y plantas de la calle."""
 import numpy as np
 
 from bodies import WOOD, WOOD_L
-from canvas import CITY, FAR, H, MID, NEAR, OUT, W, Cel, mix, rgb, strata, wave
-from rooms import LOGO
+from canvas import CITY, FAR, H, MID, NEAR, W, mix, strata, rgb, wave
 
 STREET = 272
-ROOF_X, ROOF_W = 136, 396              # la fachada en la escena de la azotea
 VOLCANO = (272, 158)                   # centro y altura del crater
 
 
@@ -102,14 +100,14 @@ def lamp_post(s, x, y, way=1):
 
 
 def city(s):
-    """Dos filas de edificios. Se repite en espejo a los lados; el claro deja ver el volcan desde la sala de reuniones."""
+    """Dos filas de edificios. Se repite en espejo a los lados; el claro deja ver el volcan entre la casa y la oficina."""
     r = np.random.default_rng(14)
     for layer, tone, lo, hi in ((MID, "#8fa3a3", 104, 172), (CITY, "#6b7f86", 52, 128)):
         x = -4
         while x < W:
             w, h = int(r.integers(13, 27)), int(r.integers(lo, hi))
             if 236 < x + w and x < 312:
-                h = min(h, 84 if layer == MID else 64)              # que se vea el volcan desde la sala
+                h = min(h, 84 if layer == MID else 64)              # que se vea el volcan
             col, top = mix(tone, ["#a98f78", "#5c6f86", "#7f9088"][int(r.integers(0, 3))], .35), STREET - h
             for y in range(top, STREET + 2):
                 for i in range(w):
@@ -127,59 +125,6 @@ def city(s):
                 for j in range(int(r.integers(4, 9))):
                     s.put(x + w // 2, top - j, col, layer)
             x += w + int(r.integers(0, 4))
-
-
-def roof(s):
-    """La azotea, sobre el ultimo forjado: deposito, placas, huerto, sala de maquinas del ascensor y rotulo."""
-    x0 = ROOF_X
-    s.rect(x0 - 2, 75, ROOF_W + 4, 1, "#eeeadd")
-    s.box(146, 55, 20, 15, "#8a6848", "#b58e66", "#5f452e", NEAR)
-    for x in range(149, 166, 4):
-        s.rect(x, 56, 1, 14, "#6d5038")
-    s.art(["....RR....", "..RRRRRR..", "RRRRRRRRRR"], 151, 52, {"R": "#5d6a72"}, layer=NEAR)
-    for x in (148, 163):
-        s.rect(x, 70, 2, 5, "#4a4f55")
-    for x in range(182, 240, 19):
-        for j in range(7):
-            s.line(x + j, 74 - j, x + j + 11, 74 - j, "#2f4a66" if j % 3 else "#7fa0bf", 1)
-        s.line(x + 12, 74, x + 9, 69, "#8f8a7c")
-    for x in range(250, 296):
-        s.put(x, 71, "#b98250"); s.put(x, 72, "#8a5a38"); s.put(x, 73, "#6f4629"); s.put(x, 74, "#6f4629")
-        if x % 5 != 4:
-            for j in range(2 + (x * 7) % 4):
-                s.put(x, 70 - j, ["#4f8f55", "#7fbb70", "#33663f"][(x + j) % 3])
-    for x in (256, 271, 287):
-        s.put(x, 67, "#e2574c"); s.put(x + 1, 67, "#e2574c")
-    s.box(302, 68, 11, 7, "#aab0ae", "#d3d8d4", "#7a807e", NEAR)
-    s.line(332, 74, 332, 56, "#7a807e", 1); s.line(328, 62, 336, 62, "#7a807e", 1); s.line(329, 59, 335, 59, "#7a807e", 1)
-    s.box(364, 62, 32, 13, "#b9b4a6", "#e3dfd2", "#8f8a7c", NEAR)
-    s.box(372, 65, 9, 9, "#5d6a72", "#8b98a4", layer=NEAR)
-    for j in range(3):
-        s.rect(386, 66 + j * 3, 7, 1, "#77736a")
-    s.box(412, 55, 62, 1, "#4a4f55", line=None, layer=NEAR)
-    for x in (416, 440, 468):
-        s.rect(x, 56, 2, 19, "#4a4f55")
-    s.art(LOGO, 428, 56, {"1": "#fdf6e2", "2": "#d9cdb0", "3": "#4fb8a3"}, glow="123", line=None, layer=NEAR)
-    s.lights.append((442, 66, 34, "#fff0cf", .5))
-    s.line(502, 74, 506, 66, "#4a4f55", 1); s.line(510, 74, 506, 66, "#4a4f55", 1); s.line(506, 74, 506, 66, "#4a4f55", 1)
-    c = Cel(26, 18)
-    c.line(4, 12, 18, 4, "#8a96a0", 4); c.line(4, 12, 18, 4, "#c3cad0", 1); c.line(18, 3, 19, 8, "#e9b93c", 2)
-    c.outline(OUT)
-    s.cel(c, 495, 56)
-
-
-def facade(s):
-    """Muros laterales y canto del edificio: una franja que se estira hasta la calle."""
-    s.rect(0, 100, ROOF_W, 2, "#b9b4a6")
-    for x, k in ((0, 1.12), (4, .7), (ROOF_W - 1, .72), (ROOF_W - 5, 1.05)):
-        s.rect(x, 100, 1, 2, np.array(rgb("#b9b4a6")) * k)
-
-
-def door(s):
-    """La puerta de la calle, vista de canto, con su marquesina. El muro empieza en x = 20."""
-    for y in range(106, 136):
-        s.put(20, y, "#7fd8c5" if y % 9 else "#4fb8a3"); s.put(21, y, "#4fb8a3")
-    s.box(8, 100, 13, 3, "#4fb8a3", "#8fdccb", "#358573", NEAR)
 
 
 def ground(s):
@@ -214,7 +159,7 @@ def ground(s):
             s.put(x, y, "#e9dcbb" if int(t * 2.4) % 3 else "#b9a882")
     for x in range(W):                                                       # acera
         for j, col in enumerate(["#cfcabb", "#aaa596", "#8d897c", "#5c594f"]):
-            s.put(x, STREET + j, "#77736a" if x % 22 == 0 and j < 3 else col)
+            s.put(x, STREET + j, "#77736a" if x % 20 == 10 and j < 3 else col)       # las juntas cuadran al repetirse en espejo
 
 
 def bench(s, x):

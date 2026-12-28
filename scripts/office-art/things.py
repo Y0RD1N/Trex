@@ -95,31 +95,6 @@ def float_desk(on):
     return draw
 
 
-def float_plant(k):
-    c = Cel()
-    d = [1, 1, 0, 0, 0, 1][k]
-    for a in np.linspace(-1.2, 1.2, 6):
-        x, y = 14.0, 21.0 + d
-        for n in range(9):
-            x += np.sin(a) * 1.0; y += -np.cos(a) * 1.15 + n * .12
-            c.px(x, y, "#4f9a5a" if n % 3 else "#8ccb7c"); c.px(x, y + 1, "#357245")
-    c.art(["PPPPPPP", "pPPPPPp", ".PPPPP.", ".pPPPp."], 11, 22 + d, {"P": "#e7b94e", "p": "#b98a34"})
-    c.outline("#1d2b1f")
-    return c
-
-
-def float_bits(k):
-    """Taza, libro y pelota, cada uno a su ritmo."""
-    c = Cel()
-    a, b, e = LIFT[k], LIFT[(k + 2) % 6], LIFT[(k + 4) % 6]
-    c.art(["WWWW.", "WWWWW", "WWWWW", "wWWw."], 6, 12 + a, {"W": "#f6f4ea", "w": "#c7ccbd"})
-    c.art(["RRRRRRR", "NNNNNNN", "RRRRRRR"], 18, 14 + b, {"R": "#c96a4a", "N": "#f3ead2"})
-    c.art([".OO.", "OOoO", "OoOO", ".OO."], 30, 10 + e, {"O": "#e7b94e", "o": "#fbe08a"})
-    c.outline("#1d2b1f")
-    c.px(8, 9 + a - k % 2, "#ffffff", True)
-    return c
-
-
 def leds(k):
     c = Cel()
     r = np.random.default_rng(5)
@@ -210,24 +185,22 @@ def cabin(k):
     return c
 
 
-def printer(k):
-    """La fotocopiadora no para."""
-    c = Cel()
-    out = [0, 1, 2, 3, 4, 4][k]
-    for j in range(out):
-        for i in range(8):
-            c.px(5 + i, 8 - j, "#ffffff" if j % 2 == 0 else "#d5dbdf")
-    for j in range(9):
-        for i in range(14):
-            c.px(2 + i, 9 + j, "#eef0ec" if j < 3 else "#c9ced0")
-    for i in range(8):
-        c.px(5 + i, 13, "#4b5359")
-    c.px(13, 10, "#7fe0a0" if k % 2 else "#3b6b50", True)
-    c.outline(OUT)
-    return c
+def fire(w, h):
+    """Llamas de la chimenea y de la hoguera."""
+    def draw(k):
+        c = Cel()
+        r = np.random.default_rng(3 + k)
+        for i in range(w):
+            u = 1 - abs((i - (w - 1) / 2) / (w / 2))
+            top = int(u * h * (.62 + .5 * r.random()))
+            for j in range(top):
+                t = j / max(1, top)
+                c.px(1 + i, h - j, "#fff6d8" if t < .2 and u > .6 else "#ffd569" if t < .45 and u > .35 else "#ff8a35" if t < .75 else "#c8432a", True)
+        return c
+    return draw
 
 
 ROWS = {"screen-claude": screen("claude"), "screen-codex": screen("codex"), "screen-trex": screen("trex"), "screen-term": screen("term"), "screen-ask": screen_ask, "screen-done": screen_done,
-        "desk-on": float_desk(True), "desk-off": float_desk(False), "plant": float_plant, "plant-dark": float_plant, "bits": float_bits, "bits-dark": float_bits,
+        "desk-on": float_desk(True), "desk-off": float_desk(False), "fire": fire(12, 11), "embers": fire(9, 8),
         "leds": leds, "steam": steam, "beacon": beacon, "talk-left": bubble("left"), "talk-right": bubble("right"), "plan": plan,
-        "capsule": capsule, "cabin": cabin, "printer": printer}
+        "capsule": capsule, "cabin": cabin}

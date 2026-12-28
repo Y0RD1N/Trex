@@ -171,34 +171,51 @@ cualquier sitio.
 Si no lo usas, **··· → Ocultar de la barra lateral** quita la fila; vuelve en
 **Ajustes → Proyectos → Espacio General**. Ocultarlo no cierra ni borra sus chats.
 
-## Oficina: tus chats, en un edificio
+## Oficina: la casa de los asistentes y Trex
 
 El botón del edificio, abajo en la barra lateral, abre la **Oficina**: tus chats
-abiertos dibujados en pixel art. También se abre con `Ctrl+Shift+O` o desde la
-paleta de comandos. Cada planta es un proyecto y cada despacho, un chat, con el
-dinosaurio de su asistente. Los chats siguen trabajando mientras la miras.
+abiertos dibujados en pixel art, con el dinosaurio de su asistente. También se abre
+con `Ctrl+Shift+O` o desde la paleta de comandos. Los chats siguen trabajando
+mientras la miras. Son dos edificios unidos por un puente de cristal:
+
+- **La casa**, a la izquierda, donde descansan los chats en espera. Cada asistente
+  tiene su planta: Antigravity, la cúpula con el árbol; Codex, el gimnasio; Claude,
+  la biblioteca y el té; y Trex, la cueva del sótano. En el comedor están el último
+  en responder y quien ya no cabe en su planta.
+- **Trex**, a la derecha, donde se trabaja. Cada planta es un proyecto, con su propio
+  estilo y sus cuartitos, y cada despacho, un chat. General está en la planta baja.
+
+Al escribir a un chat, su dinosaurio cruza el puente hasta su despacho; cuando ves lo
+que ha hecho, vuelve a casa. Un chat más añade un despacho a su planta. Solo se
+levanta otra si no caben todos los que están trabajando.
 
 | Lo que ves | Lo que pasa |
 |---|---|
-| Despacho encendido | El chat está trabajando |
+| Alguien en su despacho | El chat está trabajando |
 | Un cartel con «?» y la etiqueta en ámbar | Espera tu respuesta |
 | Etiqueta en verde | Ha terminado y aún no lo has abierto |
-| Cafetería | Chats en espera; los que llevan más tiempo duermen en su despacho, a oscuras |
+| Despacho a oscuras | Su chat está en casa, en espera |
+| Dos en una sala con mesa larga | Un chat con dos asistentes |
 | Crías con papeles | Subagentes de ese chat (se ven dos por chat como máximo) |
-| Sala de reuniones | Un chat con dos asistentes, mientras trabajan |
-| Cápsulas por los tubos | Mensajes que se mandan los chats entre sí |
+| Cápsulas entre plantas | Mensajes que se mandan los chats entre sí |
 | Esqueleto del vestíbulo | Las tareas: está entero cuando no queda ninguna |
-| Furgoneta en el garaje | Cambios sin confirmar o sin subir en los proyectos con chats abiertos |
-| Armarios encendidos | Terminales abiertas |
-| Volcán, por la ventana de la sala de reuniones | El plan que más has gastado |
+| Furgoneta en el garaje | Cambios sin confirmar o sin subir en los proyectos con chats abiertos. Al subirlos todos, se va por el túnel |
+| Armarios encendidos en el sótano | Terminales abiertas |
+| Volcán, entre los dos edificios | El plan que más has gastado |
 
-- **Acercarte**: pulsa una sala o la etiqueta de un chat. La ficha dice qué hace,
-  cuántas tareas lleva y deja abrirlo. `Esc` vuelve al edificio y, otra vez, a tu chat.
+- **Todo, Casa y Trex**: elige arriba si ver los dos edificios o uno más de cerca.
+- **Acercarte**: pulsa una sala, una planta o la etiqueta de un chat. La ficha del chat
+  dice qué hace, cuántas tareas lleva y deja abrirlo; la de una planta, quién hay en
+  ella. `Esc` vuelve a los edificios y, otra vez, a tu chat.
 - **Permisos**: si la petición se puede leer entera, la ficha permite aceptarla o
   rechazarla sin salir. Las que no caben, las preguntas y los planes se responden
   en el chat.
-- **Despacho libre**: elige un perfil y abre un chat nuevo en ese proyecto.
-- **Luz**: de día, de tarde o de noche. En **Auto** sigue la hora del equipo.
+- **Chat nuevo**: pulsa el despacho con un «+», o **Chat nuevo** en la ficha de la
+  planta, y elige un perfil.
+- **Luz**: en **Auto**, como viene de serie, sigue el reloj del equipo: mañana desde
+  las 6, día desde las 10, tarde desde las 17 y noche desde las 20. El sol y la luna
+  cruzan el cielo con la hora, las estrellas salen al anochecer y la ciudad se apaga
+  de madrugada. También puedes dejar fija la luz que prefieras.
 
 La oficina solo mira: no arranca asistentes ni consulta cuentas, y deja de dibujar
 cuando no está a la vista. Con el movimiento reducido se queda quieta.

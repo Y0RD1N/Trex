@@ -17,7 +17,8 @@ export type OfficeData = {
   terminals: { id: string; project: string; title: string }[];
   /** La cuenta que más plan ha gastado. */
   usage: { name: string; percent: number } | null;
-  changes: ProjectChanges[];
+  /** Null hasta que se consultan los repositorios. */
+  changes: ProjectChanges[] | null;
 };
 export type OfficeMail = { id: string; from: string; to: string };
 
@@ -60,7 +61,7 @@ export function useOffice(input: Input, onMail: (mail: OfficeMail) => void): Off
   const mail = useRef(onMail); mail.current = onMail;
   const details = useRef(new Map<string, Cached>());
   const [data, setData] = useState(() => read(input, details.current));
-  const [changes, setChanges] = useState<ProjectChanges[]>([]);
+  const [changes, setChanges] = useState<ProjectChanges[] | null>(null);
 
   useEffect(() => {
     let shown = "";

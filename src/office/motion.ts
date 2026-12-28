@@ -1,12 +1,13 @@
 /**
- * Lo que se mueve por la oficina: dinosaurios que cambian de sala, crías con encargos,
- * un ascensor para todos y cápsulas por los tubos. No dibuja nada ni conoce el reloj:
- * `step` avanza los segundos que le digan.
+ * Lo que se mueve por el campus: dinosaurios que van de casa al despacho y vuelven, crías
+ * con encargos, un ascensor para todos y cápsulas entre despachos. No dibuja nada ni conoce
+ * el reloj: `step` avanza los segundos que le digan.
  */
-import { CORRIDOR, SHAFT, SLAB, TUBE, WIDTH, type Agent, type Building, type Room, type Spot } from "./building";
+import { denOf, feetOf, HOUSE_W, HQ, SHAFT, SLAB, WIDTH, type Agent, type Building, type Room, type Spot } from "./building";
 
-/** Un paso del recorrido: andar hasta una x, o ir en ascensor a otra planta. */
-type Leg = { to: "x"; x: number } | { to: "level"; level: number };
+/** Un paso del recorrido: andar hasta una x, subir por la escalera de la casa o ir en ascensor. */
+type Leg = { to: "x"; x: number } | { to: "climb"; level: number } | { to: "lift"; level: number };
+type Place = { x: number; level: number };
 export type Walker = {
   id: string;
   agent: Agent;
@@ -23,13 +24,24 @@ export type Walker = {
 };
 export type Capsule = { id: string; points: [number, number][]; done: number };
 
-const ADULT_SPEED = 34;
-const BABY_SPEED = 24;
-const LIFT_SPEED = 40;
-const CAPSULE_SPEED = 95;
+const ADULT_SPEED = 46;
+const BABY_SPEED = 28;
+const CLIMB_SPEED = 38;
+const LIFT_SPEED = 64;
+const CAPSULE_SPEED = 110;
+const RUN_SPEED = 24;
+/** La furgoneta arranca despacio y se pierde de vista al fondo del túnel; al volver, frena al llegar. */
+const VAN_SPEED = { start: 18, top: 110, pickup: .8 } as const;
+const VAN_GONE = 900, VAN_BACK = 400;
 const DOOR = SHAFT.x + SHAFT.w / 2;
+/** Escalera y barra de bomberos de la casa: se sube por una y se baja por la otra. */
+const LADDER = 171, POLE = 179;
+/** Por dónde se pasa de un edificio a otro: el puente, o la galería de la cueva. */
+const BRIDGE = 1, TUNNEL = -1;
+/** Las cápsulas bajan pegadas al hueco del ascensor. */
+const TUBE = SHAFT.x + SHAFT.w - 2;
 /** Más gente que esta moviéndose a la vez sería un atasco: el resto aparece ya en su sitio. */
-const MAX_WALKERS = 5;
+const MAX_WALKERS = 8;
 const MAX_BABIES = 6;
 const MAX_CAPSULES = 8;
 /** Centro del cuerpo dentro de la celda de 60 de un adulto y de una cría. */
@@ -37,11 +49,31 @@ export const ADULT_CENTER = 25;
 export const BABY_CENTER = 27;
 
 const approach = (from: number, to: number, by: number): number => Math.abs(to - from) <= by ? to : from + Math.sign(to - from) * by;
+const centerOf = (spot: Spot): Place => ({ x: spot.x + (spot.flip ? 60 - ADULT_CENTER : ADULT_CENTER), level: spot.level });
+const home = (x: number): boolean => x < (HOUSE_W + HQ.x) / 2;
+
+/** Camino entre dos puntos del campus. */
+export function route(from: Place, to: Place): Leg[] {
+  const legs: Leg[] = [], start = home(from.x), end = home(to.x);
+  let { level } = from;
+  const change = (inside: boolean, next: number): void => {
+    if (level === next) return;
+    // A la cueva no llega la barra: solo la escalera.
+    legs.push({ to: "x", x: inside ? next < level && next >= 0 ? POLE : LADDER : DOOR }, inside ? { to: "climb", level: next } : { to: "lift", level: next });
+    level = next;
+  };
+  if (start !== end) change(start, from.level === TUNNEL || to.level === TUNNEL ? TUNNEL : BRIDGE);
+  change(end, to.level);
+  legs.push({ to: "x", x: to.x });
+  return legs;
+}
 
 export class Traffic {
   walkers: Walker[] = [];
   capsules: Capsule[] = [];
   lift = { y: 0, level: 0, passenger: null as string | null };
+  /** Lo que se ha alejado la furgoneta de su plaza; null si no está. */
+  van = { parked: null as boolean | null, away: null as number | null };
   private building: Building;
   private queue: string[] = [];
   private homes = new Map<string, { agent: Agent; room: string; turn: number }>();
@@ -51,71 +83,98 @@ export class Traffic {
     this.lift.y = this.feet(0);
   }
 
-  private feet(level: number): number {
-    const floor = this.building.floors.find(item => item.level === level) ?? this.building.floors[this.building.floors.length - 1];
-    return floor.y + floor.h - 3;
-  }
-
+  private feet(level: number): number { return feetOf(level, this.building.street); }
   private room(key: string): Room | undefined { return this.building.rooms.find(item => item.key === key); }
 
-  /** Cambia el edificio (se abrió o se cerró un chat): nadie puede seguir andando por una planta que ya no está ahí. */
+  /** Cambian las plantas o los despachos: cada uno sigue su camino, salvo quien iba o venía de una planta que ahora es otra. */
   rebuild(building: Building): void {
+    const drop = building.street - this.building.street;
+    const owners = (item: Building): Map<number, string | null> => new Map(item.floors.map(floor => [floor.level, floor.project?.id ?? null]));
+    const now = owners(building), was = owners(this.building);
+    const moved = (level: number): boolean => level > 0 && now.get(level) !== was.get(level);
     this.building = building;
-    this.walkers = [];
     this.capsules = [];
-    this.queue = [];
-    this.homes.clear();
-    this.lift = { y: this.feet(0), level: 0, passenger: null };
-  }
-
-  private route(level: number, to: Spot | { x: number; level: number }): Leg[] {
-    return to.level === level ? [{ to: "x", x: to.x }] : [{ to: "x", x: DOOR }, { to: "level", level: to.level }, { to: "x", x: to.x }];
+    const lost = (walker: Walker): boolean => !home(walker.x) && moved(walker.level) || walker.legs.some(leg => leg.to === "lift" && moved(leg.level));
+    for (const walker of this.walkers.filter(lost)) this.leaveQueue(walker.id);
+    this.walkers = this.walkers.filter(walker => !lost(walker));
+    for (const walker of this.walkers) walker.feet += drop;
+    for (const id of [...this.homes.keys()]) if (!this.walkers.some(walker => walker.id === id)) this.homes.delete(id);
+    this.lift.y += drop;
+    if (moved(this.lift.level)) this.lift = { y: this.feet(0), level: 0, passenger: null };
   }
 
   /** Un dinosaurio cambia de sala andando. Devuelve false si hay demasiada gente y debe aparecer ya allí. */
-  travel(id: string, agent: Agent, from: Spot, to: Spot): boolean {
-    const current = this.walkers.find(walker => walker.id === id);
-    const target = { x: to.x + (to.flip ? 60 - ADULT_CENTER : ADULT_CENTER), level: to.level };
+  travel(id: string, from: Spot, to: Spot): boolean {
+    const current = this.walkers.find(walker => walker.id === id), target = centerOf(to);
     if (current) {
-      // Ya iba de camino: termina el viaje en ascensor que tenga a medias y sigue hacia el sitio nuevo.
-      if (current.riding === "inside" && current.legs[0]?.to === "level") current.legs = [current.legs[0], ...this.route(current.legs[0].level, target)];
-      else { this.leaveQueue(id); current.riding = "no"; current.legs = this.route(current.level, target); }
+      // A media escalera o dentro del ascensor, termina ese tramo y desde ahí sigue hacia el sitio nuevo.
+      const [leg] = current.legs;
+      if (leg && leg.to !== "x" && current.riding !== "waiting") current.legs = [leg, ...route({ x: current.x, level: leg.level }, target)];
+      else { this.leaveQueue(id); current.riding = "no"; current.legs = route(current, target); }
       return true;
     }
     if (this.walkers.filter(walker => !walker.baby).length >= MAX_WALKERS) return false;
-    this.walkers.push({ id, agent, baby: false, loaded: false, x: from.x + (from.flip ? 60 - ADULT_CENTER : ADULT_CENTER), feet: this.feet(from.level), level: from.level,
-      flip: from.flip, legs: this.route(from.level, target), riding: "no" });
+    const start = centerOf(from);
+    this.walkers.push({ id, agent: to.agent, baby: false, loaded: false, ...start, feet: this.feet(start.level), flip: from.flip, legs: route(start, target), riding: "no" });
     return true;
   }
 
-  /** Las crías de cada despacho. Las que ya no están vuelven a casa y desaparecen. */
+  /** El segundo asistente de un chat de dos sale de su rincón de la casa. */
+  summon(id: string, to: Spot): boolean {
+    const den = this.room(denOf(to.agent));
+    return !!den && this.travel(id, { ...to, x: den.x + den.w / 2, level: den.level, flip: false }, to);
+  }
+
+  /** Quien ya no tiene sitio (se cerró su chat o ya no cabe a la vista) deja de andar. */
+  keep(ids: { has: (id: string) => boolean }): void {
+    for (const walker of this.walkers) if (!walker.baby && !ids.has(walker.id)) this.leaveQueue(walker.id);
+    this.walkers = this.walkers.filter(walker => walker.baby || ids.has(walker.id));
+  }
+
+  /** Hay cambios por subir (la furgoneta espera en el garaje) o ya no los hay (se los lleva). La primera vez, y con `now`, ya está en su sitio. */
+  park(parked: boolean | null, now: boolean): void {
+    const { van } = this;
+    if (parked === null) return;
+    if (now || van.parked === null) van.away = parked ? 0 : null;
+    else if (parked && !van.parked) van.away = Math.min(van.away ?? VAN_BACK, VAN_BACK);
+    van.parked = parked;
+  }
+
+  private moveVan(seconds: number): void {
+    const { van } = this;
+    if (van.away === null) return;
+    van.away = approach(van.away, van.parked ? 0 : VAN_GONE, Math.min(VAN_SPEED.top, VAN_SPEED.start + van.away * VAN_SPEED.pickup) * seconds);
+    if (van.away === VAN_GONE) van.away = null;
+  }
+
+  /** Las crías de cada despacho. Las que ya no están terminan el paseo y desaparecen. */
   setBabies(babies: readonly { id: string; agent: Agent; room: string }[]): void {
     const wanted = new Map(babies.slice(0, MAX_BABIES).map(baby => [baby.id, baby]));
     for (const id of [...this.homes.keys()]) if (!wanted.has(id)) this.homes.delete(id);
     for (const [id, baby] of wanted) {
-      if (this.homes.has(id)) continue;
-      const home = this.room(baby.room);
-      if (!home) continue;
+      const room = this.room(baby.room);
+      if (this.homes.has(id) || !room) continue;
       this.homes.set(id, { agent: baby.agent, room: baby.room, turn: this.homes.size });
-      const x = this.doorstep(home);
-      this.walkers.push({ id, agent: baby.agent, baby: true, loaded: true, x, feet: this.feet(home.level), level: home.level, flip: false, legs: [], riding: "no" });
+      this.walkers = this.walkers.filter(walker => walker.id !== id);
+      this.walkers.push({ id, agent: baby.agent, baby: true, loaded: true, ...this.doorstep(room), feet: this.feet(room.level), flip: false, legs: [], riding: "no" });
     }
   }
 
-  private doorstep(room: Room): number { return room.x + room.w / 2 + (room.flip ? 14 : -14); }
+  private doorstep(room: Room): Place { return { x: room.x + room.w / 2 - 14, level: room.level }; }
 
-  /** Siguiente encargo de una cría: a la ida lleva algo al garaje, a los servidores o al vestíbulo; a la vuelta, a casa. */
+  /** Siguiente encargo de una cría: a la ida lleva algo al garaje, a los servidores, al vestíbulo o a la guardería de su planta; a la vuelta, a casa. */
   private errand(walker: Walker): void {
-    const home = this.homes.get(walker.id);
-    const room = home && this.room(home.room);
-    if (!home || !room) return;
-    if (walker.loaded && walker.level === room.level && Math.abs(walker.x - this.doorstep(room)) < 1) {
-      const stops = [{ x: CORRIDOR.x + 48, level: 0 }, { x: this.room("servers")!.x + 74, level: 1 }, { x: this.room("lobby")!.x + 66, level: 0 }];
-      walker.legs = this.route(walker.level, stops[(home.turn++) % stops.length]);
+    const office = this.homes.get(walker.id), room = office && this.room(office.room);
+    if (!office || !room) return;
+    const door = this.doorstep(room);
+    if (walker.loaded && walker.level === door.level && Math.abs(walker.x - door.x) < 1) {
+      const middle = (key: string, shift = 0): Place[] => { const stop = this.room(key); return stop ? [{ x: stop.x + stop.w / 2 + shift, level: stop.level }] : []; };
+      const stops = [...middle(`nook-nursery-${room.level}`), ...middle("garage"), ...middle("servers", 18), ...middle("lobby")];
+      walker.legs = route(walker, stops[office.turn++ % stops.length]);
       return;
     }
     walker.loaded = !walker.loaded;
-    if (!walker.loaded) walker.legs = this.route(walker.level, { x: this.doorstep(room), level: room.level });
+    if (!walker.loaded) walker.legs = route(walker, door);
   }
 
   private leaveQueue(id: string): void {
@@ -123,11 +182,11 @@ export class Traffic {
     if (this.lift.passenger === id) this.lift.passenger = null;
   }
 
-  /** Cápsula de un chat a otro por los tubos de los forjados y del pasillo. */
+  /** Cápsula de un chat a otro, por los forjados y el hueco del ascensor. Quien no tiene despacho la recibe en el correo. */
   send(id: string, from: string, to: string): boolean {
-    const a = this.room(from), b = this.room(to);
+    const a = this.room(from) ?? this.room("mail"), b = this.room(to) ?? this.room("mail");
     if (!a || !b || a === b || this.capsules.length >= MAX_CAPSULES || this.capsules.some(item => item.id === id)) return false;
-    const mouth = (room: Room): [number, number] => [room.x + stubX(room), room.y + 6];
+    const mouth = (room: Room): [number, number] => [Math.round(room.x + room.w / 2), room.y + 6];
     const tube = (room: Room): number => room.y - SLAB / 2;
     const [ax, ay] = mouth(a), [bx, by] = mouth(b);
     const points: [number, number][] = [[ax, ay], [ax, tube(a)]];
@@ -137,21 +196,27 @@ export class Traffic {
     return true;
   }
 
-  get busy(): boolean { return this.walkers.length > 0 || this.capsules.length > 0 || this.lift.y !== this.feet(this.lift.level); }
-
   step(seconds: number): void {
     for (const capsule of this.capsules) capsule.done += CAPSULE_SPEED * seconds;
     this.capsules = this.capsules.filter(capsule => capsule.done < length(capsule.points));
     for (const walker of this.walkers) this.walk(walker, seconds);
     this.walkers = this.walkers.filter(walker => walker.legs.length > 0 || walker.baby && this.homes.has(walker.id));
     this.moveLift(seconds);
+    this.moveVan(seconds);
   }
 
   private walk(walker: Walker, seconds: number): void {
     if (!walker.legs.length && walker.baby) this.errand(walker);
-    const leg = walker.legs[0];
+    const [leg] = walker.legs;
     if (!leg) return;
-    if (leg.to === "level") {
+    if (leg.to === "climb") {
+      walker.feet = approach(walker.feet, this.feet(leg.level), CLIMB_SPEED * seconds);
+      if (walker.feet !== this.feet(leg.level)) return;
+      walker.level = leg.level;
+      walker.legs.shift();
+      return;
+    }
+    if (leg.to === "lift") {
       if (leg.level === walker.level && walker.riding !== "inside") { walker.legs.shift(); return; }
       if (walker.riding === "no") { walker.riding = "waiting"; this.queue.push(walker.id); }
       return;
@@ -170,8 +235,8 @@ export class Traffic {
     }
     const rider = this.walkers.find(walker => walker.id === lift.passenger);
     if (!rider) { lift.passenger = null; return; }
-    const leg = rider.legs[0];
-    if (leg?.to !== "level") { this.leaveQueue(rider.id); rider.riding = "no"; return; }
+    const [leg] = rider.legs;
+    if (leg?.to !== "lift") { this.leaveQueue(rider.id); rider.riding = "no"; return; }
     const target = rider.riding === "inside" ? leg.level : rider.level;
     lift.y = approach(lift.y, this.feet(target), LIFT_SPEED * seconds);
     if (rider.riding === "inside") rider.feet = lift.y;
@@ -185,10 +250,12 @@ export class Traffic {
   }
 }
 
-/** Boca del tubo dentro de cada sala. */
-export function stubX(room: Room): number {
-  const x = room.kind === "claude" ? 91 : room.kind === "codex" ? 59 : room.kind === "trex" ? 90 : room.kind === "agy" ? 79 : 75;
-  return room.flip ? room.w - 1 - x : x;
+/** Dónde está ahora quien corre de un lado a otro. Sin `time`, en la salida. */
+export function pacing(spot: Spot, time: number | null): Spot {
+  if (!spot.lap || time === null) return spot;
+  const way = time * RUN_SPEED % (spot.lap * 2), back = way > spot.lap;
+  // En espejo, el cuerpo cae al otro lado de la celda: se corrige para que no dé un salto al girar.
+  return { ...spot, x: spot.x + (back ? spot.lap * 2 - way + 2 * ADULT_CENTER - 60 : way), flip: back };
 }
 
 const length = (points: readonly [number, number][]): number =>

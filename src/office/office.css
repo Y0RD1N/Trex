@@ -6,8 +6,9 @@
 .office-scroll:not(.is-near)[data-scroll-x] { overflow-x: auto; }
 .office-scroll:not(.is-near)[data-scroll-y] { overflow-y: auto; }
 .office-world { position: relative; transform-origin: 0 0; transition: transform 560ms var(--ease-layout); }
-.office-world > canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: 0; transition: opacity var(--dur) var(--ease-out); pointer-events: none; }
-.office-world[data-ready] > canvas { opacity: 1; }
+.office-scroll:not(.is-near) > .office-world { overflow: clip; }
+.office-world > canvas { position: absolute; top: 0; left: 0; height: 100%; image-rendering: pixelated; opacity: 0; transition: opacity var(--dur) var(--ease-out); pointer-events: none; }
+.office-world[data-ready] > canvas:not(.office-veil) { opacity: 1; }
 
 .office-room { position: absolute; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
 .is-near .office-room[aria-pressed="true"] { cursor: default; }
@@ -16,15 +17,17 @@
 
 /* Etiquetas: siguen a cada dinosaurio y no crecen al acercarse. */
 .office-tag {
-  position: absolute; left: -999px; display: flex; align-items: center; gap: 5px; max-width: calc(var(--unit) * 96); padding: 2px var(--sp-2) 3px;
+  position: absolute; left: -999px; display: flex; align-items: center; gap: 5px; max-width: calc(var(--unit) * 88); padding: 2px var(--sp-2) 3px;
   border-radius: var(--radius-sm); background: #16130ee6; color: #f3ecd9; font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1.35; white-space: nowrap; cursor: pointer;
   transform: translate(-50%, -100%) scale(var(--shrink)); transform-origin: 50% 100%; transition: transform 560ms var(--ease-layout), background-color var(--t);
 }
 .office-tag > span { overflow: hidden; text-overflow: ellipsis; }
 .office-tag > .activity-mark { color: #7fd8c5; }
 .office-tag:hover { z-index: 1; background: #000; }
-.office-tag[data-shared] { max-width: calc(var(--unit) * 54); }
 .office-tag:is(.is-idle, .is-off) { background: #16130eb8; color: #d8cfb8; font-weight: var(--fw-regular, 400); }
+/* En casa hay menos sitio entre uno y otro. */
+.office-tag[data-home] { max-width: calc(var(--unit) * 60); }
+.office-tag[data-home="full"] { max-width: calc(var(--unit) * 44); }
 .office-tag.is-ask { z-index: 1; padding: 3px var(--sp-2-5) 4px; background: #f2c14e; color: #2f2005; font-weight: var(--fw-semibold); }
 .office-tag.is-ask:hover { background: #ffd673; }
 .office-tag.is-done { background: #dff0d8; color: #1d3319; }
@@ -41,13 +44,16 @@ button.office-pill:hover { border-color: var(--border-strong); background: var(-
 button.office-pill[aria-pressed="true"] { background: var(--selected); }
 .office-close { width: var(--control-h-lg); padding: 0; }
 .office-gap { flex: 1; }
-.office-lights { min-width: 0; gap: 0; padding: 0 3px; }
-.office-lights label { position: relative; display: flex; cursor: pointer; }
-.office-lights input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.office-lights span { padding: 7px var(--sp-2-5); border-radius: 9px; color: var(--text-muted); line-height: 1; }
-.office-lights label:hover span { color: var(--text); }
-.office-lights input:checked + span { background: var(--selected); color: var(--text); }
-.office-lights input:focus-visible + span { outline: 2px solid var(--focus-color); outline-offset: 1px; }
+.office-picks { min-width: 0; gap: 0; padding: 0 3px; }
+.office-picks label { position: relative; display: flex; cursor: pointer; }
+.office-picks input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.office-picks span { padding: 7px var(--sp-2-5); border-radius: 9px; color: var(--text-muted); line-height: 1; }
+.office-picks label:hover span { color: var(--text); }
+.office-picks input:checked + span { background: var(--selected); color: var(--text); }
+/* En automático, un punto señala la luz que toca a esta hora. */
+.office-lights label[data-now]::after { content: ""; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--text); pointer-events: none; }
+.office-lights label[data-now] span { color: var(--text); }
+.office-picks input:focus-visible + span { outline: 2px solid var(--focus-color); outline-offset: 1px; }
 
 /* Ficha de la sala elegida */
 .office-card {
@@ -103,15 +109,20 @@ button.office-pill[aria-pressed="true"] { background: var(--selected); }
 .office-summary code { padding: 1px 5px 2px; border-radius: var(--radius-xs); background: var(--bg-inset); font: var(--fs-sm) var(--font-mono); }
 
 .office-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); margin: 0; padding: var(--sp-6); color: #f3ecd9; font-size: var(--fs-base); text-align: center; pointer-events: none; }
-.office[data-light="day"] > .office-loading { color: #1e1a13; }
+.office:is([data-light="morning"], [data-light="day"]) > .office-loading { color: #1e1a13; }
 
 @container office (max-width: 720px) {
   .office-help { width: var(--control-h-lg); padding: 0; }
   .office-help > span { display: none; }
-  .office-lights span { padding-inline: var(--sp-2); }
+  .office-picks span { padding-inline: var(--sp-2); }
   .office-card { top: auto; right: var(--sp-3); bottom: var(--sp-3); left: var(--sp-3); width: auto; max-height: 46%; animation-name: office-card-up; }
 }
-@container office (max-width: 420px) { .office-lights { display: none; } }
+@container office (max-width: 480px) {
+  /* La vista elegida ya dice dónde estás: el título deja su sitio. */
+  .office-bar { flex-wrap: wrap; }
+  h2.office-pill { display: none; }
+  .office-lights { order: 1; margin-inline: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .office-world, .office-tag, .office-world > canvas { transition: none; } .office-card { animation: none; } }
 :root[data-motion="reduced"] :is(.office-world, .office-tag, .office-world > canvas) { transition: none; }
 :root[data-motion="reduced"] .office-card { animation: none; }

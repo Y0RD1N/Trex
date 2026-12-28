@@ -2,9 +2,9 @@
 import type { ReactNode } from "react";
 import { agoLabel } from "../components/AccountUsage";
 import AgentIcon from "../components/AgentIcon";
-import { BranchIcon, CloseIcon, TerminalIcon } from "../components/Icons";
+import { BranchIcon, CloseIcon, PlusIcon, TerminalIcon } from "../components/Icons";
 import type { AgentProvider } from "../types";
-import type { Agent, OfficeChat } from "./building";
+import { awake, type Agent, type OfficeChat } from "./building";
 import type { OfficeData } from "./useOffice";
 
 const provider = (agent: Agent): AgentProvider => agent === "agy" ? "antigravity" : agent;
@@ -50,7 +50,10 @@ function Row({ icon, title, detail, onClick }: { icon: ReactNode; title: string;
 export type CardContent =
   | { kind: "chat"; chat: OfficeChat; project: string }
   | { kind: "free"; project: { id: string; name: string } }
-  | { kind: "servers" | "meeting" | "cafe" | "lobby" | "garage" | "legend" };
+  | { kind: "floor"; project: { id: string; name: string } }
+  | { kind: "den"; agent: Agent }
+  | { kind: "canteen"; chats: readonly OfficeChat[] }
+  | { kind: "servers" | "lobby" | "garage" | "legend" };
 
 type Props = {
   content: CardContent;
@@ -64,23 +67,27 @@ type Props = {
   onOpenProject: (project: string) => void;
   onNewChat: (project: string, profile: string) => void;
   onSelect: (chat: string) => void;
+  /** Elegir asistente para un chat nuevo en este proyecto. */
+  onHire: (project: string) => void;
   onClose: () => void;
 };
 
-const TITLES = { free: "Despacho libre", servers: "Servidores", meeting: "Sala de reuniones", cafe: "Cafetería", lobby: "Vestíbulo", garage: "Garaje", legend: "Qué significa" };
+const TITLES = { free: "Chat nuevo", canteen: "Comedor", servers: "Servidores", lobby: "Vestíbulo", garage: "Garaje", legend: "Qué significa" };
 
 export default function OfficeCard(props: Props) {
   const { content, onClose } = props;
-  const chat = content.kind === "chat" ? content.chat : null;
-  const title = content.kind === "chat" ? content.chat.title : TITLES[content.kind];
+  const agent = content.kind === "chat" ? content.chat.agent : content.kind === "den" ? content.agent : null;
+  const title = content.kind === "chat" ? content.chat.title : content.kind === "den" ? AGENT_NAME[content.agent] : content.kind === "floor" ? content.project.name : TITLES[content.kind];
   return (
     <aside className="office-card" tabIndex={-1} aria-label={title}>
       <header>
-        {chat && <AgentIcon kind={provider(chat.agent)} size={18} />}
+        {agent && <AgentIcon kind={provider(agent)} size={18} />}
         <div>
           <h3>{title}</h3>
           {content.kind === "chat" && <p>{content.chat.profile} en {content.project}</p>}
           {content.kind === "free" && <p>{content.project.name}</p>}
+          {content.kind === "den" && <p>{content.agent === "trex" ? "Su cueva, bajo la casa" : "Su planta de la casa"}</p>}
+          {content.kind === "canteen" && <p>En la planta baja de la casa</p>}
         </div>
         <button type="button" className="icon-btn" aria-label="Cerrar la ficha" onClick={onClose}><CloseIcon size={15} /></button>
       </header>
@@ -93,10 +100,13 @@ function Body(props: Props) {
   const { content, data, projectName, bones, onSelect } = props;
   const now = Date.now();
   const icon = (agent: Agent): ReactNode => <AgentIcon kind={provider(agent)} size={16} />;
+  const recent = (chats: readonly OfficeChat[]): OfficeChat[] => [...chats].sort((a, b) => Number(awake(b)) - Number(awake(a)) || b.updatedAt - a.updatedAt);
+  const resters = (chats: readonly OfficeChat[]): ReactNode => <ul className="office-rows">{recent(chats).map(chat => <Row key={chat.id} icon={icon(chat.agent)} title={chat.title}
+    detail={`${projectName(chat.project)}, ${agoLabel(chat.updatedAt, now)}`} onClick={() => onSelect(chat.id)} />)}</ul>;
   switch (content.kind) {
     case "chat": return <ChatBody {...props} chat={content.chat} now={now} />;
     case "free": return <>
-      <p>¿Quién se muda aquí? Se abre un chat nuevo en {content.project.name}.</p>
+      <p>¿Quién se queda con el despacho?</p>
       <ul className="office-rows">{props.profiles.map(profile => <Row key={profile.id} icon={<AgentIcon kind={profile.provider} size={16} />}
         title={profile.name} detail="Abrir un chat" onClick={() => props.onNewChat(content.project.id, profile.id)} />)}</ul>
     </>;
@@ -105,22 +115,25 @@ function Body(props: Props) {
       <ul className="office-rows">{data.terminals.map(terminal => <Row key={terminal.id} icon={<TerminalIcon size={16} />} title={terminal.title} detail={projectName(terminal.project)}
         onClick={() => props.onOpenChat(terminal.id)} />)}</ul>
     </>;
-    case "meeting": {
-      const pairs = data.chats.filter(chat => chat.partner && chat.mood === "work");
+    case "floor": {
+      const chats = data.chats.filter(chat => chat.project === content.project.id);
       return <>
-        <p>{pairs.length ? "Dos asistentes trabajan juntos en el mismo chat." : "Sala libre. Aquí se reúnen los asistentes de un equipo o de un chat de plan y ejecución mientras trabajan."}</p>
-        <ul className="office-rows">{pairs.map(chat => <Row key={chat.id} icon={icon(chat.agent)} title={chat.title}
-          detail={`${AGENT_NAME[chat.agent]} y ${AGENT_NAME[chat.partner!]}`} onClick={() => onSelect(chat.id)} />)}</ul>
+        {!chats.length && <p>Todavía no hay chats abiertos en esta planta.</p>}
+        <ul className="office-rows">{recent(chats).map(chat => <Row key={chat.id} icon={icon(chat.agent)} title={chat.title} detail={stateText(chat, now)} onClick={() => onSelect(chat.id)} />)}</ul>
+        <div className="office-actions"><button type="button" className="btn btn-small" onClick={() => props.onHire(content.project.id)}><PlusIcon size={14} />Chat nuevo</button></div>
       </>;
     }
-    case "cafe": {
-      const resting = data.chats.filter(chat => chat.mood === "idle").sort((a, b) => b.updatedAt - a.updatedAt);
+    case "den": {
+      const chats = data.chats.filter(chat => chat.agent === content.agent), home = chats.filter(chat => !awake(chat));
       return <>
-        <p>{resting.length ? "Chats en espera. Escríbeles y volverán a su despacho." : "Nadie descansa ahora mismo."}</p>
-        <ul className="office-rows">{resting.map(chat => <Row key={chat.id} icon={icon(chat.agent)} title={chat.title}
-          detail={`${projectName(chat.project)}, ${agoLabel(chat.updatedAt, now)}`} onClick={() => onSelect(chat.id)} />)}</ul>
+        <p>{home.length ? "Sus chats descansan aquí. Escríbeles y cruzarán el puente hasta su oficina." : chats.length ? "No hay nadie en casa: todos sus chats están en la oficina." : "No tiene chats abiertos."}</p>
+        {resters(home)}
       </>;
     }
+    case "canteen": return <>
+      <p>{content.chats.length ? "Aquí para el último en responder, y quien ya no cabe en su planta." : "No hay nadie comiendo ahora mismo."}</p>
+      {resters(content.chats)}
+    </>;
     case "lobby": {
       const listed = data.chats.filter(chat => chat.tasks.total > 0).sort((a, b) => b.updatedAt - a.updatedAt);
       return <>
@@ -130,22 +143,22 @@ function Body(props: Props) {
       </>;
     }
     case "garage": return <>
-      <p>{data.changes.length ? "La furgoneta está cargada: hay cambios sin confirmar o sin subir." : "Garaje vacío: no hay cambios por confirmar ni por subir en los proyectos con chats abiertos."}</p>
-      <ul className="office-rows">{data.changes.map(change => <Row key={change.project} icon={<BranchIcon size={15} />} title={change.name}
+      <p>{data.changes?.length ? "La furgoneta está cargada: hay cambios sin confirmar o sin subir." : "Garaje vacío: no hay cambios por confirmar ni por subir en los proyectos con chats abiertos."}</p>
+      <ul className="office-rows">{data.changes?.map(change => <Row key={change.project} icon={<BranchIcon size={15} />} title={change.name}
         detail={[change.files && `${change.files} ${change.files === 1 ? "archivo" : "archivos"} sin confirmar`, change.ahead && `${change.ahead} ${change.ahead === 1 ? "commit" : "commits"} sin subir`].filter(Boolean).join(", ")}
         onClick={() => props.onOpenProject(change.project)} />)}</ul>
     </>;
     default: return <dl className="office-legend">
       {([
-        ["Plantas y despachos", "Cada planta es un proyecto y cada despacho, un chat."],
-        ["Despacho encendido", "Ese chat está trabajando. Si levanta un cartel, espera tu respuesta."],
+        ["La casa", "Donde descansan los asistentes, cada uno en su planta: Antigravity en la cúpula, Codex en el gimnasio, Claude entre libros y Trex en la cueva."],
+        ["Trex", "La oficina general. Cada planta es un proyecto, con su propio estilo, y cada despacho, un chat."],
+        ["Cruzar el puente", "Al escribir a un chat, su dinosaurio va de casa al despacho. Cuando ves lo que hizo, vuelve."],
+        ["Despacho a oscuras", "Su chat está en casa, en espera. Si alguien levanta un cartel, necesita tu respuesta."],
         ["Crías", "Subagentes que hacen recados mientras el chat trabaja."],
-        ["Cafetería", "Chats en espera. Los que llevan más tiempo duermen en su despacho, a oscuras."],
-        ["Cápsulas en los tubos", "Mensajes que se mandan los chats entre sí."],
+        ["Cápsulas entre plantas", "Mensajes que se mandan los chats entre sí."],
         ["Esqueleto del vestíbulo", "Las tareas: se completa cuando están todas hechas."],
-        ["Furgoneta", "Cambios sin confirmar o sin subir en tus proyectos."],
-        ["Armarios encendidos", "Terminales abiertas."],
-        ["Volcán", data.usage ? `Se ve desde la sala de reuniones y crece con el plan que más has gastado. Ahora, ${data.usage.name} va por el ${data.usage.percent} %.` : "Se ve desde la sala de reuniones y crece con el plan que más has gastado."],
+        ["Sótano", "Un armario encendido por cada terminal abierta. La furgoneta espera si hay cambios sin confirmar o sin subir, y se va por el túnel al subirlos."],
+        ["Volcán", data.usage ? `Asoma entre los dos edificios y crece con el plan que más has gastado. Ahora, ${data.usage.name} va por el ${data.usage.percent} %.` : "Asoma entre los dos edificios y crece con el plan que más has gastado."],
       ] as const).map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}
     </dl>;
   }
@@ -155,12 +168,14 @@ function ChatBody({ chat, now, answering, onAnswer, onOpenChat }: Props & { chat
   const need = chat.need, asks = need?.kind === "permission";
   return <>
     <p className={`office-state is-${chat.mood}`}>{chat.mood === "work" && <i className="activity-mark" aria-hidden="true" />}{stateText(chat, now)}</p>
+    {chat.mood === "idle" && <p>Descansa en casa. Escríbele y cruzará a su despacho.</p>}
     {need && !asks && <p>{need.label}</p>}
     {asks && need.note && <p>{need.note}</p>}
     {asks && (need.full && need.item
       ? <pre className="office-request" tabIndex={0} aria-label="Lo que pide">{need.full}</pre>
       : <p>{need.label}. La petición no cabe aquí: léela entera en el chat antes de responder.</p>)}
     {asks && need.item && answering?.item === need.item && answering.error && <p className="office-error" role="alert">{answering.error}</p>}
+    {chat.partner && <p>Trabaja a medias con {AGENT_NAME[chat.partner]}.</p>}
     {chat.babies.length > 0 && <p>{chat.babies.length === 1 ? "Un subagente le ayuda." : `${chat.babies.length} subagentes le ayudan.`}</p>}
     <Bones {...chat.tasks} />
     <div className="office-actions">
