@@ -134,6 +134,12 @@ export function activityGroups(items: ChatItem[], labels?: Record<string, ChatAt
   return groups;
 }
 
+/** Completed shell calls without anything to show fold into one row. */
+const foldable = (item: ChatItem, labels?: Record<string, ChatAttribution>, target?: string | null): boolean =>
+  !labels?.[item.id] && item.id !== target &&
+  item.kind === "tool" && item.name === "Bash" && item.status === "done" &&
+  !item.patch?.length && !item.changeStats && !item.artifacts?.length && !item.a11yEvents?.length;
+
 /** Only fold adjacent, completed shell calls. Keep search hits, failures and
  * edits individually addressable, and never combine different agents. */
 export function chatDisplayGroups(items: ChatItem[], labels?: Record<string, ChatAttribution>, target?: string | null) {
@@ -141,12 +147,33 @@ export function chatDisplayGroups(items: ChatItem[], labels?: Record<string, Cha
   let commands = false;
   for (const group of activityGroups(items, labels)) {
     const item = items[group.start];
-    const fold = !group.author && !labels?.[item.id] && item.id !== target &&
-      item.kind === "tool" && item.name === "Bash" && item.status === "done" &&
-      !item.patch?.length && !item.changeStats && !item.artifacts?.length && !item.a11yEvents?.length;
+    const fold = !group.author && foldable(item, labels, target);
     if (commands && fold) groups[groups.length - 1].end = group.end;
     else groups.push(group);
     commands = fold;
   }
   return groups;
+}
+
+/**
+ * First item to paint so that the thread ends at `end` with at least `items` items
+ * and `rows` visible rows. A run of folded commands or a subagent card is a single
+ * row: counting only items left a chat full of commands almost empty.
+ */
+export function threadWindowStart(items: ChatItem[], end: number, size: { items: number; rows: number; max: number }, labels?: Record<string, ChatAttribution>): number {
+  const member = (item: ChatItem): string | undefined => {
+    const label = labels?.[item.id];
+    return label?.worker && !(item.kind === "permission" && item.state === "pending") ? label.memberId : undefined;
+  };
+  const sameRow = (above: ChatItem, below: ChatItem): boolean =>
+    foldable(above, labels) && foldable(below, labels) || member(above) !== undefined && member(above) === member(below);
+  let start = end, rows = 0;
+  while (start > 0 && end - start < size.max) {
+    const joined = start < end && sameRow(items[start - 1], items[start]);
+    // Never cut a folded row in half: its count would change as the window moves.
+    if (!joined && rows >= size.rows && end - start >= size.items) break;
+    if (!joined) rows++;
+    start--;
+  }
+  return start;
 }

@@ -92,7 +92,8 @@ import AccountSummary from "./AccountSummary";
 import { onUsagePanelRequest, reportLiveUsage } from "../accountUsageStore";
 import SubagentActivity from "./chat/AgentActivity";
 import ChatWelcome, { type ChatWelcomeContent } from "./chat/ChatWelcome";
-import { chatDisplayGroups, chatTasks, type ChatAttribution, type ChatTask } from "../chatTasks";
+import { approachEnd, AT_END, endGap, NEAR_END, scrollFollow, SETTLE_MS, settlesAtEnd, type ScrollFollow, type ScrollPoint } from "../chatScroll";
+import { chatDisplayGroups, chatTasks, threadWindowStart, type ChatAttribution, type ChatTask } from "../chatTasks";
 import "./ChatView.css";
 import "./chat/MessageActions.css";
 import BackgroundTerminals from "./chat/BackgroundTerminals";
@@ -216,10 +217,11 @@ const hasFiles = (transfer: DataTransfer | null): boolean => !!transfer && Array
 /** Los archivos del proyecto se vuelven a leer si la lista tiene más de esto. */
 const FILES_TTL_MS = 20_000;
 const SKILLS_TTL_MS = 20_000;
-/** Filas del hilo que se pintan al abrir una conversación; las anteriores se cargan al subir. */
-const THREAD_WINDOW = 60;
-const THREAD_STEP = 80;
+/** Mensajes del hilo que se pintan al abrir una conversación; los anteriores se cargan al subir. */
+const THREAD_WINDOW = { items: 60, rows: 40, max: 400 };
+const THREAD_STEP = { items: 80, rows: 40, max: 400 };
 const NO_ITEMS: ChatItem[] = [];
+const scrollPoint = (element: HTMLElement): ScrollPoint => ({ top: element.scrollTop, height: element.scrollHeight, view: element.clientHeight });
 
 /** Pestañas del panel lateral: equipo, uso, tareas, sesiones del proyecto y Git comparten un solo panel. */
 type SideTab = "team" | "usage" | "tasks" | "peers" | "git" | "memory" | "lab";
@@ -370,6 +372,12 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
+  // Cómo se está moviendo el hilo (ver chatScroll.ts).
+  const towardsRef = useRef(false);
+  const seekingRef = useRef(false);
+  const scrollPointRef = useRef<ScrollPoint | null>(null);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const followFrame = useRef(0);
   const composerId = useId();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
@@ -404,15 +412,21 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
     ? Math.max(previousThreadRef.current.items.length, state.historyCount) : Infinity;
   useLayoutEffect(() => { previousThreadRef.current = { items: threadItems, visible }; });
   // Solo se pintan las filas recientes; `anchorId` fija la primera mientras se lee más arriba.
+  // Siguiendo el final, la primera fila tampoco cambia con cada mensaje: se recorta por tramos.
   const [anchorId, setAnchorId] = useState<string | null>(null);
-  const anchorIndex = anchorId === null ? -1 : threadItems.findIndex(item => item.id === anchorId);
-  const threadStart = anchorIndex >= 0 ? anchorIndex : Math.max(0, threadItems.length - THREAD_WINDOW);
+  const firstShownRef = useRef<string | null>(null);
+  const recentStart = useMemo(() => threadWindowStart(threadItems, threadItems.length, THREAD_WINDOW, props.itemLabels), [threadItems, props.itemLabels]);
+  const indexOf = (id: string | null): number => id === null ? -1 : threadItems.findIndex(item => item.id === id);
+  const anchorIndex = indexOf(anchorId), heldIndex = anchorIndex >= 0 ? -1 : indexOf(firstShownRef.current);
+  const threadStart = anchorIndex >= 0 ? anchorIndex
+    : heldIndex >= 0 && heldIndex <= recentStart && recentStart - heldIndex <= THREAD_STEP.items ? heldIndex : recentStart;
+  firstShownRef.current = threadItems[threadStart]?.id ?? null;
   const earlierRef = useRef<{ height: number; top: number } | null>(null);
   const showEarlier = (): void => {
     const element = scrollRef.current;
     if (!element || threadStart === 0 || earlierRef.current) return;
     earlierRef.current = { height: element.scrollHeight, top: element.scrollTop };
-    setAnchorId(threadItems[Math.max(0, threadStart - THREAD_STEP)].id);
+    setAnchorId(threadItems[threadWindowStart(threadItems, threadStart, THREAD_STEP, props.itemLabels)].id);
   };
   // Las filas nuevas entran por arriba sin mover lo que se estaba leyendo.
   useLayoutEffect(() => {
@@ -457,29 +471,61 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   // Desplazamiento: sigue el final mientras la persona no haya subido a leer.
   // Solo al llegar filas nuevas o al mostrarse: el crecimiento del texto en curso
   // lo sigue el ResizeObserver del hilo, sin forzar un layout por fragmento.
-  useLayoutEffect(() => {
+  const keepAtEnd = useCallback((): void => {
     const element = scrollRef.current;
-    if (element && stickRef.current && visible) element.scrollTop = element.scrollHeight;
-  }, [threadItems.length, state.pendingTurns, visible]);
+    if (element && stickRef.current && !followFrame.current) element.scrollTop = element.scrollHeight;
+  }, []);
+  useLayoutEffect(() => { if (visible) keepAtEnd(); }, [threadItems.length, threadStart, state.pendingTurns, visible, keepAtEnd]);
 
-  const onScroll = (): void => {
+  const lessMotion = (): boolean => reducedMotion(settings.motion, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const settleScroll = useStableCallback((): void => {
     const element = scrollRef.current;
     if (!element || revealingTask.current) return;
-    const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-    stickRef.current = bottom;
-    setAtBottom(bottom);
-    // Mientras se lee más arriba, las filas pintadas no cambian; al volver al final
-    // se vuelve a pintar solo lo reciente.
-    if (bottom) setAnchorId(null);
-    else if (anchorId === null && threadItems[threadStart]) setAnchorId(threadItems[threadStart].id);
-    if (!bottom && element.scrollTop < 400 && threadStart > 0) showEarlier();
-  };
-  const scrollToBottom = (): void => {
-    // onScroll oculta la flecha al llegar. Ocultarla al arrancar el movimiento
-    // la volvería a mostrar en el primer fotograma de un salto largo.
+    const now = scrollPoint(element), follow = { stick: stickRef.current, towards: towardsRef.current };
+    if (!seekingRef.current && !settlesAtEnd(now, follow)) return;
+    seekingRef.current = false;
     stickRef.current = true;
-    const reduce = reducedMotion(settings.motion, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "instant" : "smooth" });
+    // Ya en el final y sin nadie desplazándose, se vuelve a pintar solo lo reciente.
+    if (endGap(now) <= AT_END) { setAnchorId(null); return; }
+    if (followFrame.current) return;
+    const reduce = lessMotion();
+    const step = (): void => {
+      followFrame.current = 0;
+      if (!stickRef.current || !element.isConnected) return;
+      const point = scrollPoint(element);
+      element.scrollTop = reduce ? point.height : approachEnd(point);
+      if (!reduce && endGap(point) > AT_END) followFrame.current = requestAnimationFrame(step);
+    };
+    step();
+  });
+  const onScroll = (): void => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const before = scrollPointRef.current, now = scrollPointRef.current = scrollPoint(element);
+    if (revealingTask.current) return;
+    const follow: ScrollFollow = scrollFollow(before, now, { stick: stickRef.current, towards: towardsRef.current });
+    stickRef.current = follow.stick;
+    towardsRef.current = follow.towards;
+    if (follow.stick || !follow.towards) seekingRef.current = false;
+    const near = endGap(now) < NEAR_END;
+    setAtBottom(near);
+    // Mientras se lee o se baja, las filas pintadas no cambian: quitarlas a mitad del
+    // gesto movía el hilo. Se recortan al detenerse en el final (settleScroll).
+    if (!follow.stick && anchorId === null && threadItems[threadStart]) setAnchorId(threadItems[threadStart].id);
+    if (!near && element.scrollTop < 400 && threadStart > 0) showEarlier();
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(settleScroll, SETTLE_MS);
+  };
+  useEffect(() => () => {
+    window.clearTimeout(settleTimer.current);
+    if (followFrame.current) cancelAnimationFrame(followFrame.current);
+  }, []);
+  const scrollToBottom = (): void => {
+    // El final se sujeta al llegar: hacerlo al arrancar cortaría el movimiento con el
+    // siguiente texto del agente. Si el hilo crece por el camino, settleScroll lo completa.
+    seekingRef.current = true;
+    towardsRef.current = true;
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: lessMotion() ? "instant" : "smooth" });
   };
 
   // Foco en la caja de texto al activar la sesión.
@@ -493,38 +539,31 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
   useLayoutEffect(() => {
     const thread = threadRef.current, scroller = scrollRef.current;
     if (!thread || !scroller) return;
-    const observer = new ResizeObserver(() => { if (stickRef.current) scroller.scrollTop = scroller.scrollHeight; });
+    const observer = new ResizeObserver(() => {
+      keepAtEnd();
+      // Leyendo cerca del final no hay desplazamiento que avise de que el hilo creció: aquí sale la flecha.
+      if (!stickRef.current) setAtBottom(endGap(scrollPoint(scroller)) < NEAR_END);
+    });
     observer.observe(thread);
     observer.observe(scroller);
     return () => observer.disconnect();
-  }, [viewReady]);
+  }, [viewReady, keepAtEnd]);
 
   // El alto reservado también limita el panel de uso en ventanas estrechas.
-  // Escribirlo fuera de la entrega de ResizeObserver evita volver a medir
-  // el hilo dentro del mismo ciclo al crecer la caja de mensaje.
+  // Se escribe en la propia entrega del ResizeObserver, antes de pintar: un fotograma
+  // después, la caja ya había tapado el hilo y cada línea nueva daba un tirón.
   useLayoutEffect(() => {
     const composer = composerRef.current, root = rootRef.current;
     if (!composer || !root) return;
     const measure = (): void => {
       root.style.setProperty("--composer-space", `${composer.offsetHeight}px`);
-      const scroller = scrollRef.current;
-      if (scroller && stickRef.current) scroller.scrollTop = scroller.scrollHeight;
+      keepAtEnd();
     };
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        measure();
-      });
-    });
+    const observer = new ResizeObserver(measure);
     measure();
     observer.observe(composer);
-    return () => {
-      observer.disconnect();
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [viewReady]);
+    return () => observer.disconnect();
+  }, [viewReady, keepAtEnd]);
 
   // Deja un píxel para el redondeo de fuentes y del escalado de Windows.
   const resizeInput = useStableCallback((): void => {

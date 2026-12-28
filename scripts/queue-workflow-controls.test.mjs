@@ -6,7 +6,7 @@ import { load } from "./ts-loader.mjs";
 
 // Run the actual components, workflow/provider hooks and reducers. Only React's
 // scheduler/JSX, DOM surfaces, queue storage and native process IPC are mocked.
-const names = ["agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
+const names = ["chatScroll", "agentPermissions", "agentTeam", "timeFormat", "agentRoom", "agentWorkflow", "handoff", "chatState", "controlActivity", "chatTimes", "autoCompact", "chatMessages", "chatCommands", "chatQuestions",
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "general", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups", "skills"].map(async name => [`../${name}`, await load(name)])));
@@ -1003,4 +1003,14 @@ test("a generated image stays where it was requested while the chat goes on", t 
   assert.equal(order(h2.set({ items: long })).includes("[agent]"), false);
   studio.jobs = [job("agent", "r1")];
   assert.equal(order(h2.set({ items: [...long] }))[0], "[agent]");
+});
+
+test("following the end, old messages leave in batches instead of one with every new message", t => {
+  const h = peerHarness(t);
+  h.props = { ...h.props, visible: true };
+  const texts = count => Array.from({ length: count }, (_, index) => ({ kind: "text", id: `m${index}`, messageId: `m${index}`, text: `m${index}`, final: true }));
+  const shown = count => [...elements(h.set({ items: texts(count) }))].filter(node => node.type === "./chat/ChatItems:AssistantText").map(node => node.props.text);
+  assert.deepEqual([shown(200).length, shown(200)[0]], [60, "m140"]);
+  for (const count of [201, 240, 280]) assert.equal(shown(count)[0], "m140", `with ${count} messages`);
+  assert.deepEqual([shown(281).length, shown(281)[0]], [60, "m221"]);
 });
