@@ -120,7 +120,10 @@ function Body(props: Props) {
       return <>
         {!chats.length && <p>Todavía no hay chats abiertos en esta planta.</p>}
         <ul className="office-rows">{recent(chats).map(chat => <Row key={chat.id} icon={icon(chat.agent)} title={chat.title} detail={stateText(chat, now)} onClick={() => onSelect(chat.id)} />)}</ul>
-        <div className="office-actions"><button type="button" className="btn btn-small" onClick={() => props.onHire(content.project.id)}><PlusIcon size={14} />Chat nuevo</button></div>
+        <div className="office-actions">
+          <button type="button" className="btn btn-small btn-ghost" onClick={() => props.onOpenProject(content.project.id)}>Abrir proyecto</button>
+          <button type="button" className="btn btn-small" onClick={() => props.onHire(content.project.id)}><PlusIcon size={14} />Chat nuevo</button>
+        </div>
       </>;
     }
     case "den": {
@@ -151,7 +154,8 @@ function Body(props: Props) {
     default: return <dl className="office-legend">
       {([
         ["La casa", "Donde descansan los asistentes, cada uno en su planta: Antigravity en la cúpula, Codex en el gimnasio, Claude entre libros y Trex en la cueva."],
-        ["Trex", "La oficina general. Cada planta es un proyecto, con su propio estilo, y cada despacho, un chat."],
+        ["Trex", "La oficina general. Tiene una planta por cada proyecto que ves en la barra lateral, con su propio estilo, y un despacho por chat."],
+        ["Planta a oscuras", "En ese proyecto no hay nadie trabajando."],
         ["Cruzar el puente", "Al escribir a un chat, su dinosaurio va de casa al despacho. Cuando ves lo que hizo, vuelve."],
         ["Despacho a oscuras", "Su chat está en casa, en espera. Si alguien levanta un cartel, necesita tu respuesta."],
         ["Crías", "Subagentes que hacen recados mientras el chat trabaja."],

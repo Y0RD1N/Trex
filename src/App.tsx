@@ -81,7 +81,7 @@ import FileViewerProvider from "./components/FileViewer";
 import ProjectHome from "./components/ProjectHome";
 import { sessionLabel } from "./sessionTitle";
 import { remoteBridge } from "./remoteBridge";
-import { filterProjects, includeAddedProject, normalizeProjectFilter, type ProjectFilter } from "./projectFilter";
+import { filterProjects, includeAddedProject, normalizeProjectFilter, shelfOf, type ProjectFilter } from "./projectFilter";
 import { moveWithinGroup, type SidebarMove } from "./sidebarOrder";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { defaultProfile, launchForProfile, profilesForInstallation, restoreLaunch } from "./profiles";
@@ -256,6 +256,8 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** La vista «Oficina» tapa el área de trabajo; cualquier paso hacia un chat o un proyecto la cierra. */
   const [officeOpen, setOfficeOpen] = useState(false);
+  /** Proyecto pulsado en la barra lateral con la oficina abierta: la cámara va a su planta. */
+  const [officeVisit, setOfficeVisit] = useState<{ project: string } | null>(null);
   useEffect(() => {
     let current = true;
     void invoke<boolean>("trex_cli_installed").then(installed => {
@@ -671,8 +673,7 @@ function AppShell() {
 
   // --- Proyectos ---------------------------------------------------------------
 
-  const selectProject = useCallback((projectId: string) => {
-    setOfficeOpen(false);
+  const activateProject = useCallback((projectId: string) => {
     setExpandedPaneId(null);
     setConfig((prev) =>
       prev
@@ -684,6 +685,16 @@ function AppShell() {
       [...tabsRef.current].reverse().find(tab => tab.projectId === projectId);
     if (lastTab) setActiveTabId(lastTab.id);
   }, []);
+  const selectProject = useCallback((projectId: string) => {
+    setOfficeOpen(false);
+    activateProject(projectId);
+  }, [activateProject]);
+  /** Un clic en un proyecto de la barra lateral: con la oficina abierta no se sale de ella, se va a su planta. */
+  const pickProject = useCallback((projectId: string) => {
+    if (!officeOpen) { selectProject(projectId); return; }
+    activateProject(projectId);
+    setOfficeVisit({ project: projectId });
+  }, [officeOpen, activateProject, selectProject]);
 
   /** Chats anteriores de un proyecto: el de la barra lateral en el que se pidió o el activo. */
   const openRecovery = useCallback((projectId?: string) => {
@@ -1672,6 +1683,7 @@ function AppShell() {
   const toggleOffice = useCallback(() => {
     // Antes de abrirla: lo que terminó mientras lo mirabas ya está visto.
     for (const id of shownTabsRef.current.split("\n")) seenTabs.current.set(id, Date.now());
+    setOfficeVisit(null);
     setOfficeOpen(open => !open);
   }, []);
 
@@ -1737,6 +1749,12 @@ function AppShell() {
         tabs.some((tab) => tab.projectId === project.id && normalizeText(sessionLabel(tab)).includes(needle)),
     );
   }, [config?.projects, config?.ui.projectFilter, search, tabs]);
+  // La oficina tiene las mismas plantas que proyectos hay en la barra. La búsqueda no cuenta: solo dura mientras se escribe.
+  const officeProjects = useMemo(() => {
+    if (!config) return [];
+    const general = config.settings.showGeneral || isGeneral(activeProjectId) ? config.projects.filter(project => isGeneral(project.id)) : [];
+    return [...general, ...shelfOf(userProjects(config.projects), config.ui.projectFilter)].map(project => project.id);
+  }, [config?.projects, config?.ui.projectFilter, config?.settings.showGeneral, activeProjectId]);
   // El menú de la bandeja dice cuántos agentes trabajan; solo se avisa cuando cambia la cuenta.
   const trayCounts = trayActivity(tabs);
   useEffect(() => {
@@ -2035,7 +2053,7 @@ function AppShell() {
         searchInputRef={searchInputRef}
         onSearchChange={setSearch}
         onAdd={() => void addProject()}
-        onSelect={selectProject}
+        onSelect={pickProject}
         onQuickOpen={(projectId, profileId) => openTab(projectId, profileId)}
         onWorkflow={projectId => openWorkflow(projectId)}
         onNewShell={projectId => openTab(projectId, null)}
@@ -2127,7 +2145,7 @@ function AppShell() {
           onPreviewSound={() => void playNotificationSound()}
         />
 
-        {officeOpen && <Suspense fallback={null}><OfficeView tabs={tabs} projects={generalSpace ? [generalSpace, ...listedProjects] : listedProjects}
+        {officeOpen && <Suspense fallback={null}><OfficeView tabs={tabs} projects={config.projects} visible={officeProjects} visit={officeVisit}
           activeProjectId={activeProjectId} profiles={availableProfiles} notices={notices} seenAt={tabSeenAt}
           onOpenChat={openSession} onOpenProject={projectId => { setSearch(""); selectProject(projectId); }} onNewChat={openTab} onClose={toggleOffice} /></Suspense>}
 

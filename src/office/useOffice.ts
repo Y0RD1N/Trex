@@ -29,7 +29,7 @@ const GIT_MS = 60_000;
 /** Un mensaje más viejo que esto ya había llegado cuando se abrió la oficina. */
 const FRESH_MS = 12_000;
 
-type Input = { tabs: readonly TabState[]; projects: readonly Project[]; notices: readonly AgentNotice[]; general: (id: string) => boolean; /** Última vez que el chat estuvo a la vista. */ seenAt: (tab: string) => number };
+type Input = { tabs: readonly TabState[]; /** Todos, se vean o no: enseñar uno no obliga a leerlo de nuevo. */ projects: readonly Project[]; notices: readonly AgentNotice[]; general: (id: string) => boolean; /** Última vez que el chat estuvo a la vista. */ seenAt: (tab: string) => number };
 type Cached = { at: number; updatedAt: number; item: string | null; detail: RemoteDetail | null };
 
 function read({ tabs, notices, seenAt }: Input, details: Map<string, Cached>): Omit<OfficeData, "changes"> {

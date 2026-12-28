@@ -182,8 +182,15 @@ mientras la miras. Son dos edificios unidos por un puente de cristal:
   tiene su planta: Antigravity, la cúpula con el árbol; Codex, el gimnasio; Claude,
   la biblioteca y el té; y Trex, la cueva del sótano. En el comedor están el último
   en responder y quien ya no cabe en su planta.
-- **Trex**, a la derecha, donde se trabaja. Cada planta es un proyecto, con su propio
-  estilo y sus cuartitos, y cada despacho, un chat. General está en la planta baja.
+- **Trex**, a la derecha, donde se trabaja. Hay una planta por cada proyecto que ves
+  en la barra lateral, con su propio estilo y sus cuartitos, y un despacho por chat.
+  General está en la planta baja.
+
+La oficina sigue a la barra lateral. Si con el filtro de proyectos dejas solo dos, solo
+hay dos plantas, en el mismo orden y empezando por abajo; al marcar otro, su planta se
+levanta y la vista va hacia ella. Los chats de un proyecto oculto tampoco salen, aunque
+siguen trabajando. Con la oficina abierta, pulsar un proyecto en la barra lateral te
+lleva a su planta; **Abrir proyecto**, en su ficha, sale de la oficina y lo abre.
 
 Al escribir a un chat, su dinosaurio cruza el puente hasta su despacho; cuando ves lo
 que ha hecho, vuelve a casa. Un chat más añade un despacho a su planta. Solo se
@@ -195,11 +202,12 @@ levanta otra si no caben todos los que están trabajando.
 | Un cartel con «?» y la etiqueta en ámbar | Espera tu respuesta |
 | Etiqueta en verde | Ha terminado y aún no lo has abierto |
 | Despacho a oscuras | Su chat está en casa, en espera |
+| Planta a oscuras | Nadie trabaja en ese proyecto. El despacho con el «+» tiene luz: ahí se abre un chat |
 | Dos en una sala con mesa larga | Un chat con dos asistentes |
 | Crías con papeles | Subagentes de ese chat (se ven dos por chat como máximo) |
 | Cápsulas entre plantas | Mensajes que se mandan los chats entre sí |
 | Esqueleto del vestíbulo | Las tareas: está entero cuando no queda ninguna |
-| Furgoneta en el garaje | Cambios sin confirmar o sin subir en los proyectos con chats abiertos. Al subirlos todos, se va por el túnel |
+| Furgoneta en el garaje | Cambios sin confirmar o sin subir en los proyectos a la vista con chats abiertos. Al subirlos todos, se va por el túnel |
 | Armarios encendidos en el sótano | Terminales abiertas |
 | Volcán, entre los dos edificios | El plan que más has gastado |
 

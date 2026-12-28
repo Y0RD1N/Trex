@@ -237,8 +237,9 @@ export class Painter {
     if (extras.terminals) lit.add("servers");
     for (const spot of spots.values()) lit.add(spot.room);
     const busy = new Set([...chats.values()].filter(chat => chat.mood === "work" || chat.mood === "ask").map(chat => chat.project));
-    // Los cuartitos se encienden con su planta; un despacho a oscuras es el de quien está en casa.
-    for (const room of building.rooms) if (!room.chat && room.kind !== "servers" && (!room.project || busy.has(room.project) || room.project === extras.activeProject)) lit.add(room.key);
+    // Los cuartitos se encienden con su planta; un despacho a oscuras es el de quien está en casa. El libre siempre
+    // tiene luz: en una planta sin nadie, es donde se abre el primer chat.
+    for (const room of building.rooms) if (!room.chat && room.kind !== "servers" && (!room.project || room.kind === "free" || busy.has(room.project) || room.project === extras.activeProject)) lit.add(room.key);
     return lit;
   }
 

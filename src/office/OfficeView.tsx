@@ -5,7 +5,7 @@ import { isGeneral } from "../general";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { remoteBridge } from "../remoteBridge";
 import type { AgentNotice, AgentProvider, Project, TabState } from "../types";
-import { awake, bonesShown, buildOffice, denOf, lavaLevel, placeAll, summarize, type Agent, type Floor, type OfficeChat, type Placement, type Room } from "./building";
+import { awake, bonesShown, buildOffice, denOf, lavaLevel, placeAll, summarize, type Agent, type Floor, type OfficeChat, type OfficeProject, type Placement, type Room } from "./building";
 import { hourOf, lightAt, type Light } from "./daylight";
 import OfficeCard, { AGENT_NAME, AnswerButtons, isBrief, stateText, type Answering, type CardContent } from "./OfficeCard";
 import OfficeStage, { type StageHandle } from "./OfficeStage";
@@ -15,8 +15,11 @@ import "./office.css";
 
 type Props = {
   tabs: readonly TabState[];
-  /** En el orden de la barra lateral, con General delante. */
   projects: readonly Project[];
+  /** Los que se ven en la barra lateral, en su orden y con General delante: una planta para cada uno. */
+  visible: readonly string[];
+  /** Proyecto recién pulsado en la barra lateral. */
+  visit: { project: string } | null;
   activeProjectId: string | null;
   profiles: readonly { id: string; name: string; provider: AgentProvider }[];
   notices: readonly AgentNotice[];
@@ -37,11 +40,19 @@ const savedLight = (): LightChoice => {
   try { const saved = localStorage.getItem(LIGHT_KEY); return LIGHTS.find(([id]) => id === saved)?.[0] ?? "auto"; } catch { return "auto"; }
 };
 
-export default function OfficeView({ tabs, projects, activeProjectId, profiles, notices, seenAt, onOpenChat, onOpenProject, onNewChat, onClose }: Props) {
+export default function OfficeView({ tabs, projects, visible, visit, activeProjectId, profiles, notices, seenAt, onOpenChat, onOpenProject, onNewChat, onClose }: Props) {
   const still = useReducedMotion();
   const root = useRef<HTMLElement>(null), stage = useRef<StageHandle>(null);
-  const mail = useCallback((item: OfficeMail) => stage.current?.send(item.id, item.from, item.to), []);
-  const data = useOffice({ tabs, projects, notices, general: isGeneral, seenAt }, mail);
+  // Lo que pasa en un proyecto que no está a la vista tampoco se ve aquí: ni sus chats, ni sus terminales, ni sus cambios.
+  const listed = useMemo(() => new Set(visible), [visible]);
+  const cast = useRef<ReadonlySet<string>>(new Set());
+  const mail = useCallback((item: OfficeMail) => { if (cast.current.has(item.from) || cast.current.has(item.to)) stage.current?.send(item.id, item.from, item.to); }, []);
+  const everything = useOffice({ tabs, projects, notices, general: isGeneral, seenAt }, mail);
+  const data = useMemo(() => {
+    const here = (item: { project: string }): boolean => listed.has(item.project);
+    return { ...everything, chats: everything.chats.filter(here), terminals: everything.terminals.filter(here), changes: everything.changes?.filter(here) ?? null };
+  }, [everything, listed]);
+  cast.current = useMemo(() => new Set(data.chats.map(chat => chat.id)), [data.chats]);
   const [selection, setSelection] = useState<Selection>(null);
   const [area, setArea] = useState<Area>("all");
   const [answering, setAnswering] = useState<Answering>(null);
@@ -59,9 +70,10 @@ export default function OfficeView({ tabs, projects, activeProjectId, profiles, 
   const now = lightAt(hour), light: Light = choice === "auto" ? now : choice;
 
   const { chats } = data;
-  const names = useMemo(() => projects.map(({ id, name }) => ({ id, name, general: isGeneral(id) })), [projects]);
-  const projectName = (id: string): string => names.find(project => project.id === id)?.name ?? "trex";
-  const building = useMemo(() => buildOffice(names, chats, activeProjectId), [names, chats, activeProjectId]);
+  const projectName = (id: string): string => projects.find(project => project.id === id)?.name ?? "trex";
+  // Por su contenido: la lista de proyectos es otra cada vez que se guarda la configuración.
+  const roll = JSON.stringify(visible.flatMap(id => projects.filter(project => project.id === id).map(({ name }) => ({ id, name, general: isGeneral(id) }))));
+  const building = useMemo(() => buildOffice(JSON.parse(roll) as OfficeProject[], chats), [roll, chats]);
   // Quien sigue en la misma sala conserva su asiento.
   const seated = useRef<Placement["spots"]>(new Map());
   const placement = useMemo(() => {
@@ -102,6 +114,14 @@ export default function OfficeView({ tabs, projects, activeProjectId, profiles, 
     const from = origin.current;
     (from && root.current?.querySelector<HTMLElement>(`[data-room="${CSS.escape(from)}"]`) || ground())?.focus({ preventScroll: true });
   };
+  // Pulsar un proyecto en la barra lateral lleva a su planta; pulsarlo otra vez, también.
+  const visited = useRef(visit);
+  useEffect(() => {
+    if (!visit || visited.current === visit) return;
+    visited.current = visit;
+    const place = building.floors.find(item => item.sign && item.project?.id === visit.project);
+    if (place) select({ type: "room", key: place.key }, place.key);
+  }, [visit, building]);
   const shown = content && (content.kind === "chat" ? content.chat.id : content.kind === "free" ? `new-${content.project.id}` : content.kind === "floor" ? content.project.id : content.kind === "den" ? content.agent : content.kind);
   useEffect(() => { if (shown) root.current?.querySelector<HTMLElement>(".office-card")?.focus({ preventScroll: true }); }, [shown]);
   useEffect(() => { ground()?.focus({ preventScroll: true }); }, []);
@@ -147,6 +167,9 @@ export default function OfficeView({ tabs, projects, activeProjectId, profiles, 
     remoteBridge.run(chat.id, { kind: "answer", item, allowed, remember: false, choices: null })
       .catch(failure => setAnswering({ item, error: formatError(failure) }));
   };
+  // Si la oficina está vacía porque la barra lateral esconde proyectos, se dice.
+  const hidden = chats.length ? null : !visible.some(id => !isGeneral(id)) && projects.some(project => !isGeneral(project.id)) ? "No hay proyectos a la vista. Elige en la barra lateral los que quieras ver aquí."
+    : everything.chats.length ? "No hay chats abiertos en los proyectos que ves en la barra lateral." : null;
   const waiting = summary.action === "ask" && summary.chat ? byId.get(summary.chat) : undefined;
   const brief = waiting && isBrief(waiting) && chats.filter(chat => chat.mood === "ask").length === 1 ? waiting : undefined;
 
@@ -186,7 +209,7 @@ export default function OfficeView({ tabs, projects, activeProjectId, profiles, 
         onAnswer={answer} onOpenChat={onOpenChat} onOpenProject={onOpenProject} onNewChat={onNewChat} onSelect={id => select({ type: "chat", id }, id)} onHire={project => setSelection({ type: "new", project, at: focus })} onClose={close} />}
 
       <footer className="office-summary" hidden={!!content}>
-        <p role="status">{brief ? <>«{brief.title}» pide permiso para ejecutar <code>{brief.need!.full}</code></> : summary.text}</p>
+        <p role="status">{brief ? <>«{brief.title}» pide permiso para ejecutar <code>{brief.need!.full}</code></> : hidden ?? summary.text}</p>
         {brief && answering?.item === brief.need!.item && answering.error && <p className="office-error" role="alert">{answering.error}</p>}
         {brief ? <AnswerButtons chat={brief} answering={answering} onAnswer={answer} />
           : summary.chat && <button type="button" className="btn btn-small btn-primary" onClick={() => select({ type: "chat", id: summary.chat! }, summary.chat)}>

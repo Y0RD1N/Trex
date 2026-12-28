@@ -3,7 +3,7 @@ import test from "node:test";
 import { load } from "./ts-loader.mjs";
 
 const { normalizeConfig } = await load("api");
-const { filterProjects, normalizeProjectFilter, includeAddedProject } = await load("projectFilter");
+const { filterProjects, normalizeProjectFilter, includeAddedProject, shelfOf } = await load("projectFilter");
 const projects = Object.freeze([
   Object.freeze({ id: "a", name: "Activo", path: "/a", createdAt: 1 }),
   Object.freeze({ id: "b", name: "Favorito", path: "/b", favorite: true, createdAt: 2 }),
@@ -20,6 +20,14 @@ test("project views support all, dynamic favorites, one project and several, pre
   const changed = projects.map(project => ({ ...project, favorite: project.id === "a" }));
   assert.deepEqual(ids(filterProjects(changed, { mode: "favorites", projectIds: [] })), ["a"]);
   assert.equal(filterProjects(projects, { mode: "all", projectIds: [] })[0], projects[0]);
+});
+
+test("the shelf follows the sidebar: visible projects only, favorites first", () => {
+  const ids = value => value.map(project => project.id);
+  assert.deepEqual(ids(shelfOf(projects, { mode: "all", projectIds: [] })), ["b", "a", "c"]);
+  assert.deepEqual(ids(shelfOf(projects, { mode: "favorites", projectIds: [] })), ["b"]);
+  assert.deepEqual(ids(shelfOf(projects, { mode: "selected", projectIds: ["c", "b"] })), ["b", "c"]);
+  assert.deepEqual(shelfOf(projects, { mode: "selected", projectIds: [] }), []);
 });
 
 test("old or malformed views default to all and stale/duplicate project IDs are removed", () => {

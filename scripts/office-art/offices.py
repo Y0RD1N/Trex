@@ -5,11 +5,13 @@ Los anchos minimos estan tambien en `src/office/rooms.ts` y una prueba comprueba
 """
 import numpy as np
 
+import nooks
 from bodies import WOOD, WOOD_D, WOOD_L
 from canvas import ROOM
 from font import write
-from furniture import (boards, boxes, brick, bulbs, cactus, copier, deco, diamonds, dots, frame, kanban, lamp_floor, mix, pane, pot, puff, shelf, slats, spot_claude,
+from furniture import (boards, boxes, brick, bulbs, cactus, copier, deco, diamonds, dots, frame, kanban, mix, pane, pot, puff, shelf, slats, spot_claude,
                        spot_codex, spot_trex, stripes, strip, tiles)
+from nooks import DECK, LOG, SAWDUST, TATAMI, petals, plaid, scales, stars
 
 OFFICE, OFFICE_EXTRA, EXTRA = 78, 12, 14
 SEAT = {"claude": 7, "codex": 4, "trex": 4, "agy": -5}            # esquina de la celda del dinosaurio (60 px)
@@ -45,6 +47,18 @@ THEMES = {
                     ("#b3453d", "#26282c", "#ebe5d3", ["#6b6e73", "#43464b"], tiles("#a03b34", 7), 13), ("#5f8a78", "#26282c", "#ebe5d3", ["#6b6e73", "#43464b"], tiles("#547c6b", 7), 13),
                     ("#d3ccb7", "#4d6c8f", "#26282c", ["#6b6e73", "#43464b"], tiles("#c2bba5", 7), 13)],
                    "#26282c", "#e0a526", ("#3a3f47", "#7b828c", "alta"), ("metal", "metal", "oscura"), "#e0a526", "#e0a526", (0, 2, 1, 2)),
+    "nieve": theme([("#b5794a", "#7d4e30", "#e9c79a", LOG, boards("#9c6540", 8), 14), ("#7fa6c2", "#5b3f2e", "#eaf3f7", LOG, dots("#a9c8da", 8), 14), ("#a8463f", "#5b3a2a", "#f0d9b8", LOG, plaid("#7f2f2b", "#963d37"), 14),
+                    ("#dfe9ee", "#8fb0c4", "#ffffff", LOG, diamonds("#c6d9e3", 12), 14), ("#c99a68", "#7d4e30", "#f0d9b8", LOG, boards("#b78856", 8), 14)],
+                   "#f4f8fa", "#3f6f8f", ("#3f6f8f", "#7fb0cc", "orejero"), ("tronco", "roble", "roble"), "#d9534a", "#7d4e30", (1, 2, 2, 2)),
+    "espacio": theme([("#dfe5ec", "#7f92ac", "#5fd0e0", DECK, tiles("#cdd5df", 12), 13), ("#232b4a", "#161c33", "#5fd0e0", DECK, stars("#8fa6e0", "#5f74b0"), 12), ("#c7ccd6", "#e2733c", "#ffffff", DECK, tiles("#b6bdc9", 12), 13),
+                      ("#4a3f78", "#2c2650", "#b9a5ff", DECK, stars("#8f7fd0", "#6b5ea8"), 13), ("#dfe5ec", "#7f92ac", "#5fd0e0", DECK, tiles("#cdd5df", 12), 13)],
+                     "#5b6a80", "#5fd0e0", ("#e2733c", "#f7a87a", "alta"), ("metal",) * 3, "#5fd0e0", "#aeb9c8", (3, 0, 1, 1)),
+    "circo": theme([("#f3e6c8", "#c8343c", "#f2c14e", SAWDUST, stripes("#d9484a", 6), 13), ("#2f4fa0", "#1f3470", "#f2c14e", SAWDUST, stars("#f2d27a", "#8fa6e0"), 13), ("#f2c14e", "#c8343c", "#fff3d4", SAWDUST, stripes("#e9ae33", 6), 13),
+                    ("#2f8f8a", "#1d5c5a", "#f2c14e", SAWDUST, dots("#5fb8b0", 8), 13), ("#f6ecd4", "#2f4fa0", "#f2c14e", SAWDUST, stripes("#e9d8b4", 8), 13)],
+                   "#c8343c", "#f2c14e", ("#2f8f8a", "#7fd0c8", "pelota"), ("roble", "caballetes", "roble"), "#f2c14e", "#c8343c", (2, 1, 0, 2)),
+    "papel": theme([("#efe6cc", "#2e2a28", "#2e2a28", TATAMI, tiles("#cdbf98", 11), 11), ("#2f3f5c", "#1d2638", "#d9c7a0", TATAMI, scales("#43567a"), 13), ("#a9b48a", "#5c6844", "#efe6cc", TATAMI, slats("#98a478", 4), 13),
+                    ("#e8b9b0", "#8c4a48", "#fff3ea", TATAMI, petals("#fbe3dc"), 13), ("#e6d9b8", "#4a3b30", "#2e2a28", TATAMI, slats("#d8c9a2", 6), 13)],
+                   "#2e2a28", "#d9483c", ("#5c6844", "#8f9c6c", "madera"), ("tronco", "oscura", "oscura"), "#d9483c", "#3a302a", (0, 2, 2, 2)),
     "general": theme([("#d9b67a", "#a5764a", "#f3dcae", ["#a39a86", "#6d6656"], boards("#cfaa6c", 9), 16), ("#8fa7a0", "#5f7770", "#c9dbd2", ["#a39a86", "#6d6656"], boards("#859d96", 9), 16),
                       ("#d9b67a", "#a5764a", "#f3dcae", ["#a39a86", "#6d6656"], boards("#cfaa6c", 9), 16), ("#b7c79c", "#7f9468", "#e8f0d8", ["#a39a86", "#6d6656"], boards("#abbb90", 9), 16),
                       ("#cbbf9f", "#94815c", "#efe5c9", ["#a39a86", "#6d6656"], boards("#c0b393", 9), 16)],
@@ -625,11 +639,10 @@ def mail(r):
                 if (i * 3 + j * 5) % 4:
                     s.rect(a, b + 3 + (i + j) % 2, 5, 3 - (i + j) % 2, ["#fff3c4", "#ffffff", "#9fd8cf", "#f7a8bd"][(i + j * 2) % 4], ROOM)
         s.box(3, f - 13, 44, 3, "#b98250", "#dba970"); s.box(6, f - 10, 3, 10, WOOD_D); s.box(41, f - 10, 3, 10, WOOD_D)
-        boxes(s, 0, f, ((12, 0, 13, 8), (27, 0, 11, 9), (52, 0, 16, 13), (55, 13, 11, 9), (69, 0, 12, 9)))
+        boxes(s, 0, f, ((12, 0, 13, 8), (27, 0, 11, 9), (52, 0, 16, 13), (55, 13, 11, 9), (69, 0, 12, 9), (84, 0, 6, 6)))
         s.box(20, f - 18, 10, 5, "#c39a66", "#e0bd8c"); s.rect(24, f - 18, 2, 5, "#e2574c", ROOM)
         pane(s, 54, 12, 22, 14, "#e6f2ea", cols=2)
-        r.lamp(24, 1, "#e2574c", 13, 50); r.lamp(66, 1, "#e2574c", 11, 46)
-        lamp_floor(r, 91)
+        r.lamp(24, 1, "#e2574c", 13, 50); r.lamp(66, 1, "#e2574c", 11, 52)
 
 
 # nombre: (dibujo, ancho minimo). Los de `mail` miden lo que la planta baja.
@@ -637,5 +650,5 @@ NOOKS = {"nursery": (nursery, 44), "tank": (tank, 70), "board": (board, 40), "se
          "coffee": (coffee, 46), "ladder": (ladder, 38), "booth": (booth, 30), "copies": (copies, 33),
          "reading": (reading, 46), "drawing": (drawing, 37), "photos": (photos, 33), "figures": (figures, 41),
          "aquarium": (aquarium, 44), "surf": (surf, 36), "juice": (juice, 46), "hammock": (hammock, 44),
-         "studio": (studio, 48), "vending": (vending, 35), "train": (train, 45), "gate": (gate, 37)}
+         "studio": (studio, 48), "vending": (vending, 35), "train": (train, 45), "gate": (gate, 37), **nooks.NOOKS}
 FREE, FREE_EXTRA, MEETING, MAIL = 58, 18, 113, 104

@@ -15,6 +15,8 @@ from PIL import Image
 
 import campus
 import font
+import leisure
+import nooks
 import offices
 import outside
 import rooms
@@ -138,10 +140,15 @@ def shared_of(style):
         | {f"wall-{style}": (shine(side, t, box=(0, 0, 3, h)), 0, 0)}
 
 
-def nook(name):
-    draw, w = offices.NOOKS[name]
-    s = room(draw, w + offices.EXTRA, 54)
-    return lambda t: {name + end: (shine(s, t, bool(end), (0, 0, w + offices.EXTRA, 54)), 0, 0) for end in ("", "-dark")}
+def nook(name, draw, w):
+    s = room(draw, w, 54)
+    return lambda t: {name + end: (shine(s, t, bool(end), (0, 0, w, 54)), 0, 0) for end in ("", "-dark")}
+
+
+def alone(name, draw, w):
+    """Una sala de la planta baja que siempre esta encendida."""
+    s = room(draw, w, 64)
+    return lambda t: {name: (shine(s, t, box=(0, 0, w, 64)), 0, 0)}
 
 
 def ground_floor():
@@ -192,14 +199,14 @@ def disc(t):
 
 
 # Cada encargo dibuja una vez y se ilumina con todas las luces.
-JOBS = [(offices_of, style, who) for style in offices.THEMES for who in offices.LOOKS] + [(shared_of, style) for style in offices.THEMES] + [(nook, name) for name in offices.NOOKS] + [
+JOBS = [(offices_of, style, who) for style in offices.THEMES for who in offices.LOOKS] + [(shared_of, style) for style in offices.THEMES] + [(nook, name, draw, w + offices.EXTRA) for name, (draw, w) in offices.NOOKS.items()] + [(nook, name, draw, leisure.WIDTH) for name, draw in leisure.ROOMS.items()] + [
     (whole, "arcade", rooms.arcade, rooms.ROOMS["juegos"], "dark"), (whole, "greenhouse", rooms.greenhouse, rooms.ROOMS["jardin"], "dark"), (whole, "servers", rooms.servers, rooms.ROOMS["servidores"], "dark"),
     (whole, "shaft", rooms.shaft, rooms.ROOMS["hueco"], "hueco"), (whole, "shaft-low", rooms.shaft, rooms.ROOMS["hueco-bajo"], "hueco-bajo"),
     (whole, "slab", rooms.slab, (0, 100, 22, 108), 0, 22, 100), (whole, "facade", campus.facade, (0, 100, 10, 102)), (whole, "exit", campus.exit_, (0, 100, 5, 136)), (whole, "tunnel", campus.tunnel, (0, 28, 40, 78)),
     (whole, "hills", outside.far, (0, 100, W, 187), 175), (whole, "city", outside.city, (0, outside.STREET - 182, W, outside.STREET)), (whole, "ground", outside.ground, (0, outside.STREET, W, H)),
     (trimmed, "house", campus.house, campus.OX, campus.OY), (trimmed, "cave", campus.cave, campus.OX, 20 - campus.FLOOR[-1]), (trimmed, "bridge", campus.bridge, campus.OX, campus.OY), (trimmed, "porch", campus.porch, 40, 200),
     (trimmed, "basement", campus.basement, -campus.UNDER, 20 - campus.FLOOR[-1]), (trimmed, "roof", campus.roof, 10, campus.TOP), (trimmed, "garden", campus.garden, 10, campus.TOP), (trimmed, "terrace", campus.terrace, 10, campus.TOP),
-    (trimmed, "lamp", outside.lamp_post, 100, 200, 100, 200), (trimmed, "bench", outside.bench, 100, outside.STREET, 100), (whole, "mail", None), (ground_floor,), (volcano,), (halo,), (disc,)] + [
+    (trimmed, "lamp", outside.lamp_post, 100, 200, 100, 200), (trimmed, "bench", outside.bench, 100, outside.STREET, 100), (alone, "mail", offices.mail, offices.MAIL), (alone, "lounge", nooks.lounge, offices.FREE + offices.FREE_EXTRA), (ground_floor,), (volcano,), (halo,), (disc,)] + [
     (trimmed, name, draw, 100, 200, 100, 200, *size) for name, (draw, *size) in PLANTS.items()]
 
 
@@ -208,9 +215,6 @@ def make(job):
     kind, *args = job
     if kind in (halo, disc):
         lit = kind
-    elif args[:1] == ["mail"]:
-        s = room(offices.mail, offices.MAIL, 64)
-        lit = lambda t: {"mail": (shine(s, t, box=(0, 0, offices.MAIL, 64)), 0, 0)}
     elif args[-1:] == ["dark"]:
         lit = kind(*args[:-1], dark=True)
     else:

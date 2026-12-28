@@ -1,3 +1,4 @@
+import { projectSections } from "./sidebarGroups";
 import type { Project } from "./types";
 
 /** La visibilidad solo afecta a la navegación; las sesiones siguen abiertas. */
@@ -16,6 +17,10 @@ export function filterProjects(projects: readonly Project[], filter: ProjectFilt
   const selected = new Set(filter.projectIds);
   return projects.filter(project => filter.mode === "all" || (filter.mode === "favorites" ? project.favorite : selected.has(project.id)));
 }
+
+/** Los proyectos a la vista, en el orden en que los enseña la barra lateral: primero los favoritos. */
+export const shelfOf = (projects: readonly Project[], filter: ProjectFilter): Project[] =>
+  projectSections(filterProjects(projects, filter)).flatMap(section => section.projects);
 
 /** Un proyecto añadido explícitamente debe ser accesible en la vista actual. */
 export function includeAddedProject(filter: ProjectFilter, projectId: string): ProjectFilter {

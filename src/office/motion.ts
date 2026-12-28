@@ -168,8 +168,9 @@ export class Traffic {
     if (!office || !room) return;
     const door = this.doorstep(room);
     if (walker.loaded && walker.level === door.level && Math.abs(walker.x - door.x) < 1) {
-      const middle = (key: string, shift = 0): Place[] => { const stop = this.room(key); return stop ? [{ x: stop.x + stop.w / 2 + shift, level: stop.level }] : []; };
-      const stops = [...middle(`nook-nursery-${room.level}`), ...middle("garage"), ...middle("servers", 18), ...middle("lobby")];
+      const middle = (stop: Room | undefined, shift = 0): Place[] => stop ? [{ x: stop.x + stop.w / 2 + shift, level: stop.level }] : [];
+      const nursery = this.building.rooms.find(item => item.level === room.level && item.art === "nursery");
+      const stops = [...middle(nursery), ...middle(this.room("garage")), ...middle(this.room("servers"), 18), ...middle(this.room("lobby"))];
       walker.legs = route(walker, stops[office.turn++ % stops.length]);
       return;
     }

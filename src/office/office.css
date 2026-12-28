@@ -13,6 +13,9 @@
 .office-room { position: absolute; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
 .is-near .office-room[aria-pressed="true"] { cursor: default; }
 .office-room:hover:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 2px #fff3d4; }
+/* Una planta recién levantada brilla un momento, para que se vea cuál es. */
+.office-room[data-fresh] { animation: office-fresh 1800ms var(--ease-out) both; }
+@keyframes office-fresh { from { background: #fff3d4b3; box-shadow: inset 0 0 0 3px #fff3d4; } 45% { background: #fff3d433; box-shadow: inset 0 0 0 3px #fff3d4; } to { background: #fff3d400; box-shadow: inset 0 0 0 3px #fff3d400; } }
 .office-room:focus-visible { outline: 3px solid #fff7e2; outline-offset: -3px; box-shadow: inset 0 0 0 5px #16130e; }
 
 /* Etiquetas: siguen a cada dinosaurio y no crecen al acercarse. */
@@ -123,6 +126,6 @@ button.office-pill[aria-pressed="true"] { background: var(--selected); }
   h2.office-pill { display: none; }
   .office-lights { order: 1; margin-inline: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .office-world, .office-tag, .office-world > canvas { transition: none; } .office-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .office-world, .office-tag, .office-world > canvas { transition: none; } .office-card, .office-room[data-fresh] { animation: none; } }
 :root[data-motion="reduced"] :is(.office-world, .office-tag, .office-world > canvas) { transition: none; }
-:root[data-motion="reduced"] .office-card { animation: none; }
+:root[data-motion="reduced"] :is(.office-card, .office-room[data-fresh]) { animation: none; }

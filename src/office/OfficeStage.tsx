@@ -1,5 +1,5 @@
 /** El campus: dos lienzos ampliados, un botón por sala y por planta, y una etiqueta por chat. */
-import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { type Building, type Floor, type OfficeChat, type Placement, type Room, type Spot } from "./building";
 import { skyAt, skyHour, type Light } from "./daylight";
 import { pacing, Traffic } from "./motion";
@@ -45,6 +45,10 @@ const BAR = 56;
 const TAG_HEIGHT = 28;
 /** Lo que tarda en acercarse a un edificio. */
 const FLY_MS = 560;
+/** Lo que brilla una planta recién levantada. */
+const FRESH_MS = 1800;
+/** Los proyectos con planta. */
+const tenants = (building: Building): Set<string> => new Set(building.floors.flatMap(floor => floor.project ? [floor.project.id] : []));
 const WHOLE: Camera = { scale: 1, x: 0, y: 0 };
 
 /** Deja encima la imagen anterior mientras se desvanece: la luz cambia sin saltos. */
@@ -94,6 +98,8 @@ export default function OfficeStage({ ref, building, chats, placement, extras, l
   const scene = useMemo<Scene | null>(() => canvas && sky && { building, chats, spots, extras, world: canvas, sky }, [canvas, sky, building, chats, spots, extras]);
   const latest = useRef(scene); latest.current = scene;
 
+  /** La cámara está sobre una sala o una planta. */
+  const near = useRef(false);
   /** Píxeles de pantalla por píxel del dibujo, con la cámara puesta. */
   const zoom = useRef(2);
 
@@ -114,7 +120,9 @@ export default function OfficeStage({ ref, building, chats, placement, extras, l
         moving.travel(id, old && now ? { ...last, x: last.x + now.x - old.x, level: now.level } : last, spot);
       }
     }
-    moving.park(extras.van, still || document.hidden);
+    // Si lo que cambia es qué proyectos se ven, la furgoneta no va ni viene: nadie ha subido nada.
+    const same = !before || [...tenants(before.building)].sort().join() === [...tenants(building)].sort().join();
+    moving.park(extras.van, still || document.hidden || !same);
     moving.setBabies(still ? [] : [...chats.values()].flatMap(chat => chat.babies.slice(0, 2).map(id => ({ id, agent: chat.agent, room: chat.id }))));
     placed.current = { plan, building, spots, chats };
   }, [building, plan, spots, chats, still, extras.van]);
@@ -167,26 +175,50 @@ export default function OfficeStage({ ref, building, chats, placement, extras, l
     // Con animación, el bucle ya lee la última escena; sin ella hay que repintar en cada cambio.
   }, [painter, fit, still, still ? scene : null]);
 
-  // Al entrar, a la vista queda quien te necesita o el proyecto abierto; al cambiar de vista, el edificio elegido.
+  // Al entrar, a la vista queda quien te necesita o el proyecto abierto; al cambiar de vista, el edificio elegido;
+  // al enseñar un proyecto en la barra lateral, su planta. Si solo cambia la altura, la calle no se mueve del sitio.
   const world = useRef<HTMLDivElement>(null);
-  const seen = useRef<{ fit: Fit; area: Area } | null>(null);
+  const scrolled = useRef({ left: 0, top: 0 });
+  const seen = useRef<{ fit: Fit; area: Area; building: Building } | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   useLayoutEffect(() => {
     const element = scroller.current, last = seen.current;
     if (!fit || !element) return;
-    seen.current = { fit, area };
-    if (last?.area === area) return;
-    const corner = (at: Fit): [number, number] => [at.world.x * at.px - element.scrollLeft, (at.world.y + building.street) * at.px - element.scrollTop];
-    const before = last && corner(last.fit);
-    const room = area === "all" ? building.rooms.find(item => item.key === start) : undefined, box = room ?? areaBox(area, building.street, building.floors[0].y);
-    element.scrollLeft = (fit.world.x + box.x + box.w / 2) * fit.px - element.clientWidth / 2;
-    element.scrollTop = (fit.world.y + box.y + box.h / 2) * fit.px - element.clientHeight / 2;
-    if (!last || !before || still) return;
-    const after = corner(fit), k = last.fit.px / fit.px;
-    const shift = [before[0] + element.scrollLeft - k * fit.world.x * fit.px, before[1] + element.scrollTop - k * (fit.world.y + building.street) * fit.px];
-    if (k !== 1 || before[0] !== after[0] || before[1] !== after[1]) world.current?.animate({ transform: [`translate(${shift[0]}px, ${shift[1]}px) scale(${k})`, "none"] }, { duration: FLY_MS, easing: "cubic-bezier(.3, .7, .2, 1)" });
+    seen.current = { fit, area, building };
+    const residents = last && tenants(last.building);
+    const raised = residents ? building.floors.filter(floor => floor.sign && floor.level > 0 && !residents.has(floor.project!.id)) : [];
+    if (raised.length) setFresh(new Set(raised.map(floor => floor.key)));
+    const entering = last?.area !== area;
+    if (last && !entering && !raised.length && last.building.street === building.street) return;
+    // Con una ficha abierta manda la cámara, que ya sigue a su sala.
+    if (last && !entering && near.current) return;
+    const { left, top } = last ? scrolled.current : { left: 0, top: 0 };
+    const middle = { w: element.clientWidth / 2, h: element.clientHeight / 2 };
+    if (entering || !last) {
+      const room = area === "all" ? building.rooms.find(item => item.key === start) : undefined, box = room ?? areaBox(area, building.street, building.floors[0].y);
+      element.scrollLeft = (fit.world.x + box.x + box.w / 2) * fit.px - middle.w;
+      element.scrollTop = (fit.world.y + box.y + box.h / 2) * fit.px - middle.h;
+    } else {
+      const { px, world: old } = last.fit, floor = raised[raised.length - 1];
+      element.scrollLeft = (fit.world.x + (left + middle.w) / px - old.x) * fit.px - middle.w;
+      element.scrollTop = (fit.world.y + (floor ? floor.y + floor.h / 2 : building.street + (top + middle.h) / px - old.y - last.building.street)) * fit.px - middle.h;
+    }
+    scrolled.current = { left: element.scrollLeft, top: element.scrollTop };
+    if (!last || still) return;
+    // Sale de donde estaba la calle, con el tamaño de antes, y llega a su sitio.
+    const k = last.fit.px / fit.px;
+    const shift = [last.fit.world.x * last.fit.px - left + element.scrollLeft - k * fit.world.x * fit.px,
+      (last.fit.world.y + last.building.street) * last.fit.px - top + element.scrollTop - k * (fit.world.y + building.street) * fit.px];
+    if (k !== 1 || Math.abs(shift[0]) >= 1 || Math.abs(shift[1]) >= 1) world.current?.animate({ transform: [`translate(${shift[0]}px, ${shift[1]}px) scale(${k})`, "none"] }, { duration: FLY_MS, easing: "cubic-bezier(.3, .7, .2, 1)" });
   }, [fit, area, building, start, still]);
+  useEffect(() => {
+    if (!fresh.size) return;
+    const timer = setTimeout(() => setFresh(new Set()), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [fresh]);
 
   const target = focus ? building.rooms.find(room => room.key === focus) ?? building.floors.find(floor => floor.key === focus) : undefined;
+  near.current = !!target;
   const narrow = !!view && view.w < NARROW;
   const camera = useMemo(() => {
     if (!target || !fit || !view || !scroller.current) return WHOLE;
@@ -195,7 +227,7 @@ export default function OfficeStage({ ref, building, chats, placement, extras, l
   }, [target?.key, target?.x, target?.y, fit, view, narrow]);
 
   const button = (place: Room | Floor, name: string | null, onClick: () => void) => fit && name && (
-    <button key={place.key} type="button" className="office-room" data-room={place.key} aria-label={name} aria-pressed={focus === place.key}
+    <button key={place.key} type="button" className="office-room" data-room={place.key} data-fresh={fresh.has(place.key) || undefined} aria-label={name} aria-pressed={focus === place.key}
       style={{ left: (fit.world.x + place.x) * fit.px, top: (fit.world.y + place.y) * fit.px, width: place.w * fit.px, height: place.h * fit.px }} onClick={onClick} />
   );
   // Donde se juntan más de dos, las etiquetas se acortan para no taparse.
@@ -203,7 +235,7 @@ export default function OfficeStage({ ref, building, chats, placement, extras, l
   for (const spot of spots.values()) company.set(spot.room, (company.get(spot.room) ?? 0) + 1);
   const unit = zoom.current = (fit?.px ?? 2) * camera.scale;
   return (
-    <div ref={scroller} tabIndex={-1} className={`office-scroll${target ? " is-near" : ""}`} data-scroll-x={fit?.scrollX || undefined} data-scroll-y={fit?.scrollY || undefined}
+    <div ref={scroller} onScroll={event => { scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} tabIndex={-1} className={`office-scroll${target ? " is-near" : ""}`} data-scroll-x={fit?.scrollX || undefined} data-scroll-y={fit?.scrollY || undefined}
       style={{ background: `linear-gradient(${skyColor(light)} 50%, ${deepColor(light)} 50%)` }}>
       {fit && <div ref={world} className="office-world" data-ready={painter ? "" : undefined}
         style={{ width: fit.world.w * fit.px, height: fit.world.h * fit.px, transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`,

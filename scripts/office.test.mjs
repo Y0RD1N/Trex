@@ -17,6 +17,7 @@ const atlas = JSON.parse(await readFile(new URL("../src/office/art/atlas.json", 
 
 const general = { id: "g", name: "General", general: true };
 const projects = [general, { id: "a", name: "trex" }, { id: "b", name: "nóminas" }, { id: "c", name: "mangi" }];
+const only = (...ids) => projects.filter(project => ids.includes(project.id));
 const chat = (id, extra = {}) => ({ id, project: "a", agent: "claude", title: id, profile: "Claude Code", mood: "idle", activity: null, need: null,
   tasks: { done: 0, total: 0 }, updatedAt: 1000, babies: [], partner: null, ...extra });
 const room = (building, key) => building.rooms.find(item => item.key === key);
@@ -24,22 +25,47 @@ const room = (building, key) => building.rooms.find(item => item.key === key);
 const spotsOf = (building, chats, before) => placeAll(building, chats, before).spots;
 const signs = building => building.floors.map(floor => floor.sign);
 
-test("una planta por proyecto con chats, un despacho por chat y General en la planta baja", () => {
-  const building = buildOffice(projects, [chat("1"), chat("2", { agent: "codex" }), chat("3", { project: "c" }), chat("4", { project: "g" })], "a");
-  assert.deepEqual(signs(building), ["mangi", "trex", "General"], "el primer proyecto, junto al puente");
-  assert.deepEqual(building.floors.map(floor => floor.level), [2, 1, 0]);
+test("una planta por proyecto a la vista, un despacho por chat y General en la planta baja", () => {
+  const building = buildOffice(projects, [chat("1"), chat("2", { agent: "codex" }), chat("3", { project: "c" }), chat("4", { project: "g" })]);
+  assert.deepEqual(signs(building), ["mangi", "nóminas", "trex", "General"], "el primer proyecto, junto al puente");
+  assert.deepEqual(building.floors.map(floor => floor.level), [3, 2, 1, 0]);
   assert.deepEqual([room(building, "2").kind, room(building, "2").agent, room(building, "4").level], ["office", "codex", 0]);
   assert.equal(new Set([...building.rooms, ...building.floors].map(item => item.key)).size, building.rooms.length + building.floors.length, "las claves no se repiten");
 });
 
-test("el proyecto activo tiene planta aunque no haya chats; los demás vacíos no", () => {
-  assert.deepEqual(signs(buildOffice(projects, [], "b")), ["nóminas", "General"]);
-  assert.deepEqual(signs(buildOffice(projects, [], "g")), [null, "General"], "Trex nunca se queda sin plantas");
-  assert.deepEqual(signs(buildOffice([], [], null)), [null, null]);
+test("las plantas son los proyectos de la barra lateral: los mismos, en su orden y con chats o sin ellos", () => {
+  const chats = [chat("1"), chat("2", { project: "b" }), chat("3", { project: "c", mood: "work" })];
+  assert.deepEqual(signs(buildOffice(only("a", "c"), chats)), ["mangi", "trex"].concat(null), "sin General, la planta baja no lleva su nombre");
+  assert.deepEqual(signs(buildOffice([general, projects[3], projects[1]], chats)), ["trex", "mangi", "General"]);
+  assert.deepEqual(signs(buildOffice(only("g", "b"), [])), ["nóminas", "General"], "un proyecto sin chats también tiene planta");
+  assert.ok(!buildOffice(only("g", "a"), chats).rooms.some(item => item.chat === "2" || item.chat === "3" || ["b", "c"].includes(item.project)), "de los que no se ven no queda nada");
+  assert.deepEqual(signs(buildOffice([general], [])), [null, "General"], "Trex nunca se queda sin plantas");
+  assert.deepEqual(signs(buildOffice([], [])), [null, null]);
+  const free = buildOffice(only("g", "b"), []).rooms.filter(item => item.kind === "free").map(item => item.project);
+  assert.deepEqual(free.sort(), ["b", "g"], "y un despacho libre para abrir el primer chat");
+});
+
+test("con General oculto, su despacho es una sala de espera", () => {
+  const ground = building => building.rooms.filter(item => item.level === 0 && item.x >= INSIDE.x + 200).map(item => [item.kind, item.project]);
+  assert.deepEqual(ground(buildOffice(only("a"), [chat("1", { project: "g", mood: "work" })])), [["lounge", null], ["mail", null]]);
+  assert.deepEqual(ground(buildOffice(only("g", "a"), [])), [["free", "g"], ["mail", "g"]]);
+});
+
+test("enseñar u ocultar un proyecto no toca las plantas de los demás", () => {
+  const names = ["trex", "nóminas", "mangi", "skydive", "tienda-web", "api", "blog"], all = names.map(name => ({ id: name, name }));
+  const chats = [chat("1", { project: "trex", mood: "work" }), chat("2", { project: "mangi" })];
+  const natural = all.filter((project, index) => all.findIndex(other => rooms.styleOf(other.name) === rooms.styleOf(project.name)) === index);
+  assert.ok(natural.length >= 4);
+  const looks = list => new Map(buildOffice([general, ...list], chats).floors.map(floor => [floor.key, floor.style]));
+  const whole = looks(natural);
+  for (const hidden of natural) for (const [key, style] of looks(natural.filter(project => project !== hidden))) assert.equal(whole.get(key), style, `${key} sin ${hidden.name}`);
+  // Las claves salen del proyecto: la ficha y la cámara siguen en su planta aunque se añada otra debajo.
+  const low = buildOffice(only("g", "c"), chats).floors[0], high = buildOffice(projects, chats).floors[0];
+  assert.deepEqual([low.key, low.level, high.key, high.level], ["floor-c", 1, "floor-c", 3]);
 });
 
 test("un chat más añade un cuartito, no una planta; solo si no caben los despiertos se levanta otra", () => {
-  const many = (count, extra) => buildOffice(projects, Array.from({ length: count }, (_, index) => chat(`c${index}`, { updatedAt: index, ...extra })), "a");
+  const many = (count, extra) => buildOffice(only("g", "a"), Array.from({ length: count }, (_, index) => chat(`c${index}`, { updatedAt: index, ...extra })));
   const offices = building => building.rooms.filter(item => item.kind === "office").map(item => item.key).sort();
   assert.deepEqual([1, 3, 12].map(count => many(count).floors.length), [2, 2, 2]);
   assert.deepEqual(offices(many(12)), ["c10", "c11", "c9"], "los que descansan dejan sitio a los cuartitos: despacho, los tres últimos");
@@ -51,11 +77,11 @@ test("un chat más añade un cuartito, no una planta; solo si no caben los despi
 test("General guarda dos despachos en la planta baja y sube a otra si trabajan más", () => {
   const working = count => Array.from({ length: count }, (_, index) => chat(`g${index}`, { project: "g", mood: "work" }));
   const kinds = building => building.rooms.filter(item => item.level === 0 && item.x >= INSIDE.x + 200).map(item => item.kind);
-  assert.deepEqual(kinds(buildOffice(projects, [], "a")), ["free", "mail"]);
-  assert.deepEqual(kinds(buildOffice(projects, working(1), "a")), ["office", "mail"]);
-  assert.deepEqual(kinds(buildOffice(projects, working(2), "a")), ["office", "office"]);
-  assert.deepEqual(kinds(buildOffice(projects, [chat("p", { project: "g", mood: "work", partner: "codex" })], "a")), ["meeting", "free"]);
-  assert.deepEqual(signs(buildOffice(projects, working(4), "a")), ["General", "trex", "General"]);
+  assert.deepEqual(kinds(buildOffice(only("g", "a"), [])), ["free", "mail"]);
+  assert.deepEqual(kinds(buildOffice(only("g", "a"), working(1))), ["office", "mail"]);
+  assert.deepEqual(kinds(buildOffice(only("g", "a"), working(2))), ["office", "office"]);
+  assert.deepEqual(kinds(buildOffice(only("g", "a"), [chat("p", { project: "g", mood: "work", partner: "codex" })])), ["meeting", "free"]);
+  assert.deepEqual(signs(buildOffice(only("g", "a"), working(4))), ["General", "trex", "General"]);
 });
 
 /** Oficinas de todo tipo, siempre las mismas: la suerte sale de una semilla. */
@@ -64,10 +90,10 @@ function* offices(times) {
   const next = top => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % top;
   const names = ["trex", "nóminas", "mangi", "skydive", "tienda-web", "api", "blog", "docs", "facturas"];
   for (let time = 0; time < times; time++) {
-    const all = [general, ...names.slice(0, next(names.length + 1)).map(name => ({ id: name, name }))];
+    const users = names.slice(0, next(names.length + 1)).map(name => ({ id: name, name })), all = users.length && !next(5) ? users : [general, ...users];
     const chats = Array.from({ length: next(26) }, (_, index) => chat(`c${index}`, { project: all[next(all.length)].id, agent: ["claude", "codex", "trex", "agy"][next(4)], mood: ["work", "ask", "done", "idle", "idle", "idle", "off"][next(7)],
       partner: next(6) ? null : "codex", updatedAt: next(1000) }));
-    yield { all, chats, building: buildOffice(all, chats, all[next(all.length)].id) };
+    yield { all, chats, building: buildOffice(all, chats) };
   }
 }
 
@@ -89,7 +115,7 @@ test("con cualquier reparto, las plantas quedan llenas, nada se pisa y cada dibu
     }
     const awake = chats.filter(item => ["work", "ask", "done"].includes(item.mood));
     for (const item of awake) assert.equal(room(building, item.id)?.chat, item.id, "quien está despierto tiene despacho");
-    if (all.length <= 6 && !chats.some(item => item.partner)) {
+    if (!chats.some(item => item.partner)) {
       const art = building.rooms.filter(item => item.kind === "office" || item.kind === "nook").map(item => item.art);
       for (const floor of building.floors) {
         const here = building.rooms.filter(item => item.level === floor.level && item.art).map(item => item.art);
@@ -103,29 +129,44 @@ test("con cualquier reparto, las plantas quedan llenas, nada se pisa y cada dibu
 test("cada proyecto tiene su estilo y lo conserva", () => {
   const styles = building => Object.fromEntries(building.floors.filter(floor => floor.sign).map(floor => [floor.sign, floor.style]));
   const chats = ["a", "b", "c"].map(project => chat(project, { project }));
-  assert.deepEqual(styles(buildOffice(projects, chats, "a")), { trex: "ladrillo", "nóminas": "madera", mangi: "vineta", General: "general" });
-  assert.equal(styles(buildOffice(projects, [chats[2]], "c")).mangi, "vineta");
-  const many = Array.from({ length: 7 }, (_, index) => ({ id: `p${index}`, name: "mismo nombre" }));
-  const seen = buildOffice(many, many.map(item => chat(item.id, { project: item.id })), null).floors.slice(0, -1).map(floor => floor.style);
-  assert.equal(new Set(seen.slice(-5)).size, 5, "los cinco primeros, distintos");
+  assert.deepEqual(styles(buildOffice(projects, chats)), { trex: "ladrillo", "nóminas": "madera", mangi: "vineta", General: "general" });
+  assert.equal(styles(buildOffice(only("c"), [chats[2]])).mangi, "vineta");
+  const count = rooms.STYLES.length, many = Array.from({ length: count * 2 + 2 }, (_, index) => ({ id: `p${index}`, name: "mismo nombre" }));
+  const seen = buildOffice(many, []).floors.slice(0, -1).map(floor => floor.style).reverse();
+  assert.equal(new Set(seen.slice(0, count)).size, count, "mientras hay estilos, no se repite ninguno");
+  assert.equal(new Set(seen.slice(count, count * 2)).size, count);
   for (let index = 1; index < seen.length; index++) assert.notEqual(seen[index], seen[index - 1], "dos plantas seguidas nunca se parecen");
 });
 
+test("cada planta sin chats enseña sus propios cuartos y su sala de recreo", () => {
+  const all = rooms.STYLES.map((style, index) => { let n = 0; while (rooms.STYLES[rooms.styleOf(`p${n}`)] !== style) n++; return { id: `p${index}`, name: `p${n}` }; });
+  const building = buildOffice([general, ...all, { id: "z", name: "remate" }], []);
+  for (const [index, style] of rooms.STYLES.entries()) {
+    const floor = building.floors.find(item => item.key === `floor-p${index}`), here = building.rooms.filter(item => item.level === floor.level && item.kind === "nook").map(item => item.art);
+    assert.equal(floor.style, style);
+    assert.ok(here.includes(rooms.LEISURE[style]), `${style}: ${here}`);
+    assert.ok(here.every(art => art === rooms.LEISURE[style] || art === `meeting-${style}` || art in rooms.NOOKS[style]), `${style}: ${here}`);
+  }
+});
+
 test("la última planta deja terraza si le sobra sitio", () => {
-  const top = (count, extra) => buildOffice(projects, [chat("base"), ...Array.from({ length: count }, (_, index) => chat(`c${index}`, { project: "c", ...extra }))], "a");
+  const top = (count, extra) => buildOffice(only("g", "a", "c"), [chat("base"), ...Array.from({ length: count }, (_, index) => chat(`c${index}`, { project: "c", ...extra }))]);
   assert.deepEqual([1, 2, 5].map(count => top(count).attic), [true, true, true]);
   assert.equal(top(3, { mood: "work" }).attic, false);
-  assert.equal(buildOffice(projects, [chat("sola")], "a").attic, false, "con una sola planta, la azotea entera");
+  assert.equal(buildOffice(only("g", "a"), [chat("sola")]).attic, false, "con una sola planta, la azotea entera");
 });
 
 test("las medidas de las salas son las de los dibujos", async () => {
-  const source = await readFile(new URL("./office-art/offices.py", import.meta.url), "utf8");
+  const source = (await Promise.all(["offices", "nooks", "leisure"].map(name => readFile(new URL(`./office-art/${name}.py`, import.meta.url), "utf8")))).join("\n");
   assert.match(source, new RegExp(`^OFFICE, OFFICE_EXTRA, EXTRA = ${rooms.OFFICE.w}, ${rooms.OFFICE.grow}, ${rooms.NOOK_GROW}`, "m"));
   assert.match(source, new RegExp(`^FREE, FREE_EXTRA, MEETING, MAIL = ${rooms.FREE.w}, ${rooms.FREE.grow}, ${rooms.MEETING.w}, ${rooms.MAIL.w + rooms.MAIL.grow}`, "m"));
   for (const [style, nooks] of Object.entries(rooms.NOOKS)) for (const [name, width] of Object.entries(nooks)) {
     assert.match(source, new RegExp(`"${name}": \\(${name}, ${width}\\)`), `${name}, de ${style}`);
     assert.equal(atlas.pieces[name][2], width + rooms.NOOK_GROW);
   }
+  assert.match(source, new RegExp(`^WIDTH = ${rooms.LEISURE_W}`, "m"));
+  assert.equal(new Set(Object.values(rooms.LEISURE)).size, rooms.STYLES.length, "una sala de recreo por estilo");
+  for (const name of Object.values(rooms.LEISURE)) assert.deepEqual([atlas.pieces[name]?.[2], atlas.pieces[`${name}-dark`]?.[2]], [rooms.LEISURE_W, rooms.LEISURE_W], name);
   for (const name of rooms.RACKS) assert.ok(atlas.pieces[name], name);
   for (const style of [...rooms.STYLES, "general"]) {
     assert.deepEqual([atlas.pieces[`free-${style}`][2], atlas.pieces[`meeting-${style}`][2]], [rooms.FREE.w + rooms.FREE.grow, rooms.MEETING.w]);
@@ -133,17 +174,18 @@ test("las medidas de las salas son las de los dibujos", async () => {
     assert.ok(rooms.SIGNS[style]);
   }
   assert.equal(atlas.pieces.mail[2], rooms.MAIL.w + rooms.MAIL.grow);
+  assert.equal(atlas.pieces.lounge[2], rooms.LOUNGE.w + rooms.LOUNGE.grow);
 });
 
 test("quien trabaja está en su despacho y quien espera, en su planta de la casa", () => {
   const chats = [chat("trabaja", { mood: "work" }), chat("pide", { mood: "ask", agent: "trex" }), chat("acaba", { mood: "done", agent: "agy" }),
     chat("reciente", { updatedAt: 9, agent: "codex" }), chat("lee", { updatedAt: 8 }), chat("corre", { updatedAt: 7, agent: "codex" }), chat("cerrado", { mood: "off", agent: "trex", updatedAt: 99 })];
-  const spots = spotsOf(buildOffice(projects, chats, "a"), chats);
+  const spots = spotsOf(buildOffice(projects, chats), chats);
   assert.deepEqual(["trabaja", "pide", "acaba"].map(id => [spots.get(id).room, spots.get(id).pose]), [["trabaja", "work"], ["pide", "ask"], ["acaba", "done"]]);
   assert.deepEqual(["reciente", "lee", "corre", "cerrado"].map(id => spots.get(id).room), ["canteen", "den-claude", "den-codex", "den-trex"], "al comedor va el último en responder");
   assert.equal(spots.size, chats.length);
   const pair = [chat("uno"), chat("dos", { agent: "trex" })];
-  assert.deepEqual([...spotsOf(buildOffice(projects, pair, "a"), pair).values()].map(spot => spot.room).sort(), ["den-claude", "den-trex"], "con poca gente, cada uno en su planta");
+  assert.deepEqual([...spotsOf(buildOffice(projects, pair), pair).values()].map(spot => spot.room).sort(), ["den-claude", "den-trex"], "con poca gente, cada uno en su planta");
 });
 
 test("los que no caben a la vista se cuentan y nadie comparte asiento", () => {
@@ -159,18 +201,18 @@ test("los que no caben a la vista se cuentan y nadie comparte asiento", () => {
 });
 
 test("quien sigue en la misma sala conserva su asiento", () => {
-  const first = [chat("a1", { updatedAt: 5 })], building = buildOffice(projects, first, "a"), before = spotsOf(building, first);
-  const chats = [chat("a2", { updatedAt: 9 }), ...first], after = spotsOf(buildOffice(projects, chats, "a"), chats, before);
+  const first = [chat("a1", { updatedAt: 5 })], building = buildOffice(projects, first), before = spotsOf(building, first);
+  const chats = [chat("a2", { updatedAt: 9 }), ...first], after = spotsOf(buildOffice(projects, chats), chats, before);
   assert.deepEqual([after.get("a1").seat, after.get("a2").seat], [0, 1]);
   assert.deepEqual([...spotsOf(building, chats).entries()].map(([id, spot]) => [id, spot.seat]).sort(), [["a1", 1], ["a2", 0]], "sin memoria, el más reciente elige primero");
 });
 
 test("un chat de dos asistentes tiene sala de reuniones y el segundo solo está mientras hay trabajo", () => {
   const working = [chat("pareja", { mood: "work", partner: "codex" })], resting = [chat("pareja", { partner: "codex" })];
-  const building = buildOffice(projects, working, "a"), spots = spotsOf(building, working);
+  const building = buildOffice(projects, working), spots = spotsOf(building, working);
   assert.equal(room(building, "pareja").kind, "meeting");
   assert.deepEqual([spots.get("pareja").room, spots.get(partnerId("pareja")).room, spots.get(partnerId("pareja")).agent], ["pareja", "pareja", "codex"]);
-  assert.deepEqual([...spotsOf(buildOffice(projects, resting, "a"), resting).keys()], ["pareja"]);
+  assert.deepEqual([...spotsOf(buildOffice(projects, resting), resting).keys()], ["pareja"]);
 });
 
 test("cada dibujo que pide la vista existe", () => {
@@ -277,7 +319,7 @@ test("de casa al despacho se cruza el puente, y desde la cueva, la galería", ()
 
 test("quien recibe trabajo llega andando a su despacho y puede cambiar de idea", () => {
   const working = [chat("1", { mood: "work", project: "b" }), chat("2")], resting = [chat("1", { project: "b" }), chat("2")];
-  const building = buildOffice(projects, working, "a"), traffic = new Traffic(building);
+  const building = buildOffice(projects, working), traffic = new Traffic(building);
   const desk = spotsOf(building, working).get("1"), den = spotsOf(building, resting).get("1");
   assert.equal(traffic.travel("1", den, desk), true);
   const path = follow(traffic, "1");
@@ -292,14 +334,14 @@ test("quien recibe trabajo llega andando a su despacho y puede cambiar de idea",
 });
 
 test("se anda por el suelo: los pies siempre están en una planta, la escalera o el ascensor", () => {
-  const chats = [chat("1", { mood: "work", project: "c" }), chat("2", { project: "b" })], building = buildOffice(projects, chats, "a"), traffic = new Traffic(building);
+  const chats = [chat("1", { mood: "work", project: "c" }), chat("2", { project: "b" })], building = buildOffice(projects, chats), traffic = new Traffic(building);
   const spots = spotsOf(building, chats);
   traffic.travel("1", { ...spots.get("2"), x: 60, level: 3, room: denOf("agy") }, spots.get("1"));
   for (const { x, level, feet } of follow(traffic, "1")) if (feet !== feetOf(level, building.street)) assert.ok(x > 165 && x < 185 || Math.abs(x - 254) < 1, `flota en x ${x}`);
 });
 
 test("el ascensor lleva a uno cada vez y nadie se queda atascado", () => {
-  const chats = Array.from({ length: 9 }, (_, index) => chat(`c${index}`, { mood: "work", project: "b" })), building = buildOffice(projects, chats, "a"), traffic = new Traffic(building);
+  const chats = Array.from({ length: 9 }, (_, index) => chat(`c${index}`, { mood: "work", project: "b" })), building = buildOffice(projects, chats), traffic = new Traffic(building);
   const desks = spotsOf(building, chats), target = { ...desks.get("c0"), agent: "codex", room: denOf("codex"), level: 2, x: 20 };
   for (const item of chats.slice(0, 8)) assert.equal(traffic.travel(item.id, desks.get(item.id), target), true);
   assert.equal(traffic.travel("c8", desks.get("c8"), target), false, "con demasiada gente, aparece ya allí");
@@ -312,7 +354,7 @@ test("el ascensor lleva a uno cada vez y nadie se queda atascado", () => {
 
 test("levantar una planta no borra a quien va de camino, salvo que su planta sea ya otra", () => {
   const before = [chat("1", { mood: "work" })], after = [chat("1", { mood: "work" }), ...["b", "c"].flatMap(project => [chat(project, { project })])];
-  const small = buildOffice(projects, before, "a"), tall = buildOffice(projects, after, "a"), traffic = new Traffic(small);
+  const small = buildOffice(only("g", "a"), before), tall = buildOffice(projects, after), traffic = new Traffic(small);
   const den = { ...spotsOf(small, [chat("1")]).get("1") }, desk = spotsOf(small, before).get("1");
   traffic.travel("1", den, desk);
   run(traffic, 1);
@@ -321,7 +363,7 @@ test("levantar una planta no borra a quien va de camino, salvo que su planta sea
   assert.equal(traffic.walkers[0].feet, feetOf(traffic.walkers[0].level, tall.street));
   const other = new Traffic(tall), spots = spotsOf(tall, after);
   other.travel("x", { ...desk, level: 2, x: 500 }, { ...desk, level: 2, x: 300 });
-  other.rebuild(buildOffice(projects, [after[0], after[2]], "a"));
+  other.rebuild(buildOffice(only("g", "a", "c"), after));
   assert.equal(other.walkers.length, 0);
   assert.ok(spots.has("1"));
   other.travel("ido", desk, den);
@@ -330,7 +372,7 @@ test("levantar una planta no borra a quien va de camino, salvo que su planta sea
 });
 
 test("las crías van y vienen, y se van cuando acaba su encargo", () => {
-  const chats = [chat("1", { mood: "work" })], building = buildOffice(projects, chats, "a"), traffic = new Traffic(building);
+  const chats = [chat("1", { mood: "work" })], building = buildOffice(projects, chats), traffic = new Traffic(building);
   traffic.setBabies([{ id: "k", agent: "claude", room: "1" }]);
   const loads = new Set(), levels = new Set();
   for (let time = 0; time < 200; time += .07) { traffic.step(.07); loads.add(traffic.walkers[0].loaded); levels.add(traffic.walkers[0].level); }
@@ -342,7 +384,7 @@ test("las crías van y vienen, y se van cuando acaba su encargo", () => {
 });
 
 test("la furgoneta espera junto a la puerta y se va por el túnel al subir los cambios", () => {
-  const building = buildOffice(projects, [chat("1")], "a"), traffic = new Traffic(building), garage = room(building, "garage"), [, , w, h, dx, dy] = atlas.pieces.van;
+  const building = buildOffice(projects, [chat("1")]), traffic = new Traffic(building), garage = room(building, "garage"), [, , w, h, dx, dy] = atlas.pieces.van;
   assert.equal(garage.x + garage.w, INSIDE.x + INSIDE.w, "el garaje llega al muro de la calle");
   assert.ok(dx > 0 && dx + w <= garage.w && dy + h <= garage.h, "cabe aparcada");
   assert.equal(atlas.pieces.basement[2] + atlas.pieces.basement[4], WIDTH, "el sótano no asoma por fuera del edificio");
@@ -362,7 +404,7 @@ test("la furgoneta espera junto a la puerta y se va por el túnel al subir los c
 });
 
 test("una cápsula va de un despacho a otro, y al correo si el chat no tiene", () => {
-  const chats = [chat("1"), chat("2", { project: "b" })], building = buildOffice(projects, chats, "a"), traffic = new Traffic(building);
+  const chats = [chat("1"), chat("2", { project: "b" })], building = buildOffice(projects, chats), traffic = new Traffic(building);
   assert.equal(traffic.send("m", "1", "2"), true);
   assert.equal(traffic.send("m", "1", "2"), false, "el mismo mensaje no sale dos veces");
   const [capsule] = traffic.capsules, last = capsule.points.at(-1), target = room(building, "2");
@@ -407,7 +449,7 @@ test("la vista de un edificio lo acerca y lo enseña a lo ancho", () => {
 });
 
 test("la cámara centra la sala o la planta sin enseñar lo que hay fuera del dibujo", () => {
-  const view = { w: 1200, h: 800 }, building = buildOffice(projects, [chat("1")], "a"), fit = fitStage(view, building.street, 1);
+  const view = { w: 1200, h: 800 }, building = buildOffice(projects, [chat("1")]), fit = fitStage(view, building.street, 1);
   for (const item of [...building.rooms, ...building.floors]) {
     const camera = zoomOn(item, fit, view, { left: 0, top: 0 }, { top: 56, right: 340, bottom: 0 });
     assert.ok(camera.scale >= 1 && camera.scale <= 3);
