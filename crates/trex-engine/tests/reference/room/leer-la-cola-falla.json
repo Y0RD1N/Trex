@@ -1,0 +1,165 @@
+{
+  "name": "leer-la-cola-falla",
+  "description": "La cola no se puede seguir leyendo: la conversación no se puede revisar, o nadie confirma el envío.",
+  "saved": { "phase": "paused", "error": "Sala detenida. Revisa el historial antes de reanudar." },
+  "queues": {
+    "t-room-1-planner": { "messages": [{ "id": "q1", "text": "Primera", "images": [], "previews": [], "createdAt": 1700000000000 }], "receipt": null, "outbox": [] }
+  },
+  "members": { "planner": { "answers": { "recover": [{ "error": "El turno anterior sigue abierto." }, null], "send": false } } },
+  "backend": { "message_queue_remove": { "error": "El mensaje ya se está leyendo." } },
+  "steps": [
+    { "show": true },
+    { "do": "request", "action": { "do": "continueQueue", "role": "planner" } },
+    { "do": "request", "action": { "do": "continueQueue", "role": "planner" } },
+    { "advance": 60 },
+    { "do": "request", "action": { "do": "cancelMessage", "role": "planner", "id": "q1" } }
+  ],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-room-1-planner" }], ["message_queue_list", { "queueId": "t-room-1-executor" }]],
+      "members": [
+        [
+          "planner",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Planificador · Claude 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-planner",
+            "queueId": "t-room-1-planner",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "conversationId": null,
+            "model": "opus",
+            "effort": "high",
+            "fast": null,
+            "mode": "plan",
+            "planningOnly": true
+          }
+        ],
+        [
+          "executor",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Ejecutor · Codex 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-executor",
+            "queueId": "t-room-1-executor",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "args": "",
+            "shell": "bash",
+            "env": { "CODEX_HOME": "/srv/codex" },
+            "conversationId": null,
+            "model": "gpt-5",
+            "fast": null,
+            "mode": "auto"
+          }
+        ],
+        ["planner", "show"],
+        ["executor", "show"]
+      ],
+      "events": ["running", "running"],
+      "saved": {
+        "id": "room-1",
+        "active": "planner",
+        "phase": "paused",
+        "cycle": 0,
+        "order": [],
+        "error": "Sala detenida. Revisa el historial antes de reanudar.",
+        "planner": {
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "opus",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+          },
+          "conversationId": null,
+          "mode": "plan"
+        },
+        "executor": {
+          "agent": {
+            "profileId": "codex-1",
+            "profileName": "Codex 1",
+            "provider": "codex",
+            "model": "gpt-5",
+            "launch": {
+              "profileId": "codex-1",
+              "profileName": "Codex 1",
+              "command": "codex",
+              "args": "",
+              "shell": "bash",
+              "launchMode": "arg",
+              "env": { "CODEX_HOME": "/srv/codex" }
+            }
+          },
+          "conversationId": null,
+          "mode": "auto"
+        }
+      },
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "modelChoice": "opus",
+        "effort": "high",
+        "effortChoice": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [
+          { "name": "plan", "description": "Planear y ejecutar con los dos agentes", "hint": "[tarea]" },
+          { "name": "planificar", "description": "Inicia una nueva planificación compartida", "hint": "[tarea]" }
+        ],
+        "agents": [{ "name": "planner", "description": "Planificador · Claude 1" }, { "name": "executor", "description": "Ejecutor · Codex 1" }],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "queue": {
+        "messages": [{ "id": "planner::q1", "text": "Primera", "images": [], "previews": [], "createdAt": 1700000000000 }],
+        "outbox": [],
+        "ready": true
+      },
+      "view": {
+        "working": false,
+        "planIntent": false,
+        "locked": false,
+        "busy": false,
+        "queued": true,
+        "sendReasons": {
+          "planner": "Revisa y reanuda la sala antes de enviar un mensaje directamente.",
+          "executor": "Revisa y reanuda la sala antes de enviar un mensaje directamente."
+        },
+        "commandReason": "Revisa y resuelve los turnos y mensajes pendientes antes de ejecutar este comando en la sala."
+      }
+    },
+    {
+      "members": [["planner", "recover"]],
+      "said": ["El turno anterior sigue abierto."],
+      "saved": { "error": "Leyendo la cola por indicación tuya. Revisa el resultado antes de reanudar el ciclo." }
+    },
+    {
+      "calls": [["message_queue_read", { "queueId": "t-room-1-planner", "duringTurn": false, "includeAuto": false }]],
+      "members": [["planner", "recover"], ["planner", "deliverQueued"]],
+      "queue": {
+        "messages": [],
+        "receipt": { "id": "room-receipt", "messages": [{ "id": "planner::q1", "text": "Primera", "images": [], "previews": [], "createdAt": 1700000000000 }] }
+      }
+    },
+    {},
+    { "calls": [["message_queue_remove", { "queueId": "t-room-1-planner", "messageId": "q1" }]], "said": ["El mensaje ya se está leyendo."] }
+  ]
+}

@@ -74,6 +74,20 @@ export function uploadFile(file: Blob, name: string, progress?: (fraction: numbe
   });
 }
 
+/** Con qué clave se suscribe este móvil a los avisos y a qué dirección se le mandan ahora, si los pidió. */
+export type PhoneNotices = { key: string; endpoint: string | null };
+
+/** `value` nulo los apaga; sin él, se pregunta. `greet`: el equipo manda uno ahora mismo para ver que llegan. */
+export async function phoneNotices(value?: PushSubscription | null, greet = false): Promise<PhoneNotices> {
+  const response = await fetch("/api/notices", {
+    method: value === undefined ? "GET" : value ? "POST" : "DELETE", headers: { ...authHeaders(), ...(value ? { "content-type": "application/json" } : {}) },
+    ...(value ? { body: JSON.stringify({ subscription: value.toJSON(), greet }) } : {}), credentials: "omit", cache: "no-store",
+  });
+  const body = await response.json().catch(() => ({})) as Partial<PhoneNotices> & { error?: string };
+  if (!response.ok) throw new Error(body.error ?? "El equipo no pudo cambiar los avisos.");
+  return { key: body.key ?? "", endpoint: body.endpoint ?? null };
+}
+
 const icons = new Map<string, Promise<string | null>>();
 
 /** Logo del proyecto (el de la barra lateral del PC); null si no tiene. Se pide una vez. */
@@ -103,6 +117,8 @@ export class RemoteClient {
 
   constructor(private events: ClientEvents) {
     document.addEventListener("visibilitychange", () => {
+      // Con la app a la vista no hace falta avisar; el equipo no puede saberlo de otra manera.
+      this.send({ type: "hidden", hidden: document.hidden });
       // Al volver a la app no se espera al siguiente reintento.
       if (!document.hidden && !this.stopped && this.state === "offline") this.connect();
     });
@@ -171,6 +187,7 @@ export class RemoteClient {
         this.setState("online", null);
         this.events.ready(message as never);
         if (this.watching) this.send({ type: "watch", session: this.watching });
+        if (document.hidden) this.send({ type: "hidden", hidden: true });
         this.startPing();
         break;
       case "denied":

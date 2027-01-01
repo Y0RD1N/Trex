@@ -2,7 +2,7 @@
  * Página de la esfera de voz (`orb.html`), en su propia ventana transparente.
  *
  * Rust la enseña con `orb://show` y le manda unos 30 `orb://frame` por segundo mientras
- * dura la conversación (ver `src-tauri/src/voice_orb.rs`). Solo se dibuja entre que
+ * dura la conversación (ver `crates/trex-voice/src/orb.rs`). Solo se dibuja entre que
  * aparece y que termina de despedirse: oculta, no hay bucle de animación.
  */
 import { invoke } from "@tauri-apps/api/core";

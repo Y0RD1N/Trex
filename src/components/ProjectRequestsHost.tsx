@@ -10,6 +10,9 @@
  * los chats que ya arrancaron, guarda la respuesta final de los que terminaron y empieza las que
  * están en cola. Montado solo con la función encendida; al desmontarse, los procesos se cierran y lo
  * que estaba a medias vuelve a la cola la próxima vez (`project_requests_recover`).
+ *
+ * Con los chats en el servidor de este equipo contesta siempre él, esté o no abierta la ventana
+ * (`trex-engine/src/chats/errands.rs`): aquí solo se lee el diario.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatSession, ChatSessionOptions } from "../hooks/chatSession";
@@ -19,6 +22,7 @@ import { useTrexChat } from "../hooks/useTrexChat";
 import { useCoordination } from "../hooks/useCoordination";
 import { sanitizeHandoffText } from "../handoff";
 import { formatError } from "../api";
+import { serverStatus } from "../engine";
 import { launchForProfile, profilesForInstallation } from "../profiles";
 import { codexChatSupported } from "../codexChat";
 import {
@@ -79,6 +83,9 @@ function ClaudeRuntime(props: RuntimeProps) { return <Publish {...props} session
 function CodexRuntime(props: RuntimeProps) { return <Publish {...props} session={useCodexChat(props.options)} />; }
 function TrexRuntime(props: RuntimeProps) { return <Publish {...props} session={useTrexChat(props.options)} />; }
 const RUNTIMES = { claude: ClaudeRuntime, codex: CodexRuntime, trex: TrexRuntime };
+
+/** Contesta el servidor, o está a punto de poder. */
+const answersServer = (): boolean => ["on", "starting"].includes(serverStatus().state);
 
 const noop = (): void => undefined;
 
@@ -239,7 +246,7 @@ function ProjectRequestsHost({ settings, projects, trexInstalled, onOrphan, onPr
         watchChanges(snapshot);
         for (const runner of [...runnersMap.values()]) await advance(runner, snapshot);
         for (const request of snapshot.filter(entry => entry.status === "queued").sort((a, b) => a.createdAt - b.createdAt)) {
-          if (cancelled || runnersMap.size >= MAX_ACTIVE) break;
+          if (cancelled || answersServer() || runnersMap.size >= MAX_ACTIVE) break;
           await start(request);
         }
       } catch (error) {
@@ -250,7 +257,7 @@ function ProjectRequestsHost({ settings, projects, trexInstalled, onOrphan, onPr
     let timer: number | undefined;
     const changes = !recoveredChanges;
     recoveredChanges = true;
-    void projectRequestsRecover(changes).catch(() => undefined).finally(() => {
+    void (answersServer() ? Promise.resolve() : projectRequestsRecover(changes)).catch(() => undefined).finally(() => {
       if (cancelled) return;
       void tick();
       timer = window.setInterval(() => void tick(), TICK_MS);

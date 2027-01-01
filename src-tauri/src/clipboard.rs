@@ -3,6 +3,11 @@ use serde::Serialize;
 use std::hash::{Hash, Hasher};
 use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use trex_core::attachments::ImageData;
+use trex_core::Core;
+
+/// Lado más largo de una captura antes de enviarla a la ventana.
+const IMAGE_MAX_EDGE: u32 = 1920;
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -76,7 +81,7 @@ pub async fn write_clipboard(app: AppHandle, text: String) -> Result<(), String>
 #[tauri::command]
 pub async fn paste_clipboard_image(
     app: AppHandle,
-    state: tauri::State<'_, crate::pty::PtyState>,
+    core: tauri::State<'_, Core>,
     id: String,
     provider: String,
     fingerprint: String,
@@ -84,12 +89,41 @@ pub async fn paste_clipboard_image(
     if !["claude", "codex"].contains(&provider.as_str()) {
         return Err("Las imágenes necesitan una sesión de Claude Code o Codex.".into());
     }
-    let state = state.inner().clone();
+    let core = core.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let image = app.clipboard().read_image().map_err(|_| "La captura ya no está en el portapapeles. Vuelve a copiarla.".to_string())?;
         if image_fingerprint(image.width(),image.height(),image.rgba()) != fingerprint { return Err("La imagen del portapapeles cambió. Vuelve a pegarla para revisar la nueva captura.".into()); }
-        state.write(&id,if cfg!(windows) && provider == "claude" { "\x1bv" } else { "\x16" })
+        core.ptys().write(&id,if cfg!(windows) && provider == "claude" { "\x1bv" } else { "\x16" })
     }).await.map_err(|e| e.to_string())?
+}
+
+/// La captura del portapapeles como PNG para adjuntarla a un chat, reducida si es enorme.
+#[tauri::command]
+pub async fn read_clipboard_image(app: AppHandle) -> Result<Option<ImageData>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(image) = app.clipboard().read_image() else { return Ok(None) };
+        let (width, height) = (image.width(), image.height());
+        if width == 0 || height == 0 || image.rgba().len() > 128 * 1024 * 1024 {
+            return Err("La captura es demasiado grande para adjuntarla.".into());
+        }
+        let rgba = image::RgbaImage::from_raw(width, height, image.rgba().to_vec())
+            .ok_or("No se pudo interpretar la captura.")?;
+        let mut picture = image::DynamicImage::ImageRgba8(rgba);
+        if width.max(height) > IMAGE_MAX_EDGE {
+            picture = picture.resize(IMAGE_MAX_EDGE, IMAGE_MAX_EDGE, image::imageops::FilterType::Lanczos3);
+        }
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| format!("No se pudo preparar la captura: {e}"))?;
+        Ok(Some(ImageData {
+            media_type: "image/png".into(),
+            data: base64::engine::general_purpose::STANDARD.encode(bytes.into_inner()),
+            name: "captura.png".into(),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

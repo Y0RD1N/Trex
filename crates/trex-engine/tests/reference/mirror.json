@@ -1,0 +1,274 @@
+{
+  "patches": [
+    {
+      "state": {
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "sessionId": null,
+        "turnId": null,
+        "turnDiff": null,
+        "model": null,
+        "models": [],
+        "modelChoice": null,
+        "effort": null,
+        "effortChoice": null,
+        "fast": false,
+        "fastChoice": null,
+        "permissionMode": null,
+        "modeChoice": null,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": null,
+        "plan": null,
+        "costUsd": null,
+        "apiUsage": null,
+        "stream": {
+          "messageId": null,
+          "blocks": {}
+        },
+        "queuedAfterInterrupt": null,
+        "historyCount": 0,
+        "process": "ready",
+        "exitCode": null,
+        "stderr": []
+      },
+      "queue": {
+        "snapshot": {
+          "messages": [],
+          "receipt": null
+        },
+        "ready": true,
+        "error": null
+      },
+      "terminals": null,
+      "autoCompactAt": null,
+      "extras": {
+        "modes": null,
+        "setup": null,
+        "usage": null,
+        "supportsCompact": null
+      },
+      "seen": 1
+    },
+    {
+      "state": {
+        "pendingTurns": 1,
+        "pendingMessageIds": [
+          "u0"
+        ],
+        "sessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "items": {
+        "length": 1,
+        "set": [
+          [
+            0,
+            {
+              "kind": "user",
+              "id": "u0",
+              "text": "Hola",
+              "images": 0,
+              "previews": []
+            }
+          ]
+        ]
+      },
+      "seen": 2
+    },
+    {
+      "items": {
+        "length": 2,
+        "set": [
+          [
+            1,
+            {
+              "kind": "text",
+              "id": "a",
+              "messageId": "m",
+              "text": "Bue",
+              "final": false
+            }
+          ]
+        ]
+      },
+      "seen": 3
+    },
+    {
+      "items": {
+        "length": 2,
+        "grow": [
+          [
+            1,
+            "nas"
+          ]
+        ]
+      },
+      "seen": 4
+    },
+    {
+      "state": {
+        "turnUsageBase": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "reasoningTokens": null,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": null,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "items": {
+        "length": 2,
+        "set": [
+          [
+            1,
+            {
+              "kind": "text",
+              "id": "a",
+              "messageId": "m",
+              "text": "Buenas",
+              "final": true
+            }
+          ]
+        ]
+      },
+      "seen": 5
+    },
+    {
+      "gone": [
+        "turnUsageBase"
+      ],
+      "state": {},
+      "seen": 6
+    },
+    {
+      "state": {
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "lastCompletion": {
+          "id": "turn2",
+          "status": "completed",
+          "messageIds": [],
+          "itemIds": []
+        }
+      },
+      "items": {
+        "length": 3,
+        "set": [
+          [
+            2,
+            {
+              "kind": "turn",
+              "id": "turn2",
+              "durationMs": 5000
+            }
+          ]
+        ]
+      },
+      "seen": 7
+    },
+    {
+      "queue": {
+        "snapshot": {
+          "messages": [
+            {
+              "id": "q1",
+              "text": "Luego",
+              "images": [],
+              "previews": [],
+              "createdAt": 5
+            }
+          ],
+          "receipt": null
+        },
+        "ready": true,
+        "error": null
+      },
+      "seen": 8
+    },
+    {
+      "items": {
+        "length": 1
+      },
+      "seen": 9
+    }
+  ],
+  "state": {
+    "items": [
+      {
+        "kind": "user",
+        "id": "u0",
+        "text": "Hola",
+        "images": 0,
+        "previews": []
+      }
+    ],
+    "pendingTurns": 0,
+    "pendingMessageIds": [],
+    "interruptedMessageIds": [],
+    "activeMessageIds": [],
+    "completedTurnIds": [],
+    "lastCompletion": {
+      "id": "turn2",
+      "status": "completed",
+      "messageIds": [],
+      "itemIds": []
+    },
+    "turnItemStart": null,
+    "turnStartedAt": null,
+    "sessionId": "11111111-2222-4333-8444-555555555555",
+    "turnId": null,
+    "turnDiff": null,
+    "model": null,
+    "models": [],
+    "modelChoice": null,
+    "effort": null,
+    "effortChoice": null,
+    "fast": false,
+    "fastChoice": null,
+    "permissionMode": null,
+    "modeChoice": null,
+    "commands": [],
+    "agents": [],
+    "skills": [],
+    "usage": null,
+    "plan": null,
+    "costUsd": null,
+    "apiUsage": null,
+    "stream": {
+      "messageId": null,
+      "blocks": {}
+    },
+    "queuedAfterInterrupt": null,
+    "historyCount": 0,
+    "process": "ready",
+    "exitCode": null,
+    "stderr": []
+  },
+  "queue": {
+    "snapshot": {
+      "messages": [
+        {
+          "id": "q1",
+          "text": "Luego",
+          "images": [],
+          "previews": [],
+          "createdAt": 5
+        }
+      ],
+      "receipt": null
+    },
+    "ready": true,
+    "error": null
+  }
+}

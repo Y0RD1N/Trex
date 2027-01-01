@@ -1,0 +1,487 @@
+{
+  "name": "uso-de-la-cuenta",
+  "description": "Con el comando /usage lee las cuotas al estar listo y tras cada respuesta, sin que el informe llegue al chat.",
+  "steps": [
+    { "show": true },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "antigravity/sesion-1",
+          "update": {
+            "sessionUpdate": "available_commands_update",
+            "availableCommands": [
+              { "name": "usage", "description": "Shows quota and token usage" },
+              { "name": "compress", "description": "Resume la conversación", "input": { "hint": "[qué conservar]" } }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "session/update",
+          "params": {
+            "sessionId": "antigravity/sesion-1",
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "### Session Usage\n- **Session total:** 12,480 tokens (prompt: 9,100, completion: 2,380, thinking: 1,000)\n\n### Quota Limi"
+              }
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "session/update",
+          "params": {
+            "sessionId": "antigravity/sesion-1",
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "ts\n- **Gemini 3.5 Pro**\n  - **Weekly Remaining:** 62.5% remaining (resets Jan 20, 2026, 08:00 UTC)\n  - **5-hour Remaining:** 8% remaining (resets Jan 15, 2026, 14:30 UTC)\n- **Gemini 3.5 Flash**\n  - **Weekly Remaining:** 100% remaining\n"
+              }
+            }
+          }
+        }
+      ]
+    },
+    { "line": { "jsonrpc": "2.0", "id": "${message:1}", "result": { "stopReason": "end_turn" } } },
+    { "do": "refreshUsage" },
+    { "do": "send", "text": "Mientras lee" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "antigravity/sesion-1",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "text",
+              "text": "### Session Usage\n- **Session total:** 12,480 tokens (prompt: 9,100, completion: 2,380, thinking: 1,000)\n\n### Quota Limits\n- **Gemini 3.5 Pro**\n  - **Weekly Remaining:** 62.5% remaining (resets Jan 20, 2026, 08:00 UTC)\n  - **5-hour Remaining:** 8% remaining (resets Jan 15, 2026, 14:30 UTC)\n- **Gemini 3.5 Flash**\n  - **Weekly Remaining:** 100% remaining\n"
+            }
+          }
+        }
+      }
+    },
+    { "line": { "jsonrpc": "2.0", "id": "${message:2}", "result": { "stopReason": "end_turn" } } },
+    { "do": "refreshUsage" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": { "sessionId": "antigravity/sesion-1", "update": { "sessionUpdate": "usage_update", "used": 5000, "size": 1000000 } }
+      }
+    },
+    { "reply": "session/prompt", "result": { "stopReason": "end_turn", "usage": { "totalTokens": 700, "inputTokens": 500, "outputTokens": 200 } } },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "antigravity/sesion-1",
+          "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "Cuotas en otro idioma" } }
+        }
+      }
+    },
+    { "line": { "jsonrpc": "2.0", "id": "${message:4}", "result": { "stopReason": "end_turn" } } },
+    { "do": "refreshUsage" },
+    { "line": { "jsonrpc": "2.0", "id": "${message:5}", "result": { "stopReason": "cancelled" } } },
+    { "do": "refreshUsage" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "antigravity/sesion-1",
+          "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "- **Session total:** data not available yet\n" } }
+        }
+      }
+    },
+    { "line": { "jsonrpc": "2.0", "id": "${message:6}", "result": { "stopReason": "end_turn" } } }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-chat-1" }],
+        ["antigravity_runtime", { "command": "antigravity-acp", "configDir": "" }],
+        [
+          "agent_spawn",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "cwd": "/srv/tienda",
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "profileArgs": null,
+            "flags": [],
+            "shell": "",
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"subagents\":{}},\"clientInfo\":{\"name\":\"trex\",\"title\":\"Trex\",\"version\":\"0.1.0\"}}}"
+          }
+        ],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/new\",\"params\":{\"cwd\":\"/srv/tienda\",\"mcpServers\":[{\"name\":\"trex_inbox\",\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--tasks-only\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--project-requests\"],\"env\":[]}]}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "antigravity/sesion-1",
+        "model": "gemini-3.5-pro",
+        "models": [
+          {
+            "value": "gemini-3.5-pro",
+            "resolvedModel": "gemini-3.5-pro",
+            "displayName": "Gemini 3.5 Pro",
+            "description": "Para trabajo largo en código",
+            "featured": true,
+            "efforts": ["low", "medium", "high"]
+          },
+          {
+            "value": "gemini-3.5-flash",
+            "resolvedModel": "gemini-3.5-flash",
+            "displayName": "Gemini 3.5 Flash",
+            "description": "Más rápido y barato",
+            "featured": true,
+            "efforts": ["low", "medium", "high"]
+          }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "default",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "plan": { "plan": "Google AI Pro", "windows": [], "extra": null, "resetCredits": 0 },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": null }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"/usage\"}]}}"
+          }
+        ]
+      ],
+      "state": {
+        "commands": [
+          { "name": "usage", "description": "Shows quota and token usage", "hint": "" },
+          { "name": "compress", "description": "Resume la conversación", "hint": "[qué conservar]" }
+        ]
+      },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": true, "error": null }
+      }
+    },
+    {},
+    {
+      "state": {
+        "plan": {
+          "plan": "Google AI Pro",
+          "windows": [
+            {
+              "id": "antigravity:Gemini 3.5 Pro:Weekly",
+              "label": "Semana · Gemini 3.5 Pro",
+              "percent": 37.5,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            },
+            {
+              "id": "antigravity:Gemini 3.5 Pro:5-hour",
+              "label": "Sesión (5 h) · Gemini 3.5 Pro",
+              "percent": 92,
+              "resetsAt": 1768487400000,
+              "severity": "critical",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "antigravity:Gemini 3.5 Flash:Weekly",
+              "label": "Semana · Gemini 3.5 Flash",
+              "percent": 0,
+              "resetsAt": null,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "apiUsage": {
+          "inputTokens": 9100,
+          "outputTokens": 2380,
+          "reasoningTokens": 1000,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 12480,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": null }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"/usage\"}]}}"
+          }
+        ]
+      ],
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": true, "error": null }
+      }
+    },
+    {},
+    {},
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"<trex_context>\\nFor each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). For multi-step work, in ordinary chats too, publish and update the chat task list with trex_update_tasks (trex_inbox MCP server; plan:[{step,status}], at most one in_progress); mark work completed only after verifying it. Messages the user types while you work are queued by trex and delivered as the next user turn with their attachments; do not poll an inbox or claim an attachment that was not delivered. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.\\n</trex_context>\"},{\"type\":\"text\",\"text\":\"Mientras lee\"}]}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }], ["send", { "ok": true }]],
+      "state": {
+        "items": [{ "kind": "user", "id": "trex-mkf7y5e8-1", "text": "Mientras lee", "images": 0, "previews": [], "at": 1768467600080 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["trex-mkf7y5e8-1"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600080,
+        "turnUsageBase": {
+          "inputTokens": 9100,
+          "outputTokens": 2380,
+          "reasoningTokens": 1000,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 12480,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": null }
+      }
+    },
+    { "results": [["refreshUsage", { "error": "Espera a que termine la respuesta para actualizar el uso." }]] },
+    { "state": { "usage": { "used": 5000, "window": 1000000, "parts": [], "reserve": null, "total": 12480 } } },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"/usage\"}]}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "turn",
+              "id": "acp:trex-mkf7y5e8-1:duration",
+              "durationMs": 30,
+              "endedAt": 1768467600110,
+              "startedAt": 1768467600080,
+              "usage": {
+                "inputTokens": 500,
+                "outputTokens": 200,
+                "reasoningTokens": 0,
+                "cachedReadTokens": null,
+                "cachedWriteTokens": null,
+                "totalTokens": 700,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": true
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["acp:trex-mkf7y5e8-1"],
+        "lastCompletion": { "id": "acp:trex-mkf7y5e8-1", "status": "completed", "messageIds": ["trex-mkf7y5e8-1"], "itemIds": [] },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": { "used": 5000, "window": 1000000, "parts": [], "reserve": null, "total": 13180 },
+        "apiUsage": {
+          "inputTokens": 9600,
+          "outputTokens": 2580,
+          "reasoningTokens": 1000,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 13180,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": true
+        },
+        "turnUsageBase": null
+      },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": true, "error": null }
+      }
+    },
+    {},
+    {
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": "El formato del informe de uso de Antigravity no es compatible. Se conserva la última lectura." }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"/usage\"}]}}"
+          }
+        ]
+      ],
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": true, "error": null }
+      }
+    },
+    {
+      "results": [["refreshUsage", { "ok": null }]],
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": "Antigravity no confirmó una consulta de uso válida." }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"/usage\"}]}}"
+          }
+        ]
+      ],
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": true, "error": null }
+      }
+    },
+    {},
+    {
+      "results": [["refreshUsage", { "ok": null }]],
+      "state": { "plan": { "plan": "Google AI Pro", "windows": [], "extra": null, "resetCredits": 0 } },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": null }
+      }
+    }
+  ]
+}

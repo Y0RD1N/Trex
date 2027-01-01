@@ -4125,6 +4125,7 @@ version = "1.0.151"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
 dependencies = [
+ "indexmap 2.14.2",
  "itoa",
  "memchr",
  "serde",
@@ -5393,27 +5394,13 @@ dependencies = [
 name = "trex"
 version = "0.21.1"
 dependencies = [
- "axum",
  "base64 0.23.1",
- "bzip2 0.6.1",
  "core-foundation",
- "futures-util",
- "getrandom 0.3.4",
- "if-addrs",
  "image",
  "libc",
- "lopdf",
  "objc2-app-kit",
- "portable-pty",
- "qrcode",
- "regex",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
- "sha2 0.10.9",
- "sherpa-onnx",
- "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -5422,12 +5409,77 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tokio",
+ "trex-core",
+ "trex-protocol",
+ "trex-voice",
+ "window-vibrancy",
+ "windows-version",
+]
+
+[[package]]
+name = "trex-core"
+version = "0.21.1"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "base64 0.23.1",
+ "getrandom 0.3.4",
+ "if-addrs",
+ "image",
+ "libc",
+ "lopdf",
+ "portable-pty",
+ "qrcode",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-tungstenite",
+ "trex-macros",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "trex-macros"
+version = "0.21.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "trex-protocol"
+version = "0.21.1"
+dependencies = [
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "trex-voice"
+version = "0.21.1"
+dependencies = [
+ "base64 0.23.1",
+ "bzip2 0.6.1",
+ "futures-util",
+ "image",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sherpa-onnx",
+ "tar",
+ "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.12",
- "window-vibrancy",
  "windows 0.62.2",
- "windows-version",
- "zip 2.6.1",
 ]
 
 [[package]]

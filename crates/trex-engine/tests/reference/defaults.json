@@ -1,0 +1,495 @@
+{
+  "clock": { "start": 1768467600000, "step": 10 },
+  "options": {
+    "sessionId": "chat-1",
+    "cwd": "/srv/tienda",
+    "shell": "bash",
+    "projectRequests": true,
+    "command": null,
+    "args": null,
+    "env": null,
+    "conversationId": null,
+    "mode": null,
+    "model": null,
+    "effort": null,
+    "fast": null,
+    "integrations": { "github": false, "blender": false, "hyperframes": false }
+  },
+  "backend": {
+    "agent_spawn": [{ "result": null }],
+    "agent_write": [{ "result": null }],
+    "agent_kill": [{ "result": null }],
+    "message_queue_list": [{ "result": { "messages": [], "receipt": null } }],
+    "message_queue_read": [{ "result": { "messages": [], "receipt": null } }],
+    "message_queue_ack": [{ "result": { "messages": [], "receipt": null } }],
+    "integration_dependencies": [{ "result": { "githubCli": true, "blender": false, "hyperframes": false } }],
+    "memory_session": [{ "result": { "projectDir": "", "brief": "", "globalBrief": "", "guidance": "", "projectGuidance": "" } }],
+    "read_conversation": [{ "result": [] }]
+  },
+  "claude": {
+    "assistant": {
+      "initialize": {
+        "result": {
+          "commands": [
+            { "name": "compact", "description": "Resume la conversación para liberar contexto", "argumentHint": "[instrucciones]" },
+            { "name": "revisar-pagos", "description": "Revisa el flujo de pago (project)", "argumentHint": "" }
+          ],
+          "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }],
+          "models": [
+            {
+              "value": "default",
+              "resolvedModel": "claude-opus-5-6",
+              "displayName": "Default (recommended)",
+              "description": "Opus 5.6, para trabajo complejo",
+              "supportsEffort": true,
+              "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"],
+              "supportsFastMode": true
+            },
+            {
+              "value": "sonnet",
+              "resolvedModel": "claude-sonnet-5-6",
+              "displayName": "Sonnet",
+              "description": "Sonnet 5.6, para el día a día",
+              "supportsEffort": true,
+              "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]
+            },
+            {
+              "value": "haiku",
+              "resolvedModel": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "Haiku 5.5, el más rápido",
+              "supportsEffort": false
+            }
+          ],
+          "current_permission_mode": "default",
+          "fast_mode_state": "off"
+        }
+      },
+      "get_settings": { "result": { "applied": { "model": "claude-opus-5-6", "effort": "high" } } },
+      "get_context_usage": {
+        "result": {
+          "totalTokens": 18250,
+          "maxTokens": 200000,
+          "categories": [
+            { "name": "System prompt", "tokens": 3100, "kind": "used" },
+            { "name": "System tools", "tokens": 14200, "kind": "used" },
+            { "name": "Messages", "tokens": 950, "kind": "used" },
+            { "name": "Autocompact buffer", "tokens": 33000, "kind": "buffer" },
+            { "name": "Free space", "tokens": 148750, "kind": "free" }
+          ]
+        }
+      },
+      "get_usage": {
+        "result": {
+          "subscription_type": "max",
+          "rate_limits": {
+            "limits": [
+              { "kind": "session", "group": "session", "percent": 12, "severity": "normal", "resets_at": "2026-01-15T12:00:00Z", "is_active": true },
+              {
+                "kind": "weekly_all",
+                "group": "weekly",
+                "percent": 31,
+                "severity": "normal",
+                "resets_at": "2026-01-20T08:00:00Z",
+                "is_active": false
+              }
+            ],
+            "extra_usage": { "is_enabled": false }
+          }
+        }
+      },
+      "reload_skills": {
+        "result": {
+          "skills": [
+            {
+              "name": "revisar-pagos",
+              "description": "Revisa el flujo de pago",
+              "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md",
+              "enabled": true,
+              "userInvocable": true
+            }
+          ]
+        }
+      },
+      "set_permission_mode": { "result": {} },
+      "set_model": { "result": {} },
+      "apply_flag_settings": { "result": {} },
+      "interrupt": { "result": { "still_queued": [] } }
+    }
+  },
+  "codex": {
+    "backend": {
+      "message_queue_mcp_config": [
+        {
+          "result": {
+            "mcp_servers.trex_inbox.command": "/opt/trex/trex-server",
+            "mcp_servers.trex_inbox.args": ["--trex-inbox-mcp", "/var/lib/trex", "chat-1", "--peer", "chat-1", "/srv/tienda", "--project-requests"],
+            "mcp_servers.trex_inbox.enabled": true,
+            "mcp_servers.trex_inbox.required": true,
+            "mcp_servers.trex_inbox.default_tools_approval_mode": "approve"
+          }
+        }
+      ],
+      "codex_context_windows": [{ "result": { "gpt-5.6-codex": 272000, "gpt-5.6-codex-mini": 200000 } }]
+    },
+    "assistant": {
+      "initialize": { "result": { "userAgent": "codex/0.140.0", "codexHome": "/home/ana/.codex", "platformFamily": "unix", "platformOs": "linux" } },
+      "model/list": {
+        "result": {
+          "data": [
+            {
+              "id": "gpt-5.6-codex",
+              "model": "gpt-5.6-codex",
+              "displayName": "GPT-5.6 Codex",
+              "description": "Para trabajo largo en código",
+              "hidden": false,
+              "isDefault": true,
+              "defaultReasoningEffort": "medium",
+              "supportedReasoningEfforts": [
+                { "reasoningEffort": "low", "description": "" },
+                { "reasoningEffort": "medium", "description": "" },
+                { "reasoningEffort": "high", "description": "" },
+                { "reasoningEffort": "xhigh", "description": "" }
+              ],
+              "inputModalities": ["text", "image"],
+              "serviceTiers": [{ "id": "priority", "name": "Rápida", "description": "1.5x faster" }]
+            },
+            {
+              "id": "gpt-5.6-codex-mini",
+              "model": "gpt-5.6-codex-mini",
+              "displayName": "GPT-5.6 Codex mini",
+              "description": "Más rápido y barato",
+              "hidden": false,
+              "isDefault": false,
+              "defaultReasoningEffort": "medium",
+              "supportedReasoningEfforts": [{ "reasoningEffort": "low", "description": "" }, { "reasoningEffort": "medium", "description": "" }],
+              "inputModalities": ["text", "image"],
+              "serviceTiers": []
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "skills/list": {
+        "result": {
+          "data": [
+            {
+              "cwd": "/srv/tienda",
+              "skills": [
+                {
+                  "name": "publicar",
+                  "description": "Publica una versión de la tienda",
+                  "path": "/srv/tienda/.agents/skills/publicar/SKILL.md",
+                  "scope": "repo",
+                  "enabled": true
+                }
+              ],
+              "errors": []
+            }
+          ]
+        }
+      },
+      "account/rateLimits/read": {
+        "result": {
+          "rateLimits": {
+            "limitId": "codex",
+            "planType": "plus",
+            "primary": { "usedPercent": 18, "windowDurationMins": 300, "resetsAt": 1768478400 },
+            "secondary": { "usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1768896000 },
+            "credits": null,
+            "rateLimitReachedType": null
+          }
+        }
+      },
+      "thread/start": {
+        "result": {
+          "thread": { "id": "019bc1a0-7c10-7000-8000-0000000000a1", "preview": "", "turns": [] },
+          "model": "gpt-5.6-codex",
+          "modelProvider": "openai",
+          "cwd": "/srv/tienda",
+          "approvalPolicy": "on-request",
+          "sandbox": { "type": "workspaceWrite" },
+          "reasoningEffort": "medium",
+          "serviceTier": null
+        }
+      },
+      "turn/start": [
+        { "result": { "turn": { "id": "turno-1", "items": [], "status": "inProgress", "error": null } } },
+        { "result": { "turn": { "id": "turno-2", "items": [], "status": "inProgress", "error": null } } },
+        { "result": { "turn": { "id": "turno-3", "items": [], "status": "inProgress", "error": null } } },
+        { "result": { "turn": { "id": "turno-4", "items": [], "status": "inProgress", "error": null } } },
+        { "result": { "turn": { "id": "turno-5", "items": [], "status": "inProgress", "error": null } } },
+        { "result": { "turn": { "id": "turno-6", "items": [], "status": "inProgress", "error": null } } }
+      ],
+      "turn/interrupt": { "result": {} },
+      "thread/compact/start": { "result": {} },
+      "thread/backgroundTerminals/list": { "result": { "data": [], "nextCursor": null } }
+    }
+  },
+  "antigravity": {
+    "backend": {
+      "antigravity_runtime": [
+        {
+          "result": {
+            "installed": true,
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "version": "1.4.2",
+            "flags": [],
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        }
+      ],
+      "antigravity_install": [
+        {
+          "result": {
+            "installed": true,
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "version": "1.4.2",
+            "flags": [],
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        }
+      ],
+      "message_queue_mcp_config": [
+        {
+          "result": {
+            "mcp_servers.trex_inbox.command": "/opt/trex/trex-server",
+            "mcp_servers.trex_inbox.args": ["--trex-inbox-mcp", "/var/lib/trex", "chat-1", "--tasks-only", "--peer", "chat-1", "/srv/tienda", "--project-requests"]
+          }
+        }
+      ]
+    },
+    "assistant": {
+      "initialize": {
+        "result": {
+          "protocolVersion": 1,
+          "agentInfo": { "name": "antigravity-acp", "title": "Antigravity", "version": "1.4.2" },
+          "agentCapabilities": { "loadSession": true, "promptCapabilities": { "image": true, "embeddedContext": true }, "sessionCapabilities": { "list": {} } },
+          "authMethods": [
+            { "id": "oauth-personal", "name": "Log in with Google" },
+            { "id": "oauth-business", "name": "Gemini Enterprise" },
+            { "id": "api-key", "name": "API key" }
+          ]
+        }
+      },
+      "authenticate": { "result": {} },
+      "session/new": {
+        "result": {
+          "sessionId": "antigravity/sesion-1",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-3.5-pro",
+              "options": [
+                { "value": "gemini-3.5-pro", "name": "Gemini 3.5 Pro", "description": "Para trabajo largo en código" },
+                { "value": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "description": "Más rápido y barato" }
+              ]
+            },
+            {
+              "id": "thinking",
+              "name": "Thinking",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [{ "value": "low", "name": "Low" }, { "value": "medium", "name": "Medium" }, { "value": "high", "name": "High" }]
+            }
+          ],
+          "modes": {
+            "currentModeId": "default",
+            "availableModes": [
+              { "id": "default", "name": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+              { "id": "auto_edit", "name": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+              { "id": "yolo", "name": "Sin preguntas" },
+              { "id": "plan", "name": "Plan", "description": "Solo lectura" }
+            ]
+          },
+          "_meta": { "antigravity": { "tier": { "id": "pro", "name": "Google AI Pro" } } }
+        }
+      },
+      "session/load": {
+        "result": {
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-3.5-pro",
+              "options": [
+                { "value": "gemini-3.5-pro", "name": "Gemini 3.5 Pro", "description": "Para trabajo largo en código" },
+                { "value": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "description": "Más rápido y barato" }
+              ]
+            },
+            {
+              "id": "thinking",
+              "name": "Thinking",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [{ "value": "low", "name": "Low" }, { "value": "medium", "name": "Medium" }, { "value": "high", "name": "High" }]
+            }
+          ],
+          "modes": {
+            "currentModeId": "default",
+            "availableModes": [
+              { "id": "default", "name": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+              { "id": "auto_edit", "name": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+              { "id": "yolo", "name": "Sin preguntas" },
+              { "id": "plan", "name": "Plan", "description": "Solo lectura" }
+            ]
+          },
+          "_meta": { "antigravity": { "tier": { "id": "pro", "name": "Google AI Pro" } } }
+        }
+      },
+      "session/set_config_option": {
+        "result": {
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-3.5-pro",
+              "options": [
+                { "value": "gemini-3.5-pro", "name": "Gemini 3.5 Pro", "description": "Para trabajo largo en código" },
+                { "value": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "description": "Más rápido y barato" }
+              ]
+            },
+            {
+              "id": "thinking",
+              "name": "Thinking",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [{ "value": "low", "name": "Low" }, { "value": "medium", "name": "Medium" }, { "value": "high", "name": "High" }]
+            }
+          ]
+        }
+      },
+      "session/set_mode": { "result": {} }
+    }
+  },
+  "trex": {
+    "backend": {
+      "message_queue_mcp_config": [
+        {
+          "result": {
+            "mcp_servers.trex_inbox.command": "/opt/trex/trex-server",
+            "mcp_servers.trex_inbox.args": ["--trex-inbox-mcp", "/var/lib/trex", "chat-1", "--peer", "chat-1", "/srv/tienda", "--peers-only", "--project-requests"]
+          }
+        }
+      ]
+    },
+    "assistant": {
+      "initialize": {
+        "result": {
+          "protocolVersion": 1,
+          "profile": {
+            "name": "bosque",
+            "provider": "openai-compatible",
+            "baseUrl": "https://api.bosque.example/v1",
+            "model": "roble-1",
+            "effort": "medium",
+            "hasApiKey": true
+          },
+          "models": [{ "id": "roble-1", "name": "roble-1", "contextWindow": 200000, "contextWindowSource": "remote" }],
+          "capabilities": { "streaming": true, "tools": true, "permissions": true, "interrupt": true, "history": true, "inbox": true, "images": true }
+        }
+      },
+      "models/list": {
+        "result": {
+          "models": [
+            {
+              "id": "roble-1",
+              "name": "Roble 1",
+              "description": "Para trabajo largo en código",
+              "efforts": ["low", "medium", "high"],
+              "inputModalities": ["text", "image"],
+              "contextWindow": 200000,
+              "contextWindowSource": "remote"
+            },
+            {
+              "id": "roble-1-mini",
+              "name": "Roble 1 mini",
+              "description": "Más rápido y barato",
+              "efforts": ["low"],
+              "inputModalities": ["text"],
+              "contextWindow": 64000,
+              "contextWindowSource": "documented"
+            },
+            { "id": "sauce-2", "name": "Sauce 2" }
+          ]
+        }
+      },
+      "session/start": {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true
+        }
+      },
+      "session/usage": { "result": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "model": "roble-1", "contextWindow": 200000, "usage": null } },
+      "session/compact": {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true }
+        }
+      },
+      "session/recover": {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true }
+        }
+      },
+      "turn/start": { "result": { "accepted": true, "duplicate": false, "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "status": "running" } },
+      "turn/interrupt": { "result": { "interrupted": true } },
+      "inbox/available": { "result": { "notified": true } },
+      "permission/respond": { "result": { "accepted": true } },
+      "process/list": { "result": { "processes": [] } }
+    }
+  }
+}

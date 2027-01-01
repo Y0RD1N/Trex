@@ -92,7 +92,7 @@ de `LayerTree` es una estimación, no memoria real (se comprobó con `/proc/<pid
 | `toLocaleString`/`DateTimeFormat` creaban un formateador en cada render (lo más caro en JS) | `src/intl.ts`: formateadores cacheados (horas, números, monedas, comparación de textos) |
 | `useReducedMotion` llamaba a `matchMedia` en cada render de cada componente | Una sola consulta compartida |
 | Git, uso, ramas, cola, modelos, ajustes y terminales en segundo plano se repintaban con cada tanda de texto | `memo` en esos paneles y props con identidad estable en `ChatPanel` (y en `useMessageQueue`) |
-| Un evento de Tauri por línea del agente (un `eval` en la ventana por fragmento) | `src-tauri/src/output_batch.rs`: la primera línea tras un silencio sale al momento y el resto en tandas de 33 ms; `listenAgentLine` acepta tandas |
+| Un evento de Tauri por línea del agente (un `eval` en la ventana por fragmento) | `crates/trex-core/src/output_batch.rs`: la primera línea tras un silencio sale al momento y el resto en tandas de 33 ms; `listenAgentLine` acepta tandas |
 | El chat se pintaba cada 50 ms aunque nadie lo mirase | Sin foco, cada 200 ms; al volver el foco se entrega lo pendiente al momento (`lineBatch.ts`) |
 
 ### Fase 3 — Chats largos y memoria (medido, descartado)

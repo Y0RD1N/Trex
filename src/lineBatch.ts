@@ -97,3 +97,20 @@ export function createOrderedQueue<T>(scheduler: BatchScheduler, handle: (item: 
     clear() { items.length = 0; scheduler.cancel(drain); },
   };
 }
+
+/** La tanda que comparten todas las sesiones, las de aquí y las del servidor. */
+export const agentEvents = createBatchScheduler({
+  now: () => performance.now(),
+  hidden: () => typeof document !== "undefined" && document.hidden,
+  setTimer: (callback, ms) => setTimeout(callback, ms),
+  clearTimer: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  // Se relanza fuera de la tanda para que llegue al registro de errores sin cortar al resto.
+  onError: error => { setTimeout(() => { throw error; }); },
+  interval: () => typeof document === "undefined" || document.hasFocus() ? BATCH_MS : BLURRED_BATCH_MS,
+});
+// Al ocultarse la ventana los temporizadores se frenan: lo pendiente se entrega ya. Al volver
+// el foco, también: quien mira la ventana ve el texto al día sin esperar a la tanda lenta.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => { if (document.hidden) agentEvents.flush(); });
+  window.addEventListener("focus", () => agentEvents.flush());
+}

@@ -1,0 +1,132 @@
+{
+  "name": "catalogo-que-falla",
+  "description": "Sin catálogo vale el modelo que dio al presentarse, y el de la conversación se añade; el aviso sale tras el historial.",
+  "assistant": {
+    "models/list": { "error": "HTTP 503: servicio no disponible" },
+    "session/start": {
+      "result": {
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1-preview",
+        "effort": "medium",
+        "mode": "ask",
+        "items": [],
+        "recoveryRequired": false,
+        "contextWindow": 128000,
+        "contextWindowSource": "otra",
+        "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+        "desktopEnabled": false,
+        "desktopFast": false,
+        "desktopAssist": false,
+        "imageSupport": true,
+        "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+        "unavailableMcpServers": [],
+        "instructionsApplied": true,
+        "coordinationEnabled": true
+      }
+    }
+  },
+  "steps": [{ "show": true }, { "do": "setModel", "model": "roble-1" }, { "do": "setModel", "model": "no-existe" }, { "do": "setEffort", "effort": "high" }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [{ "kind": "notice", "id": "trex-mkf7y5ca-4", "tone": "warn", "text": "No se pudo actualizar el catálogo: HTTP 503: servicio no disponible" }],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1-preview",
+        "models": [
+          {
+            "value": "roble-1-preview",
+            "resolvedModel": "roble-1-preview",
+            "displayName": "roble-1-preview",
+            "description": "Modelo configurado en el perfil",
+            "featured": true,
+            "efforts": [],
+            "contextWindow": 128000
+          },
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "roble-1",
+            "description": "",
+            "featured": true,
+            "efforts": [],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 128000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "state": {
+        "model": "roble-1",
+        "modelChoice": "roble-1",
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null, "measured": false }
+      }
+    },
+    {},
+    {}
+  ]
+}

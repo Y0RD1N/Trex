@@ -8,7 +8,7 @@
  * Lee la página: texto visible y elementos con los que se puede interactuar. A cada uno
  * le da una referencia `ref_N`, estable mientras exista el elemento.
  *
- * El navegador de pruebas (src-tauri/src/lab/page.js) usa esta misma lectura y añade dos
+ * El navegador de pruebas (crates/trex-core/src/lab/page.js) usa esta misma lectura y añade dos
  * funciones que la extensión nunca envía: `veiled` admite controles nativos ocultos tras un
  * dibujo propio y `more` elige los candidatos de cada documento.
  */

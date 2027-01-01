@@ -1,0 +1,225 @@
+{
+  "name": "historial-ilegible",
+  "description": "El hilo se reanuda pero su historial no se puede leer: se avisa y la conversación sigue.",
+  "options": { "conversationId": "019bc1a0-7c10-7000-8000-0000000000a1" },
+  "assistant": {
+    "thread/resume": [
+      {
+        "result": {
+          "thread": { "id": "019bc1a0-7c10-7000-8000-0000000000a1", "preview": "", "turns": [] },
+          "model": "gpt-5.6-codex",
+          "modelProvider": "openai",
+          "cwd": "/srv/tienda",
+          "approvalPolicy": "on-request",
+          "sandbox": { "type": "workspaceWrite" },
+          "reasoningEffort": "medium",
+          "serviceTier": null
+        }
+      }
+    ],
+    "thread/turns/list": { "error": "rollout file is corrupt" },
+    "thread/list": { "error": "Unknown method" }
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Hola" },
+    {
+      "lines": [
+        {
+          "method": "turn/started",
+          "params": { "threadId": "019bc1a0-7c10-7000-8000-0000000000a1", "turn": { "id": "turno-1", "items": [], "status": "inProgress", "error": null } }
+        },
+        {
+          "method": "turn/completed",
+          "params": {
+            "threadId": "019bc1a0-7c10-7000-8000-0000000000a1",
+            "turn": {
+              "id": "turno-1",
+              "items": [],
+              "status": "completed",
+              "error": null,
+              "startedAt": 1768467600,
+              "completedAt": 1768467606,
+              "durationMs": 6200
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": false }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "profileArgs": null,
+            "flags": ["app-server", "--enable", "default_mode_request_user_input"],
+            "shell": "bash",
+            "env": {}
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"trex\",\"title\":\"trex\",\"version\":\"0.1.0\"},\"capabilities\":{\"experimentalApi\":true,\"requestAttestation\":false,\"optOutNotificationMethods\":[\"hook/started\",\"hook/completed\",\"mcpServer/startupStatus/updated\",\"remoteControl/status/changed\",\"rawResponseItem/completed\",\"rawResponse/completed\",\"app/list/updated\",\"fs/changed\",\"deprecationNotice\",\"item/commandExecution/terminalInteraction\"]}}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"method\":\"initialized\"}" }],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"id\":2,\"method\":\"model/list\",\"params\":{}}" }],
+        ["codex_context_windows", { "configDir": "" }],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"id\":4,\"method\":\"account/rateLimits/read\",\"params\":{}}" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":5,\"method\":\"thread/resume\",\"params\":{\"threadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"excludeTurns\":true,\"developerInstructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use request_user_input (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native update_plan, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.\",\"config\":{\"mcp_servers.trex_inbox.command\":\"/opt/trex/trex-server\",\"mcp_servers.trex_inbox.args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--project-requests\"],\"mcp_servers.trex_inbox.enabled\":true,\"mcp_servers.trex_inbox.required\":true,\"mcp_servers.trex_inbox.default_tools_approval_mode\":\"approve\"}}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"id\":3,\"method\":\"skills/list\",\"params\":{\"cwds\":[\"/srv/tienda\"],\"forceReload\":true}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"thread/backgroundTerminals/list\",\"params\":{\"threadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"cursor\":null,\"limit\":100}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":6,\"method\":\"thread/turns/list\",\"params\":{\"threadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"limit\":40,\"itemsView\":\"full\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":7,\"method\":\"thread/list\",\"params\":{\"parentThreadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"sourceKinds\":[\"subAgentThreadSpawn\"],\"limit\":64,\"cwd\":\"/srv/tienda\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [{ "kind": "notice", "id": "trex-mkf7y5ca-1", "tone": "warn", "text": "No se pudo mostrar el historial: rollout file is corrupt" }],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000a1",
+        "model": "gpt-5.6-codex",
+        "models": [
+          {
+            "value": "gpt-5.6-codex",
+            "resolvedModel": "gpt-5.6-codex",
+            "displayName": "GPT-5.6 Codex",
+            "description": "Para trabajo largo en código",
+            "efforts": ["low", "medium", "high", "xhigh"],
+            "featured": true,
+            "defaultEffort": "medium",
+            "contextWindow": 272000,
+            "fast": { "tier": "priority", "hint": "Respuestas más rápidas." }
+          },
+          {
+            "value": "gpt-5.6-codex-mini",
+            "resolvedModel": "gpt-5.6-codex-mini",
+            "displayName": "GPT-5.6 Codex mini",
+            "description": "Más rápido y barato",
+            "efforts": ["low", "medium"],
+            "featured": true,
+            "defaultEffort": "medium",
+            "contextWindow": 200000
+          }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "auto",
+        "commands": [],
+        "agents": [],
+        "skills": [{ "name": "publicar", "path": "/srv/tienda/.agents/skills/publicar/SKILL.md", "description": "Publica una versión de la tienda" }],
+        "plan": {
+          "plan": "Plus",
+          "windows": [
+            {
+              "id": "codex:primary",
+              "label": "Sesión (5 h)",
+              "percent": 18,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 18000000
+            },
+            {
+              "id": "codex:secondary",
+              "label": "Semana",
+              "percent": 40,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":8,\"method\":\"turn/start\",\"params\":{\"threadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"input\":[{\"type\":\"text\",\"text\":\"Hola\",\"text_elements\":[]}],\"clientUserMessageId\":\"trex-mkf7y5ck-2\"}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [{ "kind": "user", "id": "trex-mkf7y5ck-2", "text": "Hola", "images": 0, "previews": [], "at": 1768467600020, "providerTurnId": "turno-1" }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["trex-mkf7y5ck-2"],
+        "activeMessageIds": ["trex-mkf7y5ck-2"],
+        "turnItemStart": 2,
+        "turnStartedAt": 1768467600020,
+        "turnId": "turno-1"
+      }
+    },
+    {
+      "state": {
+        "items": { "keep": 2, "then": [{ "kind": "turn", "id": "t-turno-1", "durationMs": 6200, "startedAt": 1768467600000, "endedAt": 1768467606000 }] },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": ["codex:turno-1"],
+        "lastCompletion": { "id": "codex:turno-1", "status": "completed", "messageIds": ["trex-mkf7y5ck-2"], "itemIds": [] },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnId": null
+      }
+    }
+  ]
+}

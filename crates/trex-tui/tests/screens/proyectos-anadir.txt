@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+─────────────────────────────────────────▀▀▀▀▀▀▀▀▀──────────────────────────────
+ Añadir un proyecto
+
+ Escribe la ruta de su carpeta en este equipo. No se mueve ni se cambia nada de
+ ella.
+
+ › ~/proyectos/notas
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Intro aceptar   Esc volver

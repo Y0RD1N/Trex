@@ -1,0 +1,36 @@
+[package]
+name = "trex-engine"
+description = "El motor de los chats de Trex: habla con los asistentes y lleva el estado de cada conversación"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = ["claude", "codex", "antigravity", "trex"]
+# Un asistente por característica: cada uno compila y se prueba sin los demás.
+claude = []
+codex = []
+antigravity = []
+trex = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
+tokio-util.workspace = true
+
+# La hora del equipo, que la biblioteca estándar no da. Son los mismos paquetes que ya trae tokio.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "rt-multi-thread"] }

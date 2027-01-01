@@ -11,7 +11,7 @@ pub async fn trex_a11y_request_permission(app: tauri::AppHandle) -> Result<(), S
     #[cfg(target_os = "macos")]
     {
         let identifier = app.config().identifier.clone();
-        crate::blocking(move || mac::request(&identifier)).await
+        trex_core::runtime::blocking(move || mac::request(&identifier)).await
     }
     #[cfg(not(target_os = "macos"))]
     {

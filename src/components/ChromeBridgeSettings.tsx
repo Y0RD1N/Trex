@@ -1,7 +1,7 @@
 /**
  * Ajustes › Conexiones › Navegador › «Tu navegador»: la extensión de trex en el navegador de
  * siempre. Como el control remoto o la voz, se aplica al momento (no espera a «Guardar») y
- * nace apagada. La lógica vive en src-tauri/src/browser_bridge.rs y en la carpeta `extension/`.
+ * nace apagada. La lógica vive en crates/trex-core/src/browser_bridge.rs y en la carpeta `extension/`.
  * Debajo, la recomendación de un perfil solo para los agentes y la limpieza del antiguo Trex Browser.
  */
 import { useEffect, useId, useRef, useState } from "react";
@@ -17,7 +17,7 @@ import "./RemoteSettings.css";
 /** `seen`: un estado de trex pedido después del código ya confirmó que el emparejado está abierto. */
 type Pairing = { code: string; expiresAt: number; seen: boolean };
 
-/** El de src-tauri/src/browser_bridge.rs (DEFAULT_PORT) y el que trae la extensión. */
+/** El de crates/trex-core/src/browser_bridge.rs (DEFAULT_PORT) y el que trae la extensión. */
 const DEFAULT_PORT = 7341;
 /** La extensión que sabe contar qué cambió tras cada acción (CAPTURE_EXTENSION en browser_bridge.rs). */
 const CAPTURE_EXTENSION = [0, 3, 0];

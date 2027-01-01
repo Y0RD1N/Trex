@@ -186,7 +186,7 @@ que activar «Permitir el acceso a las URL de archivo» en los detalles de la ex
 (Chrome lo exige para `DOM.setFileInputFiles`). Sin eso, todo lo demás funciona y la
 herramienta lo explica. Qué archivos se pueden subir lo decide la app trex: solo archivos
 normales dentro de la carpeta del proyecto del chat, sin `..` ni enlaces simbólicos, de hasta
-64 MiB y como mucho 10 por vez (`src-tauri/src/browser_bridge.rs`, `checked_uploads`).
+64 MiB y como mucho 10 por vez (`crates/trex-core/src/browser_bridge.rs`, `checked_uploads`).
 
 ## 7. Prácticas de privacidad
 
@@ -270,7 +270,7 @@ Una extensión cargada a mano tiene un id que depende de la carpeta; la publicad
 Web Store tiene otro, asignado por la tienda, y la de Edge Add-ons otro distinto. No se puede
 (ni se debe) forzar el mismo: el campo `key` del manifiesto no se admite al publicar.
 
-trex no da por hecho ningún id. En `src-tauri/src/browser_bridge.rs`:
+trex no da por hecho ningún id. En `crates/trex-core/src/browser_bridge.rs`:
 
 - `extension_origin` acepta cualquier `Origin: chrome-extension://<id>` con un id bien
   formado (32 letras de la «a» a la «p»): así sirven la de Chrome, la de Edge y la cargada a

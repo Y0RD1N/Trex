@@ -10,6 +10,11 @@ const names = ["chatScroll", "agentPermissions", "agentTeam", "timeFormat", "age
   "chatImages", "chatFiles", "sharedFiles", "imageReferences", "imageGeneration", "workSummary", "planUsage", "accountUsageStore", "agentNotices",
   "visualDesign", "paste", "messageQueue", "trexChat", "browser", "chatTasks", "general", "integrations", "accessibility", "coordination", "projectRequests", "remoteProtocol", "voice", "dictationDraft", "chatWorkspace", "voiceContext"];
 const dependencies = Object.fromEntries(await Promise.all([...names, "editConflict", "noticeGroups", "skills"].map(async name => [`../${name}`, await load(name)])));
+// The server of this computer stays off: every chat runs in the window.
+dependencies["../engine"] = { serverOn: () => false };
+dependencies["./engine"] = { serverImages: () => assert.fail("No image may live in the server") };
+dependencies["../hooks/useServerChat"] = { useServerChat: () => assert.fail("No chat may live in the server") };
+dependencies["../hooks/useServerRoom"] = { useServerRoom: () => assert.fail("No room may live in the server") };
 // Remote control stays off: no phone is connected, so a chat never publishes anything.
 dependencies["../remoteBridge"] = { useRemoteSession: () => {} };
 // Questions to other projects stay off: no chat has any pending answer.
@@ -26,7 +31,7 @@ const sources = {
   images: "images.ts",
   stable: "hooks/useStableCallback.ts", workflow: "hooks/useAgentWorkflow.ts", trex: "hooks/useTrexChat.ts",
   delivery: "hooks/useTurnDelivery.ts",
-  panel: "components/ChatView.tsx", room: "components/AgentRoomView.tsx", peerReply: "components/PeerReply.tsx", motion: "motion.ts",
+  panel: "components/ChatView.tsx", room: "components/AgentRoomView.tsx", roomHook: "hooks/useAgentRoom.ts", peerReply: "components/PeerReply.tsx", motion: "motion.ts",
 };
 const compiled = Object.fromEntries(await Promise.all(Object.entries(sources).map(async ([name, path]) => {
   const source = await readFile(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -559,7 +564,7 @@ for (const boundary of ["waiting for old terminal", "replacement active"]) {
 function roomHarness(t, scenario = {}) {
   const env = environment(), roomHost = host(t), panelHost = host(t), messages = [], calls = [];
   const { ChatPanel } = panelModule(env);
-  const roomModule = evaluate("room", env, { "../api": {...api,...scenario.api}, "./ChatView": { ChatPanel },
+  const roomModule = evaluate("room", env, { "../hooks/useAgentRoom": evaluate("roomHook", env, { "../api": {...api,...scenario.api} }), "./ChatView": { ChatPanel },
     "../hooks/useClaudeChat": { useClaudeChat: forbidden("Claude runtime") },
     "../hooks/useCodexChat": { useCodexChat: forbidden("Codex runtime") },
     "../hooks/useAntigravityChat": { useAntigravityChat: forbidden("Antigravity hook outside its test host") },
@@ -582,7 +587,12 @@ function roomHarness(t, scenario = {}) {
   const props = { ...baseProps(), provider: "codex", onMessage: message => messages.push(message), onRoomChange: value => { room = value; } };
   if (scenario.settings) props.settings = { ...props.settings, ...scenario.settings };
   let tree, panelProps;
-  const renderRoom = () => { tree = roomHost.render(() => roomModule.default({ ...props, room })); };
+  // Where the room lives, its logic and its drawing are nested components of the same module: one host runs them all.
+  const renderRoom = () => { tree = roomHost.render(() => {
+    let node = roomModule.default({ ...props, room });
+    while (typeof node.type === "function") node = node.type(node.props);
+    return node;
+  }); };
   renderRoom();
   const runtimeQueueIds = ["planner", "executor"].map(role => find(tree, node => node.props?.role === role && !!node.props?.options).props.options.queueId);
   // Invoke the exact Runtime publish callback, without mounting any provider.

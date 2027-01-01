@@ -1,0 +1,49 @@
+# Trex sin ventana: el núcleo, el motor de los chats y el servidor.
+#
+# `src-tauri` (la app de escritorio) y `trex-cli` siguen siendo paquetes aparte,
+# con su propio Cargo.lock; el escritorio usa `trex-core` por ruta.
+[workspace]
+resolver = "2"
+members = ["trex-macros", "trex-protocol", "trex-ssh", "trex-core", "trex-engine", "trex-voice", "trex-tui", "trex-server", "trex-web"]
+
+[workspace.package]
+version = "0.21.1"
+edition = "2021"
+license = "MIT"
+authors = ["trex"]
+
+[workspace.dependencies]
+trex-macros = { path = "trex-macros" }
+trex-protocol = { path = "trex-protocol" }
+trex-ssh = { path = "trex-ssh" }
+trex-core = { path = "trex-core" }
+trex-engine = { path = "trex-engine" }
+trex-voice = { path = "trex-voice" }
+trex-tui = { path = "trex-tui" }
+serde = { version = "1", features = ["derive"] }
+# Los objetos conservan el orden en que llegaron, como en JavaScript: de él salen textos e identificadores.
+# Va aquí y no en un solo paquete para que todos se comporten igual, compilen juntos o por separado.
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+tokio = "1"
+tokio-util = "0.7"
+
+# Como el escritorio, un binario pequeño y rápido. Pero aquí un fallo en un chat no debe llevarse a los demás, así que
+# no se termina el programa entero (`panic = "abort"`).
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+
+# La página del móvil: viaja por la red y la abre un navegador. Ahí un fallo sí termina el programa, y la página lo dice.
+[profile.page]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+# El empaquetador necesita los nombres; los quita él al terminar.
+strip = false
+
+# Sin datos de depuración de las dependencias: compila antes y ocupa menos disco.
+[profile.dev.package."*"]
+debug = false

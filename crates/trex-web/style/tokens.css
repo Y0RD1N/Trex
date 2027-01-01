@@ -1,0 +1,112 @@
+/* Los colores y las medidas de trex: los mismos valores que la ventana de escritorio. El tono y el acento llegan del
+   equipo y se escriben encima. */
+@layer tokens {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-app: #16130e;
+    --bg-sidebar: #110f0b;
+    --bg-surface: #1c1913;
+    --bg-elevated: #221e17;
+    --bg-inset: #29241b;
+    --border: #342f24;
+    --border-strong: #4b4434;
+    --text: #e8e0cc;
+    --text-muted: #b0a791;
+    --text-dim: #968e7a;
+    --session-selected: #2a251c;
+    --hover: color-mix(in srgb, var(--text) 5%, transparent);
+    --ok: #7db58f;
+    --ok-text: #98cba8;
+    --warn: #d9a23f;
+    --warn-text: #e6bd6a;
+    --warn-bg: rgb(217 162 63 / .1);
+    --warn-border: rgb(217 162 63 / .32);
+    --danger-text: #ec8a77;
+    --danger-bg: rgb(224 103 79 / .1);
+    --danger-border: rgb(224 103 79 / .32);
+    --pd-mint: #64dac7;
+    --pd-gold: #ffba70;
+    --pd-blue: #96baff;
+    --pd-rose: #fa9cae;
+    --pd-violet: #c5acff;
+    --pd-ink: #eadfca;
+    --pd-newsprint: #26231f;
+    --info-text: #a3bddb;
+    --info-bg: rgb(132 163 200 / .1);
+    --info-border: rgb(132 163 200 / .3);
+    --diff-add-text: #32ff6a;
+    --diff-add-bg: color-mix(in srgb, var(--diff-add-text) 10%, transparent);
+    --diff-del-text: #ff5c63;
+    --diff-del-bg: color-mix(in srgb, var(--diff-del-text) 10%, transparent);
+    --shadow-3: 0 14px 32px -12px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .32);
+    --shadow-4: 0 26px 64px -20px rgb(0 0 0 / .8), 0 4px 12px rgb(0 0 0 / .4);
+    --accent: #f06a8d;
+    --accent-strong: #f47f9d;
+    --accent-contrast: #16130e;
+    --accent-soft: rgb(240 106 141 / .16);
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-app: #f2ede0;
+    --bg-sidebar: #eae4d2;
+    --bg-surface: #f7f3e8;
+    --bg-elevated: #faf7ee;
+    --bg-inset: #e5decb;
+    --border: #d4ccb5;
+    --border-strong: #b4aa8f;
+    --text: #1e1a13;
+    --text-muted: #5a5345;
+    --text-dim: #615948;
+    --session-selected: #ddd5bf;
+    --hover: color-mix(in srgb, var(--text) 5%, transparent);
+    --ok: #2c6c45;
+    --ok-text: #24593a;
+    --warn: #8a6208;
+    --warn-text: #735008;
+    --warn-bg: rgb(138 98 8 / .09);
+    --warn-border: rgb(138 98 8 / .3);
+    --danger-text: #8f3322;
+    --danger-bg: rgb(168 64 44 / .08);
+    --danger-border: rgb(168 64 44 / .28);
+    --pd-mint: #00786c;
+    --pd-gold: #995209;
+    --pd-blue: #345cba;
+    --pd-rose: #ac3552;
+    --pd-violet: #7350aa;
+    --pd-ink: #302d26;
+    --pd-newsprint: #f3ecdb;
+    --info-text: #284d7a;
+    --info-bg: rgb(52 95 147 / .08);
+    --info-border: rgb(52 95 147 / .26);
+    --diff-add-text: #00752a;
+    --diff-add-bg: color-mix(in srgb, var(--diff-add-text) 7%, transparent);
+    --diff-del-text: #d30024;
+    --diff-del-bg: color-mix(in srgb, var(--diff-del-text) 7%, transparent);
+    --shadow-3: 0 12px 32px -12px color-mix(in srgb, var(--text) 20%, transparent), 0 2px 6px color-mix(in srgb, var(--text) 6%, transparent);
+    --shadow-4: 0 24px 60px -18px color-mix(in srgb, var(--text) 26%, transparent), 0 4px 12px color-mix(in srgb, var(--text) 7%, transparent);
+    --accent: #f06a8d;
+    --accent-strong: #a8305a;
+    --accent-contrast: #16130e;
+    --accent-soft: rgb(240 106 141 / .12);
+  }
+  :root {
+    --selected: var(--session-selected);
+    --accent-ink: var(--accent-contrast);
+    --focus-color: var(--accent-strong);
+    --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-pill: 999px;
+    --dur-fast: 140ms;
+    --dur: 220ms;
+    --dur-slow: 360ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --t: var(--dur-fast) var(--ease-out);
+    --radius-card: 18px;
+  }
+}

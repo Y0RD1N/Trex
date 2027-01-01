@@ -1,0 +1,167 @@
+{
+  "name": "arranque-que-no-contesta",
+  "description": "Una petición sin respuesta en 30 segundos cuenta como fallo; la respuesta que llega tarde no hace nada.",
+  "assistant": { "initialize": [null, { "result": { "protocolVersion": 1, "models": [] } }], "models/list": null },
+  "steps": [
+    { "show": true },
+    { "advance": 29000 },
+    { "advance": 1500 },
+    { "reply": "initialize", "result": { "protocolVersion": 1, "models": [] } },
+    { "do": "send", "text": "Hola" },
+    { "advance": 30100 }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "starting",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": false }
+    },
+    {},
+    {
+      "state": {
+        "items": [{ "kind": "notice", "id": "f-0", "tone": "error", "text": "Trex CLI tardó demasiado en responder a initialize." }],
+        "process": "failed"
+      }
+    },
+    {},
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7yswm-2\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c2", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7yswm-3\",\"method\":\"models/list\",\"params\":{}}" }]
+      ],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Hola", "images": 0, "previews": [], "at": 1768467630550 }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 2,
+        "turnStartedAt": 1768467630550
+      }
+    },
+    {
+      "calls": [
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7zg1y-4\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7zg1y-6\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Hola\",\"display\":\"Hola\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "events": ["running"],
+      "state": {
+        "items": [
+          { "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Hola", "images": 0, "previews": [], "at": 1768467630550 },
+          {
+            "kind": "notice",
+            "id": "trex-mkf7zg1y-5",
+            "tone": "warn",
+            "text": "No se pudo actualizar el catálogo: Trex CLI tardó demasiado en responder a models/list."
+          }
+        ],
+        "turnItemStart": 0,
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "roble-1",
+            "description": "Modelo configurado en el perfil",
+            "featured": true,
+            "efforts": [],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          }
+        ],
+        "effort": "medium",
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "process": "ready"
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    }
+  ]
+}

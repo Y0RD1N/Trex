@@ -243,6 +243,80 @@ FunctionEnd
   ClearErrors
 !macroend
 
+; ---- Trex en segundo plano (trex-server) -------------------------------------
+; Viene siempre con la aplicación, sin pregunta, y no arranca hasta que la persona
+; lo activa. Puede estar trabajando mientras se actualiza: Windows no deja
+; sobrescribir un programa en marcha, pero sí cambiarle el nombre. El viejo sigue
+; con sus chats como trex-server.old.exe y se borra cuando ya nadie lo usa.
+; Solo una desinstalación de verdad lo para y lo quita del arranque.
+
+!macro TrexServerFunctions PREFIX
+; Deja libre el nombre trex-server.exe.
+Function ${PREFIX}TrexServerAside
+  Push $0
+  Delete "$INSTDIR\trex-server.old*.exe"
+  ${If} ${FileExists} "$INSTDIR\trex-server.exe"
+    StrCpy $0 ""
+    ${DoWhile} ${FileExists} "$INSTDIR\trex-server.old$0.exe"
+      IntOp $0 $0 + 1
+    ${Loop}
+    Rename "$INSTDIR\trex-server.exe" "$INSTDIR\trex-server.old$0.exe"
+    ; Si no estaba en marcha, ya no hace falta.
+    Delete "$INSTDIR\trex-server.old$0.exe"
+  ${EndIf}
+  ClearErrors
+  Pop $0
+FunctionEnd
+!macroend
+!insertmacro TrexServerFunctions ""
+!insertmacro TrexServerFunctions "un."
+
+Function TrexServerInstall
+  Call TrexServerAside
+  ClearErrors
+  Rename "$INSTDIR\trex-server.payload" "$INSTDIR\trex-server.exe"
+  ${If} ${Errors}
+    Delete "$INSTDIR\trex-server.payload"
+    SetErrorLevel 2
+    Abort "No se pudo instalar el servidor de Trex. Vuelve a ejecutar el instalador."
+  ${EndIf}
+FunctionEnd
+
+Function un.TrexServerRemove
+  Push $0
+  Push $1
+  ClearErrors
+  ${GetOptions} $CMDLINE "/KEEPSERVER" $0
+  ${IfNot} ${Errors}
+  ${OrIf} $UpdateMode = 1
+    Call un.TrexServerAside
+  ${ElseIf} ${FileExists} "$INSTDIR\trex-server.exe"
+    ; Para el que esté en marcha desde aquí y quita su arranque automático. Sus datos se quedan.
+    nsExec::ExecToLog /TIMEOUT=90000 '"$INSTDIR\trex-server.exe" service retire'
+    Pop $0
+    ${If} $0 != 0
+      SetErrorLevel 2
+      Abort "No se pudo parar el servidor de Trex. Páralo con «trex-server stop --now» y vuelve a intentarlo."
+    ${EndIf}
+    ; Windows tarda un instante en soltar un programa que acaba de terminar.
+    ${For} $1 1 50
+      ClearErrors
+      Delete "$INSTDIR\trex-server.exe"
+      Delete "$INSTDIR\trex-server.old*.exe"
+      ${IfNot} ${Errors}
+        ${ExitFor}
+      ${EndIf}
+      Sleep 100
+    ${Next}
+    ${If} ${Errors}
+      DetailPrint "Aviso: el servidor de Trex sigue en uso; sus archivos se pueden borrar a mano."
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Var TrexCliSelected
 Var TrexCliInitialized
 Var TrexCliCheckbox
@@ -318,6 +392,7 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  Call TrexServerInstall
   ${If} $TrexCliSelected == 1
     ; The bundle contains an inert payload, never an always-installed CLI.
     ; CopyFileW has an exact destination filename (CopyFiles permits folders).
@@ -352,6 +427,7 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  Call un.TrexServerRemove
   ; No profile directory, credential store or API key is ever removed here.
   ClearErrors
   Delete "$INSTDIR\trex-agent.exe"

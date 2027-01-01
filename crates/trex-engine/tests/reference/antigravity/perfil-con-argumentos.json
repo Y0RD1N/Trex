@@ -1,0 +1,59 @@
+{
+  "name": "perfil-con-argumentos",
+  "description": "Los argumentos de la terminal no valen para el servidor: lo dice en vez de ignorarlos.",
+  "options": { "args": " --model gemini-3 " },
+  "steps": [{ "show": true }, { "do": "send", "text": "Hola" }],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-chat-1" }]],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "f-0",
+            "tone": "error",
+            "text": "Los argumentos de agy no se aplican al servidor ACP. Usa un perfil Antigravity sin argumentos y elige el modelo dentro del chat."
+          }
+        ],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "failed",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": { "modes": [], "usage": { "loading": false, "error": null } }
+    },
+    {
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "notice",
+              "id": "f-1",
+              "tone": "error",
+              "text": "Los argumentos de agy no se aplican al servidor ACP. Usa un perfil Antigravity sin argumentos y elige el modelo dentro del chat."
+            },
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5ck-1",
+              "tone": "error",
+              "text": "Los argumentos de agy no se aplican al servidor ACP. Usa un perfil Antigravity sin argumentos y elige el modelo dentro del chat."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

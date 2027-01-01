@@ -1,6 +1,7 @@
-# Runs the native backend tests on Windows.
+# Runs the native tests on Windows: the core (crates/trex-core), which has no window,
+# and the desktop app on top of it.
 #
-# The backend links comctl32 v6 (TaskDialogIndirect, used by the dialog plugin).
+# The app links comctl32 v6 (TaskDialogIndirect, used by the dialog plugin).
 # Tauri embeds the common-controls manifest only in the app binary, so a test
 # binary starts against comctl32 v5 and dies before running a single test with
 # 0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND. A manifest file next to the test
@@ -15,6 +16,11 @@ $manifest = @'
 </assembly>
 '@
 
+# The storage and team tests already run competing writers and subprocesses.
+# Match the CLI suite's Windows concurrency without changing their timeouts.
+& cargo +stable test --locked --manifest-path crates/Cargo.toml -p trex-core -- --test-threads=2
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 $cargo = @('+stable', 'test', '--locked', '--manifest-path', 'src-tauri/Cargo.toml', '--lib')
 $messages = & cargo @cargo --no-run --message-format=json
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -27,7 +33,5 @@ foreach ($binary in $binaries) {
   Set-Content -LiteralPath "$binary.manifest" -Value $manifest -Encoding utf8
 }
 
-# The storage and team tests already run competing writers and subprocesses.
-# Match the CLI suite's Windows concurrency without changing their timeouts.
 & cargo @cargo -- --test-threads=2
 exit $LASTEXITCODE

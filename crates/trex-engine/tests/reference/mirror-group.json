@@ -1,0 +1,428 @@
+{
+  "patches": [
+    {
+      "state": {
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "sessionId": null,
+        "turnId": null,
+        "turnDiff": null,
+        "model": null,
+        "models": [],
+        "modelChoice": null,
+        "effort": null,
+        "effortChoice": null,
+        "fast": false,
+        "fastChoice": null,
+        "permissionMode": null,
+        "modeChoice": null,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": null,
+        "plan": null,
+        "costUsd": null,
+        "apiUsage": null,
+        "stream": {
+          "messageId": null,
+          "blocks": {}
+        },
+        "queuedAfterInterrupt": null,
+        "historyCount": 0,
+        "process": "starting",
+        "exitCode": null,
+        "stderr": []
+      },
+      "queue": {
+        "snapshot": {
+          "messages": [],
+          "receipt": null
+        },
+        "ready": false,
+        "error": null
+      },
+      "terminals": null,
+      "autoCompactAt": null,
+      "extras": {
+        "modes": null,
+        "setup": null,
+        "usage": null,
+        "supportsCompact": null
+      },
+      "title": "Revisar la copia",
+      "group": {
+        "field": "agentRoom",
+        "saved": {
+          "set": {
+            "id": "r1",
+            "phase": "idle",
+            "order": [
+              "planner::a"
+            ]
+          }
+        },
+        "view": {
+          "set": {
+            "busy": false
+          }
+        }
+      },
+      "members": {
+        "order": [
+          "planner",
+          "executor"
+        ],
+        "set": [
+          {
+            "fresh": true,
+            "provider": "claude",
+            "label": "planner · Claude",
+            "state": {
+              "pendingTurns": 0,
+              "pendingMessageIds": [],
+              "interruptedMessageIds": [],
+              "activeMessageIds": [],
+              "completedTurnIds": [],
+              "lastCompletion": null,
+              "turnItemStart": null,
+              "turnStartedAt": null,
+              "sessionId": null,
+              "turnId": null,
+              "turnDiff": null,
+              "model": null,
+              "models": [],
+              "modelChoice": null,
+              "effort": null,
+              "effortChoice": null,
+              "fast": false,
+              "fastChoice": null,
+              "permissionMode": null,
+              "modeChoice": null,
+              "commands": [],
+              "agents": [],
+              "skills": [],
+              "usage": null,
+              "plan": null,
+              "costUsd": null,
+              "apiUsage": null,
+              "stream": {
+                "messageId": null,
+                "blocks": {}
+              },
+              "queuedAfterInterrupt": null,
+              "historyCount": 0,
+              "process": "starting",
+              "exitCode": null,
+              "stderr": []
+            },
+            "queue": {
+              "snapshot": {
+                "messages": [],
+                "receipt": null
+              },
+              "ready": false,
+              "error": null
+            },
+            "terminals": null,
+            "autoCompactAt": null,
+            "extras": {
+              "modes": null,
+              "setup": null,
+              "usage": null,
+              "supportsCompact": null
+            },
+            "id": "planner"
+          },
+          {
+            "fresh": true,
+            "provider": "claude",
+            "label": "executor · Claude",
+            "state": {
+              "pendingTurns": 0,
+              "pendingMessageIds": [],
+              "interruptedMessageIds": [],
+              "activeMessageIds": [],
+              "completedTurnIds": [],
+              "lastCompletion": null,
+              "turnItemStart": null,
+              "turnStartedAt": null,
+              "sessionId": null,
+              "turnId": null,
+              "turnDiff": null,
+              "model": null,
+              "models": [],
+              "modelChoice": null,
+              "effort": null,
+              "effortChoice": null,
+              "fast": false,
+              "fastChoice": null,
+              "permissionMode": null,
+              "modeChoice": null,
+              "commands": [],
+              "agents": [],
+              "skills": [],
+              "usage": null,
+              "plan": null,
+              "costUsd": null,
+              "apiUsage": null,
+              "stream": {
+                "messageId": null,
+                "blocks": {}
+              },
+              "queuedAfterInterrupt": null,
+              "historyCount": 0,
+              "process": "starting",
+              "exitCode": null,
+              "stderr": []
+            },
+            "queue": {
+              "snapshot": {
+                "messages": [],
+                "receipt": null
+              },
+              "ready": false,
+              "error": null
+            },
+            "terminals": null,
+            "autoCompactAt": null,
+            "extras": {
+              "modes": null,
+              "setup": null,
+              "usage": null,
+              "supportsCompact": null
+            },
+            "id": "executor"
+          }
+        ]
+      },
+      "seen": 1
+    },
+    {
+      "members": {
+        "order": [
+          "planner",
+          "executor"
+        ],
+        "set": [
+          {
+            "state": {
+              "modelChoice": "opus"
+            },
+            "id": "executor"
+          }
+        ]
+      },
+      "seen": 2
+    },
+    {
+      "group": {
+        "field": "agentRoom",
+        "saved": {
+          "set": {
+            "phase": "planning"
+          },
+          "more": {
+            "order": [
+              "planner::b"
+            ]
+          }
+        }
+      },
+      "seen": 3
+    },
+    {
+      "members": {
+        "order": [
+          "planner",
+          "executor"
+        ],
+        "set": [
+          {
+            "fresh": true,
+            "provider": "claude",
+            "label": "planner · Claude",
+            "state": {
+              "pendingTurns": 0,
+              "pendingMessageIds": [],
+              "interruptedMessageIds": [],
+              "activeMessageIds": [],
+              "completedTurnIds": [],
+              "lastCompletion": null,
+              "turnItemStart": null,
+              "turnStartedAt": null,
+              "sessionId": null,
+              "turnId": null,
+              "turnDiff": null,
+              "model": null,
+              "models": [],
+              "modelChoice": null,
+              "effort": null,
+              "effortChoice": null,
+              "fast": false,
+              "fastChoice": null,
+              "permissionMode": null,
+              "modeChoice": null,
+              "commands": [],
+              "agents": [],
+              "skills": [],
+              "usage": null,
+              "plan": null,
+              "costUsd": null,
+              "apiUsage": null,
+              "stream": {
+                "messageId": null,
+                "blocks": {}
+              },
+              "queuedAfterInterrupt": null,
+              "historyCount": 0,
+              "process": "starting",
+              "exitCode": null,
+              "stderr": []
+            },
+            "queue": {
+              "snapshot": {
+                "messages": [],
+                "receipt": null
+              },
+              "ready": false,
+              "error": null
+            },
+            "terminals": null,
+            "autoCompactAt": null,
+            "extras": {
+              "modes": null,
+              "setup": null,
+              "usage": null,
+              "supportsCompact": null
+            },
+            "id": "planner"
+          }
+        ]
+      },
+      "seen": 4
+    },
+    {
+      "members": {
+        "order": [
+          "planner",
+          "executor"
+        ],
+        "set": [
+          {
+            "state": {
+              "pendingTurns": 1
+            },
+            "id": "planner"
+          }
+        ]
+      },
+      "seen": 5
+    },
+    {
+      "title": "Haz un menú",
+      "seen": 6
+    }
+  ],
+  "saved": {
+    "id": "r1",
+    "phase": "planning",
+    "order": [
+      "planner::a",
+      "planner::b"
+    ]
+  },
+  "members": [
+    {
+      "id": "planner",
+      "label": "planner · Claude",
+      "state": {
+        "items": [],
+        "pendingTurns": 1,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "sessionId": null,
+        "turnId": null,
+        "turnDiff": null,
+        "model": null,
+        "models": [],
+        "modelChoice": null,
+        "effort": null,
+        "effortChoice": null,
+        "fast": false,
+        "fastChoice": null,
+        "permissionMode": null,
+        "modeChoice": null,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": null,
+        "plan": null,
+        "costUsd": null,
+        "apiUsage": null,
+        "stream": {
+          "messageId": null,
+          "blocks": {}
+        },
+        "queuedAfterInterrupt": null,
+        "historyCount": 0,
+        "process": "starting",
+        "exitCode": null,
+        "stderr": []
+      }
+    },
+    {
+      "id": "executor",
+      "label": "executor · Claude",
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "sessionId": null,
+        "turnId": null,
+        "turnDiff": null,
+        "model": null,
+        "models": [],
+        "modelChoice": "opus",
+        "effort": null,
+        "effortChoice": null,
+        "fast": false,
+        "fastChoice": null,
+        "permissionMode": null,
+        "modeChoice": null,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": null,
+        "plan": null,
+        "costUsd": null,
+        "apiUsage": null,
+        "stream": {
+          "messageId": null,
+          "blocks": {}
+        },
+        "queuedAfterInterrupt": null,
+        "historyCount": 0,
+        "process": "starting",
+        "exitCode": null,
+        "stderr": []
+      }
+    }
+  ]
+}

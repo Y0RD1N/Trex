@@ -1,0 +1,472 @@
+{
+  "name": "terminales-en-segundo-plano",
+  "description": "Trex pregunta cada dos segundos y medio por las terminales de la conversación, hasta que el proceso se cierra.",
+  "assistant": {
+    "process/list": [
+      { "result": { "processes": [] } },
+      {
+        "result": {
+          "processes": [
+            {
+              "processId": "t-1",
+              "itemId": "h-1",
+              "command": "npm run dev",
+              "cwd": "/srv/tienda",
+              "status": "running",
+              "interactive": true,
+              "startedAt": 1768467600000,
+              "exitCode": null
+            },
+            {
+              "processId": "t-2",
+              "itemId": "h-2",
+              "command": "npm test",
+              "cwd": "/srv/tienda",
+              "status": "running",
+              "interactive": false,
+              "startedAt": 1768467600000,
+              "exitCode": null
+            }
+          ]
+        }
+      },
+      {
+        "result": {
+          "processes": [
+            {
+              "processId": "t-1",
+              "itemId": "h-1",
+              "command": "npm run dev",
+              "cwd": "/srv/tienda",
+              "status": "stopping",
+              "interactive": true,
+              "startedAt": 1768467600000,
+              "exitCode": null
+            },
+            {
+              "processId": "t-2",
+              "itemId": "h-2",
+              "command": "npm test",
+              "cwd": "/srv/tienda",
+              "status": "failed",
+              "interactive": false,
+              "startedAt": 1768467600000,
+              "exitCode": 1
+            }
+          ]
+        }
+      },
+      { "result": { "processes": [] } },
+      { "error": "session not found" },
+      { "result": { "processes": "mal" } },
+      { "result": { "processes": [] } }
+    ]
+  },
+  "steps": [
+    { "show": true },
+    { "advance": 2500 },
+    { "advance": 2500 },
+    { "advance": 2500 },
+    { "advance": 2500 },
+    { "advance": 2500 },
+    { "advance": 2500 },
+    { "do": "reset" },
+    { "exit": 0 },
+    { "advance": 5000 }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-2\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "ready",
+        "error": null,
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "running",
+            "output": "",
+            "truncated": false,
+            "canStop": true,
+            "canWrite": true,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "running",
+            "output": "",
+            "truncated": false,
+            "canStop": true,
+            "canWrite": false,
+            "exitCode": null
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-3\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "ready",
+        "error": null,
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "stopping",
+            "output": "",
+            "truncated": false,
+            "canStop": true,
+            "canWrite": false,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "failed",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": 1
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-4\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "ready",
+        "error": null,
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "stopped",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "failed",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": 1
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-5\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "error",
+        "error": "session not found",
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "stopped",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "failed",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": 1
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-6\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "error",
+        "error": "El proveedor devolvió una lista de terminales no válida.",
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "stopped",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "failed",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": 1
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-7\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "terminals": {
+        "status": "ready",
+        "error": null,
+        "entries": [
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-1\",\"h-1\"]",
+            "command": "npm run dev",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "stopped",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": null
+          },
+          {
+            "id": "[\"chat-1-c1\",\"019bc1a0-7c10-7000-8000-0000000000b1\",\"t-2\",\"h-2\"]",
+            "command": "npm test",
+            "cwd": "/srv/tienda",
+            "startedAt": 1768467600000,
+            "state": "failed",
+            "output": "",
+            "truncated": false,
+            "canStop": false,
+            "canWrite": false,
+            "exitCode": 1
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7ygyw-4\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c2", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7ygyw-5\",\"method\":\"models/list\",\"params\":{}}" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7ygyw-6\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-8\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "events": [{ "exited": 0 }],
+      "state": { "process": "exited", "exitCode": 0 },
+      "terminals": { "status": "disconnected", "error": null, "entries": [] }
+    },
+    {}
+  ]
+}

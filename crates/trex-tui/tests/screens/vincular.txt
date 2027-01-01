@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+───────────────────▀▀▀▀▀▀▀▀─────────────────────────────────────────────────────
+ Con tu móvil vinculado sigues los chats y contestas desde donde estés.
+
+ › Crear un código
+
+ Sirve para un solo móvil y caduca a los cinco minutos.
+ Quien se vincula puede dar órdenes con tu usuario en este equipo.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Intro crear un código   Esc salir   ←→ 1-8 cambiar de pestaña

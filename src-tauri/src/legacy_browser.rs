@@ -398,7 +398,7 @@ fn clean(places: &Places) -> LegacyBrowser {
 /// Lo que queda del Trex Browser antiguo. Solo lee.
 #[tauri::command]
 pub async fn legacy_browser_status() -> Result<LegacyBrowser, String> {
-    crate::blocking(|| Ok(inspect(&Places::current()))).await
+    trex_core::runtime::blocking(|| Ok(inspect(&Places::current()))).await
 }
 
 /// Para el runtime viejo y borra sus datos y lo que quedó junto a trex. No toca
@@ -406,13 +406,13 @@ pub async fn legacy_browser_status() -> Result<LegacyBrowser, String> {
 /// estaba en uso, sigue en `items`.
 #[tauri::command]
 pub async fn legacy_browser_remove() -> Result<LegacyBrowser, String> {
-    crate::blocking(|| Ok(clean(&Places::current()))).await
+    trex_core::runtime::blocking(|| Ok(clean(&Places::current()))).await
 }
 
 /// Abre el desinstalador de la instalación independiente (solo Windows).
 #[tauri::command]
 pub async fn legacy_browser_uninstall_standalone() -> Result<(), String> {
-    crate::blocking(|| {
+    trex_core::runtime::blocking(|| {
         #[cfg(windows)]
         {
             let places = Places::current();

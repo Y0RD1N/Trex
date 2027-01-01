@@ -1,7 +1,7 @@
 /**
  * Cerebro del modo llamada: qué se le cuenta a Claude de una orden hablada, qué puede
  * pedir que haga trex y cómo se ejecuta. Sin Tauri ni React, para poder probarlo; el
- * proceso de Claude lo lanza `src-tauri/src/voice_brain.rs` y lo conecta `useVoiceCall`.
+ * proceso de Claude lo lanza `crates/trex-core/src/voice_brain.rs` y lo conecta `useVoiceCall`.
  */
 import type { RemoteSession } from "./remoteProtocol";
 import { sanitizeHandoffText } from "./handoff";

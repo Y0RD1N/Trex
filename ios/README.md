@@ -2,11 +2,11 @@
 
 App nativa (SwiftUI) del **control remoto** de trex: ves y diriges las sesiones de tu PC
 desde el iPhone. Habla el mismo protocolo que la PWA (`src/remote/`) con el servidor de
-`src-tauri/src/remote.rs` (`/api/pair`, `/api/ws`, `/api/upload`, `/api/icon`).
+`crates/trex-core/src/remote.rs` (`/api/pair`, `/api/ws`, `/api/upload`, `/api/icon`).
 
 | Pantalla | Qué hace |
 |---|---|
-| Emparejar | Escanea el QR de *Ajustes › Control remoto* o escribe la dirección y el código. El token se guarda en el Llavero. |
+| Emparejar | Escanea el QR de *Ajustes › Acceso remoto* o escribe la dirección y el código. El token se guarda en el Llavero. |
 | Sesiones / Esperan | Todos los proyectos (filtro propio del iPhone: todos, favoritos o una selección) con sus chats; lo que te necesita primero; permitir o rechazar sin entrar. |
 | Nuevo chat | Proyecto, asistente, modelo, esfuerzo, velocidad y permisos, con un primer mensaje opcional, o retomar una conversación guardada. |
 | Proyecto (mantener pulsado) | Nuevo chat, marcar o quitar favorito (en el PC) y ocultar en este iPhone. |
@@ -60,7 +60,8 @@ Notas:
 - El `usbmuxd` de Ubuntu 24.04 necesita el parche
   [libimobiledevice/usbmuxd#292](https://github.com/libimobiledevice/usbmuxd/pull/292) para
   instalar apps a través de usbipd-win (sin él se cuelga en «Connecting»).
-- Sin notificaciones push de Apple no hay avisos con la app cerrada; los avisos locales solo
-  llegan mientras iOS mantenga la app viva en segundo plano.
+- Sin notificaciones push de Apple, que piden una cuenta de pago, no hay avisos con la app cerrada; los avisos
+  locales solo llegan mientras iOS mantenga la app viva en segundo plano. La versión web sí los recibe: ver
+  [Avisos en el móvil](../docs/servidor/guia.md#avisos-en-el-móvil).
 - `Info.plist` permite `http://` porque el servidor de trex escucha dentro del túnel (WireGuard
   o Tailscale); con `tailscale serve` también funciona por `https://`.

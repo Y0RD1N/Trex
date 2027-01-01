@@ -8,7 +8,7 @@
  */
 import type { AppConfig, Project } from "./types";
 
-/** Debe ser el mismo que `general::ID` en `src-tauri/src/general.rs`. */
+/** Debe ser el mismo que `general::ID` en `crates/trex-core/src/general.rs`. */
 export const GENERAL_ID = "trex-general";
 export const GENERAL_NAME = "General";
 /** Lo que acompaña al nombre donde un proyecto enseñaría su ruta. */

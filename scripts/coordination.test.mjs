@@ -252,7 +252,7 @@ test("a peer notice is split into what the chat shows: file, who, why and what t
 
 test("the conflict sentences the chat understands are still the ones the backend writes", async () => {
   const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("../src-tauri/src/coordination.rs", import.meta.url), "utf8");
+  const source = await readFile(new URL("../crates/trex-core/src/coordination.rs", import.meta.url), "utf8");
   for (const phrase of [
     "editó {path}, que tienes reservado{why}. Revisa su cambio antes de seguir",
     "Editaste {path}, que «{label}» tiene reservado{why}. Comprueba que no has deshecho su trabajo",

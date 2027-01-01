@@ -1,0 +1,133 @@
+{
+  "name": "sin-modo-elegido",
+  "description": "Sin modo guardado, el planificador solo lee y el ejecutor usa el de siempre de su asistente.",
+  "saved": { "planner": { "mode": null }, "executor": { "mode": null } },
+  "steps": [{ "show": true }],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-room-1-planner" }], ["message_queue_list", { "queueId": "t-room-1-executor" }]],
+      "members": [
+        [
+          "planner",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Planificador · Claude 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-planner",
+            "queueId": "t-room-1-planner",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "conversationId": null,
+            "model": "opus",
+            "effort": "high",
+            "fast": null,
+            "mode": "plan",
+            "planningOnly": true
+          }
+        ],
+        [
+          "executor",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Ejecutor · Codex 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-executor",
+            "queueId": "t-room-1-executor",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "args": "",
+            "shell": "bash",
+            "env": { "CODEX_HOME": "/srv/codex" },
+            "conversationId": null,
+            "model": "gpt-5",
+            "fast": null,
+            "mode": "auto"
+          }
+        ],
+        ["planner", "show"],
+        ["executor", "show"]
+      ],
+      "events": ["running", "running"],
+      "saved": {
+        "id": "room-1",
+        "active": "planner",
+        "phase": "idle",
+        "cycle": 0,
+        "order": [],
+        "planner": {
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "opus",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null },
+            "fast": null
+          },
+          "conversationId": null,
+          "mode": "plan"
+        },
+        "executor": {
+          "agent": {
+            "profileId": "codex-1",
+            "profileName": "Codex 1",
+            "provider": "codex",
+            "model": "gpt-5",
+            "launch": {
+              "profileId": "codex-1",
+              "profileName": "Codex 1",
+              "command": "codex",
+              "args": "",
+              "shell": "bash",
+              "launchMode": "arg",
+              "env": { "CODEX_HOME": "/srv/codex" }
+            },
+            "effort": null,
+            "fast": null
+          },
+          "conversationId": null,
+          "mode": "auto"
+        }
+      },
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "modelChoice": "opus",
+        "effort": "high",
+        "effortChoice": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [
+          { "name": "plan", "description": "Planear y ejecutar con los dos agentes", "hint": "[tarea]" },
+          { "name": "planificar", "description": "Inicia una nueva planificación compartida", "hint": "[tarea]" }
+        ],
+        "agents": [{ "name": "planner", "description": "Planificador · Claude 1" }, { "name": "executor", "description": "Ejecutor · Codex 1" }],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "queue": { "messages": [], "outbox": [], "ready": true },
+      "view": {
+        "working": false,
+        "planIntent": false,
+        "locked": false,
+        "busy": false,
+        "queued": false,
+        "sendReasons": { "planner": null, "executor": "Este mensaje pertenece al otro agente. Resuelve su cola desde la revisión de la sala." }
+      }
+    }
+  ]
+}

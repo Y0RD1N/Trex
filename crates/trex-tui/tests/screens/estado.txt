@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+─▀▀▀▀▀▀─────────────────────────────────────────────────────────────────────────
+ Servidor      Trex X.Y.Z, en marcha desde hace 3 días
+ Equipo        frambuesa, Linux aarch64
+ Arranque      Automático
+
+ Conexiones    Activadas en http://10.8.0.1:7340/
+               2 móviles vinculados, 1 conectado ahora
+
+ Chats         1 te espera   2 trabajando /     1 en reposo   1 cerrado
+
+ Memoria       █▓▓▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+               █ servidor 46 MB      ▓ asistentes 918 MB
+               ▒ lo demás 1,7 GB     ░ libre 5,2 GB
+
+ Carpeta       /home/pi/.local/share/trex-server
+
+ Puedes cerrar esta pantalla y la sesión: el servidor sigue en marcha.
+
+
+
+
+ Esc salir   ←→ 1-8 cambiar de pestaña

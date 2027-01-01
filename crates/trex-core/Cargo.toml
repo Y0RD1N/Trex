@@ -1,0 +1,41 @@
+[package]
+name = "trex-core"
+description = "Todo lo que hace Trex sin necesitar una ventana"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# Las mismas versiones que tenía el escritorio cuando este código vivía en `src-tauri`.
+[dependencies]
+trex-macros.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+portable-pty = "0.9.0"
+base64 = "0.23.1"
+lopdf = { version = "0.39", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+sha2 = "0.10"
+# Avisos al móvil. Es la misma que ya usa reqwest para sus conexiones.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Control remoto: servidor HTTP/WebSocket para la app móvil (apagado por defecto).
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "sync", "time", "macros", "process", "io-util"] }
+# Transporte local del protocolo de Chromium.
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+getrandom = "0.3"
+if-addrs = "0.13"
+qrcode = { version = "0.14", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Las pruebas del puente hacen de extensión del navegador: un cliente WebSocket de verdad.
+[dev-dependencies]
+tempfile = "3"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"] }

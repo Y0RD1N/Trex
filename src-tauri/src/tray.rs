@@ -21,6 +21,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::{AppHandle, Manager};
+use trex_core::config;
+use trex_core::remote::RemoteSummary;
 
 /// La bandeja existe en esta plataforma.
 pub const SUPPORTED: bool = cfg!(windows);
@@ -43,7 +45,7 @@ pub struct TrayState {
 /// Al arrancar: pone el icono si el ajuste guardado lo pide. Se llama desde
 /// `setup`, que ya corre en el hilo principal.
 pub fn init(app: &AppHandle) {
-    apply_now(app, crate::config::load_settings(app).close_to_tray);
+    apply_now(app, config::load_settings(&crate::host::core(app)).window.close_to_tray);
 }
 
 /// Tras guardar la configuración: pone o quita el icono según el ajuste.
@@ -157,15 +159,6 @@ pub fn activity_line(working: u32, waiting: u32) -> String {
     }
 }
 
-/// Estado del control remoto, en el orden en que importa.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RemoteSummary {
-    pub enabled: bool,
-    pub running: bool,
-    /// Móviles conectados ahora.
-    pub connected: usize,
-}
-
 /// Línea del control remoto del menú.
 pub fn remote_line(remote: RemoteSummary) -> String {
     match remote {
@@ -209,7 +202,7 @@ mod windows {
 
     fn texts(app: &AppHandle, state: &TrayState) -> [String; 3] {
         let (working, waiting) = (state.working.load(Ordering::SeqCst), state.waiting.load(Ordering::SeqCst));
-        let remote = crate::remote::tray_summary(&app.state::<crate::remote::RemoteState>());
+        let remote = crate::host::core(app).remote().summary();
         [activity_line(working, waiting), remote_line(remote), tooltip(working, waiting)]
     }
 

@@ -116,6 +116,8 @@ export type Settings = {
   restoreOnStart: boolean;
   /** Al cerrar la ventana, trex sigue en la bandeja del sistema (solo Windows). */
   closeToTray: boolean;
+  /** Los chats de Claude y Codex viven en el servidor de este equipo y siguen al cerrar trex. */
+  localServer: boolean;
   launchMode: string;
   /** Color de acento en hex (por ejemplo "#f06a8d"). */
   theme: string;

@@ -57,10 +57,8 @@ El contenido dibujado en un lienzo necesita una captura y coordenadas. La revisi
 Con un navegador compatible instalado, ejecuta desde la raíz del repositorio
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib --locked -- lab:: browser_bridge::tests --include-ignored --test-threads=3
+cargo test --manifest-path crates/Cargo.toml -p trex-core --locked -- lab:: browser_bridge::tests --include-ignored --test-threads=3
 cargo test --manifest-path trex-cli/Cargo.toml --lib --locked chrome::tests
 ```
 
-En Windows el binario de pruebas del backend necesita el manifiesto que crea `scripts/cargo-test-windows.ps1`. Ejecuta antes ese script una vez tras compilar.
-
-Las pruebas `chromium_*` abren un navegador real contra páginas locales. `src-tauri/src/lab/fixture.html` reúne los casos difíciles: fechas, deslizadores, campos que rechazan texto, componentes, marcos, arrastre, diálogos y listas largas. Se excluyen de la ejecución normal para no exigir Chromium en todos los equipos de desarrollo.
+Las pruebas `chromium_*` abren un navegador real contra páginas locales. `crates/trex-core/src/lab/fixture.html` reúne los casos difíciles: fechas, deslizadores, campos que rechazan texto, componentes, marcos, arrastre, diálogos y listas largas. Se excluyen de la ejecución normal para no exigir Chromium en todos los equipos de desarrollo.

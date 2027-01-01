@@ -110,14 +110,14 @@ próximo turno. El contenido enviado en turnos previos sigue en el historial de 
 
 ## Código
 
-- `src-tauri/src/memory.rs`: almacén, formato, herramientas y comandos (`memory_session`, `memory_sync`,
+- `crates/trex-core/src/memory.rs`: almacén, formato, herramientas y comandos (`memory_session`, `memory_sync`,
   `memory_list`, `memory_tools`, `memory_call` y los del panel: `memory_overview`, `memory_read`,
   `memory_write`, `memory_forget`, `memory_approve`, `memory_move`, `memory_restore`, `memory_set_enabled`).
-- `src-tauri/src/queue_mcp.rs`: herramientas en el servidor MCP de Codex, Antigravity y Trex CLI.
-- `src-tauri/src/coordination.rs`: herramientas en el puente MCP de Claude (servido por la ventana).
+- `crates/trex-core/src/queue_mcp.rs`: herramientas en el servidor MCP de Codex, Antigravity y Trex CLI.
+- `crates/trex-core/src/coordination.rs`: herramientas en el puente MCP de Claude (servido por la ventana).
 - `src/memory.ts`: lo que recibe cada sesión al arrancar, la sincronización tras cada turno y la API del panel.
 - `src/components/chat/MemoryPanel.tsx`: el panel.
-- Pruebas: `cargo test --lib memory::` y `node --test scripts/memory.test.mjs`.
+- Pruebas: `cargo test --manifest-path crates/Cargo.toml -p trex-core memory::` y `node --test scripts/memory.test.mjs`.
 
 ## Pendiente
 

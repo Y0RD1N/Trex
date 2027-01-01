@@ -1,0 +1,814 @@
+{
+  "name": "herramientas",
+  "description": "Cada herramienta con el nombre y los datos que entiende el chat: archivos, cambios, plan, capturas, ventanas y errores.",
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Trabaja" },
+    {
+      "line": { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } }
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-1",
+            "toolName": "write_file",
+            "input": { "path": "a.ts", "content": "1" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-1",
+            "output": { "written": true },
+            "isError": false
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-2",
+            "toolName": "list_files",
+            "input": { "path": "." }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "h-2", "output": ["a.ts"], "isError": false }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-3",
+            "toolName": "search",
+            "input": { "query": "iva" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "h-3", "isError": false }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-4",
+            "toolName": "apply_patch",
+            "input": { "patch": "{\"files\":[{\"path\":\"a.ts\",\"before\":\"1\",\"after\":\"2\"},{\"path\":\"b.ts\",\"before\":null,\"after\":\"3\"}]}" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "h-4", "output": "ok", "isError": false }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-5",
+            "toolName": "apply_patch",
+            "input": { "patch": "no es json" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-5",
+            "output": "Parche no válido",
+            "isError": true
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-6",
+            "toolName": "apply_patch",
+            "input": { "patch": 3 }
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-7",
+            "toolName": "update_plan",
+            "input": { "plan": [{ "step": "Leer", "status": "in_progress" }, null, { "status": "pending" }] }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "h-7", "output": "ok", "isError": false }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-8",
+            "toolName": "update_plan",
+            "input": { "plan": "mal" }
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-9",
+            "toolName": "desktop_screenshot",
+            "input": {}
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-9",
+            "output": { "text": "Captura", "artifacts": [{ "id": "captura-1", "mimeType": "image/png", "bytes": 1200 }] },
+            "isError": false
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-10",
+            "toolName": "browser_screenshot",
+            "input": {}
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-10",
+            "output": "{}",
+            "isError": false,
+            "artifacts": [{ "id": "captura-2", "mimeType": "image/jpeg", "sizeBytes": 900, "width": 800, "height": 600 }]
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-11",
+            "toolName": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+            "input": { "window_id": "wABC" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-11",
+            "output": { "text": "Ventana wABC" },
+            "isError": false,
+            "windowPreview": { "type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo=" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-12",
+            "toolName": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+            "input": { "window_id": "wABC" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-12",
+            "output": "Sin ventana",
+            "isError": true,
+            "windowPreview": { "type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo=" }
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-13",
+            "toolName": "mcp_trex_a11y_a11y_batch_1a2b3c4d",
+            "input": { "guard_window": "wABC", "steps": [{ "tool": "click", "ref_id": "@s2:e1" }] }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-13",
+            "output": {
+              "text": "Batch completed (1 steps)",
+              "structuredContent": {
+                "trexA11yActivity": [
+                  {
+                    "window_id": "wABC",
+                    "title": "Pedidos",
+                    "app": "orders.exe",
+                    "tool": "click",
+                    "reference": "@s2:e1",
+                    "control": "Abrir",
+                    "outcome": "verified"
+                  }
+                ]
+              }
+            },
+            "isError": false
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "", "toolName": "shell", "input": {} }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "h-14", "toolName": "notas_buscar" }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-15",
+            "toolName": "shell",
+            "input": { "command": "npm test" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "id": "no-existe", "output": "x", "isError": false }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "status": "failed",
+            "error": "El proveedor cortó la conexión",
+            "usage": null
+          }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Trabaja\",\"display\":\"Trabaja\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Trabaja", "images": 0, "previews": [], "at": 1768467600020 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    { "state": { "activeMessageIds": ["00000000-0000-4000-8000-000000000001"], "turnId": "00000000-0000-4000-8000-000000000001" } },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-1",
+              "name": "Write",
+              "input": { "path": "a.ts", "content": "1", "file_path": "a.ts" },
+              "status": "done",
+              "output": "{\"written\":true}",
+              "patch": null,
+              "at": 1768467600040,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-2",
+              "name": "LS",
+              "input": { "path": "." },
+              "status": "done",
+              "output": "[\"a.ts\"]",
+              "patch": null,
+              "at": 1768467600040,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-3",
+              "name": "Grep",
+              "input": { "query": "iva" },
+              "status": "done",
+              "output": "null",
+              "patch": null,
+              "at": 1768467600040,
+              "artifacts": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-4",
+              "name": "TrexPatch",
+              "input": {
+                "patch": "{\"files\":[{\"path\":\"a.ts\",\"before\":\"1\",\"after\":\"2\"},{\"path\":\"b.ts\",\"before\":null,\"after\":\"3\"}]}",
+                "files": [
+                  { "file_path": "a.ts", "old_string": "1", "new_string": "2", "changeKind": "edit" },
+                  { "file_path": "b.ts", "old_string": "", "new_string": "3", "changeKind": "add" }
+                ]
+              },
+              "status": "done",
+              "output": "ok",
+              "patch": null,
+              "at": 1768467600050,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-5",
+              "name": "TrexPatch",
+              "input": { "patch": "no es json" },
+              "status": "error",
+              "output": "Parche no válido",
+              "patch": null,
+              "at": 1768467600050,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-6",
+              "name": "TrexPatch",
+              "input": { "patch": 3 },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600050
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 7,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-7",
+              "name": "TodoWrite",
+              "input": { "todos": [{ "content": "Leer", "status": "in_progress" }, { "content": "", "status": "pending" }] },
+              "status": "done",
+              "output": "ok",
+              "patch": null,
+              "at": 1768467600060,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-8",
+              "name": "TodoWrite",
+              "input": { "plan": "mal" },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600060
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 9,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-9",
+              "name": "desktop_screenshot",
+              "input": {},
+              "status": "done",
+              "output": "{\"text\":\"Captura\",\"artifacts\":[{\"id\":\"captura-1\",\"mimeType\":\"image/png\",\"bytes\":1200}]}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [{ "id": "captura-1", "mimeType": "image/png", "sizeBytes": 1200, "kind": "artifact", "storage": "broker", "provenance": {} }]
+            },
+            {
+              "kind": "tool",
+              "id": "h-10",
+              "name": "browser_screenshot",
+              "input": {},
+              "status": "done",
+              "output": "{}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [
+                {
+                  "id": "captura-2",
+                  "mimeType": "image/jpeg",
+                  "sizeBytes": 900,
+                  "width": 800,
+                  "height": 600,
+                  "kind": "artifact",
+                  "storage": "broker",
+                  "provenance": {}
+                }
+              ]
+            },
+            {
+              "kind": "tool",
+              "id": "h-11",
+              "name": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+              "input": { "window_id": "wABC" },
+              "status": "done",
+              "output": "{\"text\":\"Ventana wABC\"}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [{ "id": "capture:8a0ca939-c", "mimeType": "image/png", "kind": "capture", "storage": "local", "provenance": null }]
+            },
+            {
+              "kind": "tool",
+              "id": "h-12",
+              "name": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+              "input": { "window_id": "wABC" },
+              "status": "error",
+              "output": "Sin ventana",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 13,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-13",
+              "name": "mcp_trex_a11y_a11y_batch_1a2b3c4d",
+              "input": { "guard_window": "wABC", "steps": [{ "tool": "click", "ref_id": "@s2:e1" }] },
+              "status": "done",
+              "output": "Batch completed (1 steps)",
+              "patch": null,
+              "at": 1768467600080,
+              "artifacts": [],
+              "a11yEvents": [
+                {
+                  "windowId": "wABC",
+                  "title": "Pedidos",
+                  "app": "orders.exe",
+                  "tool": "click",
+                  "reference": "@s2:e1",
+                  "control": "Abrir",
+                  "outcome": "verified",
+                  "area": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 6,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-6",
+              "name": "TrexPatch",
+              "input": { "patch": 3 },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600050
+            },
+            {
+              "kind": "tool",
+              "id": "h-7",
+              "name": "TodoWrite",
+              "input": { "todos": [{ "content": "Leer", "status": "in_progress" }, { "content": "", "status": "pending" }] },
+              "status": "done",
+              "output": "ok",
+              "patch": null,
+              "at": 1768467600060,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-8",
+              "name": "TodoWrite",
+              "input": { "plan": "mal" },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600060
+            },
+            {
+              "kind": "tool",
+              "id": "h-9",
+              "name": "desktop_screenshot",
+              "input": {},
+              "status": "done",
+              "output": "{\"text\":\"Captura\",\"artifacts\":[{\"id\":\"captura-1\",\"mimeType\":\"image/png\",\"bytes\":1200}]}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [{ "id": "captura-1", "mimeType": "image/png", "sizeBytes": 1200, "kind": "artifact", "storage": "broker", "provenance": {} }]
+            },
+            {
+              "kind": "tool",
+              "id": "h-10",
+              "name": "browser_screenshot",
+              "input": {},
+              "status": "done",
+              "output": "{}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [
+                {
+                  "id": "captura-2",
+                  "mimeType": "image/jpeg",
+                  "sizeBytes": 900,
+                  "width": 800,
+                  "height": 600,
+                  "kind": "artifact",
+                  "storage": "broker",
+                  "provenance": {}
+                }
+              ]
+            },
+            {
+              "kind": "tool",
+              "id": "h-11",
+              "name": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+              "input": { "window_id": "wABC" },
+              "status": "done",
+              "output": "{\"text\":\"Ventana wABC\"}",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": [{ "id": "capture:8a0ca939-c", "mimeType": "image/png", "kind": "capture", "storage": "local", "provenance": null }]
+            },
+            {
+              "kind": "tool",
+              "id": "h-12",
+              "name": "mcp_trex_a11y_a11y_screenshot_1a2b3c4d",
+              "input": { "window_id": "wABC" },
+              "status": "error",
+              "output": "Sin ventana",
+              "patch": null,
+              "at": 1768467600070,
+              "artifacts": []
+            },
+            {
+              "kind": "tool",
+              "id": "h-13",
+              "name": "mcp_trex_a11y_a11y_batch_1a2b3c4d",
+              "input": { "guard_window": "wABC", "steps": [{ "tool": "click", "ref_id": "@s2:e1" }] },
+              "status": "done",
+              "output": "Batch completed (1 steps)",
+              "patch": null,
+              "at": 1768467600080,
+              "artifacts": [],
+              "a11yEvents": [
+                {
+                  "windowId": "wABC",
+                  "title": "Pedidos",
+                  "app": "orders.exe",
+                  "tool": "click",
+                  "reference": "@s2:e1",
+                  "control": "Abrir",
+                  "outcome": "verified",
+                  "area": ""
+                }
+              ]
+            },
+            {
+              "kind": "tool",
+              "id": "h-14",
+              "name": "notas_buscar",
+              "input": {},
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600090
+            },
+            {
+              "kind": "tool",
+              "id": "h-15",
+              "name": "Bash",
+              "input": { "command": "npm test" },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600090
+            },
+            { "kind": "notice", "id": "trex:00000000-0000-4000-8000-000000000001:error", "tone": "error", "text": "El proveedor cortó la conexión" }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": ["h-1", "h-2", "h-3", "h-4", "h-5", "h-6", "h-7", "h-8", "h-9", "h-10", "h-11", "h-12", "h-13", "h-14", "h-15"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnId": null
+      }
+    }
+  ]
+}

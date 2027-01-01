@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 106" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><defs><pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r=".75" fill="currentColor" stroke="none"/></pattern></defs><rect x="2" y="4" width="148" height="98" opacity=".22" fill="url(#dots)" stroke="none"/>
+<rect x="22" y="18" width="107" height="64" rx="6" fill="var(--settings-raised)" stroke-opacity=".68" />
+<path d="M65 82l-2 8h25l-2-8M54 90h43M23 72h105" opacity=".6" />
+<path d="M19 31V20q0-5 5-5h13m77 0h13q5 0 5 5v11m0 37v12q0 5-5 5h-11M36 85H24q-5 0-5-5V68" stroke-width="2.3" />
+<rect x="35" y="32" width="57" height="31" rx="3" fill="currentColor" fill-opacity=".06" opacity=".55" />
+<path d="M35 40h57M41 36h.4m4 0h.4m4 0h.4M42 47h22M42 53h14" opacity=".55" />
+<path d="M62 26l4-5m0 5 4-5m0 5 4-5" stroke-width="1.3" />
+<path d="M86 48l6.5 29 6-8 9 12 6-4-9-12 11-2z" fill="currentColor" stroke="var(--settings-raised)" stroke-width="3" />
+<path d="M77 48h-5m13-8v-5m-7 7-4-4" stroke-width="1.7" />
+</svg>

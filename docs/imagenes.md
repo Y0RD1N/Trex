@@ -59,7 +59,7 @@ Si la conexión se interrumpe, revisa la biblioteca antes de volver a pedir la i
 Desde la raíz del repositorio, con las dependencias ya disponibles, se pueden ejecutar estas pruebas. El servidor de prueba contesta por entrada y salida estándar con el icono incluido en Trex.
 
 ```powershell
-cargo test --locked --offline --lib --manifest-path src-tauri/Cargo.toml images::
+cargo test --locked --offline --manifest-path crates/Cargo.toml -p trex-core images::
 node --test scripts/images.test.mjs scripts/queue-send-now.test.mjs scripts/antigravity-session.test.mjs scripts/queue-workflow-controls.test.mjs
 ```
 

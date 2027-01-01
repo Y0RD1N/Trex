@@ -1,0 +1,158 @@
+{
+  "name": "reanudar-falla",
+  "description": "Reanudar cuando la conversación no se puede revisar, o con algo pendiente, lo dice y deja la sala como estaba.",
+  "members": { "planner": { "answers": { "recover": [{ "error": "El turno anterior sigue abierto." }, { "ok": null, "delay": 40 }] } } },
+  "steps": [
+    { "show": true },
+    { "do": "request", "action": { "do": "resume" } },
+    { "do": "interrupt" },
+    { "member": "planner", "state": { "pendingTurns": 1 } },
+    { "do": "request", "action": { "do": "resume" } },
+    { "member": "planner", "state": { "pendingTurns": 0 } },
+    { "do": "request", "action": { "do": "resume" } },
+    { "do": "request", "action": { "do": "resume" } },
+    { "do": "beforeSend", "text": "Haz que el buscador ignore las tildes" }
+  ],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-room-1-planner" }], ["message_queue_list", { "queueId": "t-room-1-executor" }]],
+      "members": [
+        [
+          "planner",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Planificador · Claude 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-planner",
+            "queueId": "t-room-1-planner",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "conversationId": null,
+            "model": "opus",
+            "effort": "high",
+            "fast": null,
+            "mode": "plan",
+            "planningOnly": true
+          }
+        ],
+        [
+          "executor",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Ejecutor · Codex 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-executor",
+            "queueId": "t-room-1-executor",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "args": "",
+            "shell": "bash",
+            "env": { "CODEX_HOME": "/srv/codex" },
+            "conversationId": null,
+            "model": "gpt-5",
+            "fast": null,
+            "mode": "auto"
+          }
+        ],
+        ["planner", "show"],
+        ["executor", "show"]
+      ],
+      "events": ["running", "running"],
+      "saved": {
+        "id": "room-1",
+        "active": "planner",
+        "phase": "idle",
+        "cycle": 0,
+        "order": [],
+        "planner": {
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "opus",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+          },
+          "conversationId": null,
+          "mode": "plan"
+        },
+        "executor": {
+          "agent": {
+            "profileId": "codex-1",
+            "profileName": "Codex 1",
+            "provider": "codex",
+            "model": "gpt-5",
+            "launch": {
+              "profileId": "codex-1",
+              "profileName": "Codex 1",
+              "command": "codex",
+              "args": "",
+              "shell": "bash",
+              "launchMode": "arg",
+              "env": { "CODEX_HOME": "/srv/codex" }
+            }
+          },
+          "conversationId": null,
+          "mode": "auto"
+        }
+      },
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "modelChoice": "opus",
+        "effort": "high",
+        "effortChoice": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [
+          { "name": "plan", "description": "Planear y ejecutar con los dos agentes", "hint": "[tarea]" },
+          { "name": "planificar", "description": "Inicia una nueva planificación compartida", "hint": "[tarea]" }
+        ],
+        "agents": [{ "name": "planner", "description": "Planificador · Claude 1" }, { "name": "executor", "description": "Ejecutor · Codex 1" }],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "queue": { "messages": [], "outbox": [], "ready": true },
+      "view": {
+        "working": false,
+        "planIntent": false,
+        "locked": false,
+        "busy": false,
+        "queued": false,
+        "sendReasons": { "planner": null, "executor": "Este mensaje pertenece al otro agente. Resuelve su cola desde la revisión de la sala." }
+      }
+    },
+    { "members": [["planner", "recover"]], "said": ["El turno anterior sigue abierto."] },
+    {
+      "members": [["planner", "interrupt"], ["executor", "interrupt"]],
+      "saved": { "phase": "paused", "error": "Sala detenida. Revisa el historial antes de reanudar." },
+      "view": {
+        "sendReasons": {
+          "planner": "Revisa y reanuda la sala antes de enviar un mensaje directamente.",
+          "executor": "Revisa y reanuda la sala antes de enviar un mensaje directamente."
+        },
+        "commandReason": "Revisa y resuelve los turnos y mensajes pendientes antes de ejecutar este comando en la sala."
+      }
+    },
+    { "state": { "pendingTurns": 1 }, "view": { "busy": true } },
+    { "said": ["Resuelve los turnos o mensajes pendientes y espera a que ambas sesiones estén listas."] },
+    { "state": { "pendingTurns": 0 }, "view": { "busy": false } },
+    { "members": [["planner", "recover"]], "view": { "working": true, "locked": true } },
+    { "said": ["Resuelve los turnos o mensajes pendientes y espera a que ambas sesiones estén listas."] },
+    { "results": [["beforeSend", { "ok": { "blocked": "Espera a que termine la entrega o detén la sala antes de enviar otra tarea." } }]] }
+  ]
+}

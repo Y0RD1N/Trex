@@ -1,0 +1,170 @@
+{
+  "name": "equipo-e-imagenes",
+  "description": "El principal de un equipo recibe sus herramientas y un chat con imágenes, el servidor que las crea con su clave en el entorno.",
+  "options": { "team": { "id": "equipo-1", "epoch": "e-7" }, "images": true, "queueId": "t-equipo-1", "env": { "CLAUDE_CONFIG_DIR": "/home/ana/.claude" } },
+  "backend": {
+    "agent_team_mcp_config": [{ "result": { "command": "/opt/trex/trex-agent", "args": ["team-mcp", "--team", "equipo-1", "--epoch", "e-7"], "callArgs": [] } }],
+    "images_mcp": [{ "result": { "command": "/opt/trex/trex-agent", "args": ["images-mcp", "--port", "45123"], "token": "clave-inventada" } }]
+  },
+  "steps": [{ "show": true }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-equipo-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        ["agent_team_mcp_config", { "id": "equipo-1", "epoch": "e-7" }],
+        ["images_mcp", { "session": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": {
+              "CLAUDE_CONFIG_DIR": "/home/ana/.claude",
+              "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+              "TREX_IMAGES_TOKEN": "clave-inventada",
+              "CLAUDE_AUTO_BACKGROUND_TASKS": "0"
+            },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.",
+              "--mcp-config",
+              "{\"mcpServers\":{\"trex_images\":{\"command\":\"/opt/trex/trex-agent\",\"args\":[\"images-mcp\",\"--port\",\"45123\"],\"env\":{\"TREX_IMAGES_TOKEN\":\"${TREX_IMAGES_TOKEN}\"}},\"trex_team\":{\"command\":\"/opt/trex/trex-agent\",\"args\":[\"team-mcp\",\"--team\",\"equipo-1\",\"--epoch\",\"e-7\"],\"timeout\":1900000}}}",
+              "--allowedTools",
+              "mcp__trex_team__trex_team_members,mcp__trex_team__trex_delegate_task,mcp__trex_team__trex_task_status,mcp__trex_team__trex_team_plan"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "model": "claude-opus-5-6",
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6, para trabajo complejo",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true,
+            "fast": { "tier": "fast", "hint": "Mismo modelo, respuestas más rápidas; se cobra como uso extra." }
+          },
+          {
+            "value": "sonnet",
+            "resolvedModel": "claude-sonnet-5-6",
+            "displayName": "Sonnet",
+            "description": "Sonnet 5.6, para el día a día",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true
+          },
+          {
+            "value": "haiku",
+            "resolvedModel": "claude-haiku-5-5",
+            "displayName": "Haiku",
+            "description": "Haiku 5.5, el más rápido",
+            "efforts": [],
+            "featured": true
+          }
+        ],
+        "effort": "high",
+        "fast": false,
+        "permissionMode": "default",
+        "commands": [
+          { "name": "compact", "description": "Resume la conversación para liberar contexto", "hint": "[instrucciones]" },
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago (project)", "hint": "" }
+        ],
+        "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }],
+        "skills": [{ "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }],
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 12,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 31,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    }
+  ]
+}

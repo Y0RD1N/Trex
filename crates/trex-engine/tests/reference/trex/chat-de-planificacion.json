@@ -1,0 +1,225 @@
+{
+  "name": "chat-de-planificacion",
+  "description": "Un chat de planificación solo lee: no cambia de modo ni recibe imágenes, y el CLI tiene que confirmarlo.",
+  "options": { "planningOnly": true, "mode": "full", "images": true, "planningInstruction": "Eres quien planifica." },
+  "assistant": {
+    "session/start": [
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "rolePolicyApplied": true
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "plan",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "rolePolicyApplied": true
+        }
+      }
+    ]
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Planea el IVA" },
+    { "do": "setMode", "mode": "full" },
+    { "do": "setMode", "mode": "plan" },
+    { "do": "send", "text": "Planea otra vez" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"plan\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"roleInstructions\":\"Eres quien planifica.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": [{ "kind": "notice", "id": "f-0", "tone": "error", "text": "Trex CLI no confirmó el modo de planificación de solo lectura." }],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "failed",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": false }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c2", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-5\",\"method\":\"models/list\",\"params\":{}}" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-6\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"plan\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"roleInstructions\":\"Eres quien planifica.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-7\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Planea el IVA\",\"display\":\"Planea el IVA\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "events": ["running"],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Planea el IVA", "images": 0, "previews": [], "at": 1768467600020 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 0,
+        "turnStartedAt": 1768467600020,
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "process": "ready"
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {},
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [{ "kind": "notice", "id": "trex-mkf7y5d4-8", "tone": "info", "text": "Detén el agente antes de cambiar sus permisos." }]
+        }
+      }
+    },
+    { "results": [["send", { "ok": false }]] }
+  ]
+}

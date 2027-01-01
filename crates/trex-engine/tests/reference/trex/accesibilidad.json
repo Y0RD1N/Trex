@@ -1,0 +1,448 @@
+{
+  "name": "accesibilidad",
+  "description": "Los permisos del motor de accesibilidad llegan al CLI sin sus argumentos, y si no confirma la selección de ventanas el chat no arranca.",
+  "options": { "a11yEnabled": true },
+  "backend": {
+    "trex_a11y_mcp_config": [
+      { "result": { "command": "/opt/trex/trex-agent", "args": ["a11y-mcp", "--mode", "full"] } },
+      {
+        "result": { "command": "/opt/trex/trex-agent", "args": ["a11y-mcp", "--fast", "--keyboard", "--window-capture", "--window-scope", "chat-1"] }
+      }
+    ]
+  },
+  "assistant": {
+    "session/start": [
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "accessibilityEnabled": true
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "accessibilityEnabled": true
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "accessibilityEnabled": true,
+          "accessibilityWindowScope": true
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true,
+          "accessibilityEnabled": false
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "effort": "medium",
+          "mode": "ask",
+          "items": [],
+          "recoveryRequired": false,
+          "contextWindow": 200000,
+          "contextWindowSource": "remote",
+          "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+          "desktopEnabled": false,
+          "desktopFast": false,
+          "desktopAssist": false,
+          "imageSupport": true,
+          "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+          "unavailableMcpServers": [],
+          "instructionsApplied": true,
+          "coordinationEnabled": true
+        }
+      }
+    ]
+  },
+  "steps": [{ "show": true }, { "do": "reset" }, { "do": "reset" }, { "do": "reset" }, { "do": "reset" }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": { "TREX_AURA_AGENT": "trex" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["trex_a11y_mcp_config", { "mode": "full", "sessionId": "chat-1" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools. Accessibility control (experimental): the advertised mcp_trex_a11y_* tools operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"accessibility\":true,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": { "TREX_AURA_AGENT": "trex" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c2", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-5\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["trex_a11y_mcp_config", { "mode": "full", "sessionId": "chat-1" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-6\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools. Accessibility control (experimental): the advertised mcp_trex_a11y_* tools operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"accessibility\":{\"fast\":true,\"keyboard\":true,\"windowCapture\":true,\"windowScope\":\"chat-1\"},\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "f-0",
+            "tone": "error",
+            "text": "Trex CLI no confirmó la selección de ventanas de este chat. Actualiza el CLI antes de iniciar la conversación."
+          }
+        ],
+        "sessionId": null,
+        "usage": null,
+        "process": "failed"
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c2" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c3",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": { "TREX_AURA_AGENT": "trex" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-7\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c3", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-8\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["trex_a11y_mcp_config", { "mode": "full", "sessionId": "chat-1" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-9\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools. Accessibility control (experimental): the advertised mcp_trex_a11y_* tools operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"accessibility\":{\"fast\":true,\"keyboard\":true,\"windowCapture\":true,\"windowScope\":\"chat-1\"},\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-2\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "process": "ready"
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c3" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c4",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": { "TREX_AURA_AGENT": "trex" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5d4-a\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c4", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5d4-b\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["trex_a11y_mcp_config", { "mode": "full", "sessionId": "chat-1" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5d4-c\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools. Accessibility control (experimental): the advertised mcp_trex_a11y_* tools operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"accessibility\":{\"fast\":true,\"keyboard\":true,\"windowCapture\":true,\"windowScope\":\"chat-1\"},\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-3\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "trex-mkf7y5d4-d",
+            "tone": "warn",
+            "text": "El control por accesibilidad (experimental) no pudo conectarse; el chat sigue sin él."
+          }
+        ]
+      }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c4" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c5",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": { "TREX_AURA_AGENT": "trex" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c5",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5de-e\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c5", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5de-f\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["trex_a11y_mcp_config", { "mode": "full", "sessionId": "chat-1" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c5",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5de-g\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools. Accessibility control (experimental): the advertised mcp_trex_a11y_* tools operate apps through the accessibility tree without the user's mouse or keyboard; follow the server's guidance.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"accessibility\":{\"fast\":true,\"keyboard\":true,\"windowCapture\":true,\"windowScope\":\"chat-1\"},\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c5",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-4\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "trex-mkf7y5de-h",
+            "tone": "warn",
+            "text": "Este Trex CLI no reconoce el control por accesibilidad (experimental). Actualízalo para usarlo."
+          }
+        ]
+      }
+    }
+  ]
+}

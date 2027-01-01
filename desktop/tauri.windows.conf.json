@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../src-tauri/installer/payload/trex-agent.exe": "trex-agent.payload",
+      "../src-tauri/installer/payload/trex-server.exe": "trex-server.payload"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "template": "../src-tauri/installer/installer.nsi",
+        "installerHooks": "../src-tauri/installer/trex-cli.nsh"
+      }
+    }
+  }
+}

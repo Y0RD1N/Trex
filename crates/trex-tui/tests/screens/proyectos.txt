@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+─────────────────────────────────────────▀▀▀▀▀▀▀▀▀──────────────────────────────
+   Proyecto                    Chats  Carpeta
+ › mangi                           2  /home/pi/proyectos/mangi
+   trex                            2  /home/pi/proyectos/trex
+   Domótica                        1  …/domotica/configuracion/automatizaciones
+   apuntes                            /mnt/disco/apuntes
+
+   Añadir un proyecto
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Intro quitar de la lista   ↑↓ mover   Esc salir   ←→ 1-8 cambiar de pestaña

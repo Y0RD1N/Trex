@@ -1,0 +1,19 @@
+[package]
+name = "trex-ssh"
+description = "Entrar por SSH en el servidor de Trex de otro equipo, e instalarlo si falta"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+trex-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["process", "io-util", "sync", "time", "rt", "macros"] }
+
+[dev-dependencies]
+# Carpetas temporales que se borran solas.
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread"] }

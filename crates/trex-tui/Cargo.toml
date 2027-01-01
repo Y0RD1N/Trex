@@ -1,0 +1,25 @@
+[package]
+name = "trex-tui"
+description = "La interfaz de terminal del servidor de Trex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+trex-protocol.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "signal"] }
+# Pinta en la terminal. Sin el calendario ni las macros, que no se usan.
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache"] }
+# La matriz del QR, la misma biblioteca que usa el escritorio.
+qrcode = { version = "0.14", default-features = false }
+# Cuánto ocupa cada letra en la terminal. Ya viene con ratatui.
+unicode-width = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+# La hora local del registro.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }

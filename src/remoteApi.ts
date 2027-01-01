@@ -1,4 +1,4 @@
-/** Comandos del control remoto para Ajustes (ver `src-tauri/src/remote.rs`). */
+/** Comandos del control remoto para Ajustes (ver `crates/trex-core/src/remote.rs`). */
 import { invoke } from "@tauri-apps/api/core";
 
 export type RemoteInterfaceKind = "wireguard" | "tailscale" | "lan" | "other";

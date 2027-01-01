@@ -17,8 +17,9 @@ data="$HOME/.local/share/com.trex.app"
 config="$HOME/.config/com.trex.app/config.json"
 app="$repo/src-tauri/target/release/trex"
 agent="$repo/src-tauri/installer/payload/trex-agent"
+server="$repo/src-tauri/installer/payload/trex-server"
 
-for f in "$app" "$agent"; do
+for f in "$app" "$agent" "$server"; do
   [ -e "$f" ] || { echo "Falta $f: compila primero (npx tauri build --no-bundle)." >&2; exit 1; }
 done
 [ -d "$dest" ] || { echo "No existe la instalación en $dest" >&2; exit 1; }
@@ -31,16 +32,17 @@ backup="$dest/backups/repo-${commit:0:7}${suffix}-$stamp"
 mkdir -m 700 -p "$backup"
 
 sha() { if [ -e "$1" ]; then sha256sum "$1" | cut -d' ' -f1; else echo null; fi; }
-prev_trex=$(sha "$dest/trex"); prev_agent=$(sha "$dest/trex-agent")
+prev_trex=$(sha "$dest/trex"); prev_agent=$(sha "$dest/trex-agent"); prev_server=$(sha "$dest/trex-server")
 
 # Backup (copies; the running app keeps working).
-for f in trex trex-agent; do if [ -e "$dest/$f" ]; then cp -a "$dest/$f" "$backup/"; fi; done
+for f in trex trex-agent trex-server; do if [ -e "$dest/$f" ]; then cp -a "$dest/$f" "$backup/"; fi; done
 if [ -f "$config" ]; then cp -a "$config" "$backup/config.json"; fi
 
 # Atomic replacement of single files.
 put() { install -m 755 "$1" "$dest/.$2.new" && mv -f "$dest/.$2.new" "$dest/$2"; }
 put "$app" trex
 put "$agent" trex-agent
+put "$server" trex-server
 
 # Trex Browser is retired: stop its broker (agent windows close), move its
 # program files into the backup and remove the menu entry. Profiles in
@@ -65,8 +67,8 @@ cat > "$backup/update.json" <<EOF
 {
   "commit": "$commit",
   "uncommittedChanges": $dirty,
-  "previousAssets": { "trex": "$prev_trex", "trex-agent": "$prev_agent" },
-  "installedAssets": { "trex": "$(sha "$dest/trex")", "trex-agent": "$(sha "$dest/trex-agent")" },
+  "previousAssets": { "trex": "$prev_trex", "trex-agent": "$prev_agent", "trex-server": "$prev_server" },
+  "installedAssets": { "trex": "$(sha "$dest/trex")", "trex-agent": "$(sha "$dest/trex-agent")", "trex-server": "$(sha "$dest/trex-server")" },
   "preservedDataFiles": $files
 }
 EOF

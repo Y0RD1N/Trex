@@ -1,0 +1,123 @@
+name: Trex server
+
+# Builds trex-server (Trex without a window) for the Raspberry Pi, Linux, Windows and macOS, and checks that
+# each one starts. Run it by hand from the Actions tab; installers.yml also calls it to attach the packages to a release.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # The phone's page (Rust compiled to WebAssembly) goes inside the program, so every build needs it.
+  web:
+    name: Phone page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown --toolchain stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates -> target
+      - run: cargo +stable run --locked --manifest-path crates/Cargo.toml --package trex-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-web
+          path: crates/trex-web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # Both architectures come out of the same Debian 11 container that builds them on any computer.
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-web
+          path: crates/trex-web/dist
+      - run: node scripts/build-server.mjs --linux ${{ matrix.arch }} --no-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trex-server-linux-${{ matrix.arch }}
+          path: crates/target/package/*.tar.gz
+          if-no-files-found: error
+
+  linux-check:
+    name: Starts on ${{ matrix.system }} ${{ matrix.arch }}
+    needs: linux
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+        # The oldest system it supports and the current one.
+        system: ['debian:11-slim', 'debian:13-slim']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: trex-server-linux-${{ matrix.arch }}
+          path: package
+      - name: Start it as an ordinary user
+        run: |
+          tar -xzf package/*.tar.gz -C package
+          docker run --rm --user 1000 --volume "$PWD:/trex:ro" ${{ matrix.system }} /trex/scripts/server/check.sh /trex/package/trex-server
+
+  desktop:
+    name: ${{ matrix.os }}
+    needs: web
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rust toolchain
+        run: rustup update stable --no-self-update
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates -> target
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-web
+          path: crates/trex-web/dist
+      # Windows and Linux run these on every change (checks.yml); macOS only here.
+      - name: Tests
+        if: runner.os == 'macOS'
+        run: cargo +stable test --locked --manifest-path crates/Cargo.toml -- --test-threads=4
+      - run: node scripts/build-server.mjs --no-web
+      - name: Start it
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) 7z x -opackage crates/target/package/*.zip && program=package/trex-server.exe ;;
+            *) mkdir package && tar -xzf crates/target/package/*.tar.gz -C package && program=package/trex-server ;;
+          esac
+          scripts/server/check.sh "$program"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trex-server-${{ runner.os }}
+          path: |
+            crates/target/package/*.zip
+            crates/target/package/*.tar.gz
+          if-no-files-found: error

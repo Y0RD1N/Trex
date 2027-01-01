@@ -21,27 +21,20 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.12.1", features = [] }
 tauri-plugin-opener = "2"
+# Todo lo que no necesita una ventana (ver docs/servidor/arquitectura.md).
+trex-core = { path = "../crates/trex-core" }
+# Dictado, llamadas y respuestas en alto (ver voice.rs). Sus bibliotecas se cargan bajo demanda: ver build.rs.
+trex-voice = { path = "../crates/trex-voice" }
+# Con lo que se habla al servidor de este equipo (ver engine.rs).
+trex-protocol = { path = "../crates/trex-protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-regex = "1"
-portable-pty = "0.9.0"
 base64 = "0.23.1"
-lopdf = { version = "0.39", default-features = false }
 tauri-plugin-dialog = "2.7.3"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-notification = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
-sha2 = "0.10"
-zip = { version = "2", default-features = false, features = ["deflate"] }
-# Control remoto: servidor HTTP/WebSocket para la app móvil (apagado por defecto).
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
-tokio = { version = "1", features = ["net", "sync", "time", "macros", "rt", "process", "io-util"] }
-# Transporte local del protocolo de Chromium. La voz reutiliza el mismo cliente en Windows.
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
-getrandom = "0.3"
-if-addrs = "0.13"
-qrcode = { version = "0.14", default-features = false }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "process", "io-util"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -60,40 +53,6 @@ windows-version = "0.1"
 # en Linux el icono depende de appindicator y GNOME no lo muestra sin extensión.
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
-# Modo llamada (apagado por defecto): detector de voz y Whisper locales.
-# `shared`: las bibliotecas estáticas precompiladas usan el CRT estático y
-# chocan con el dinámico de Rust. Los DLL se cargan bajo demanda (ver build.rs).
-sherpa-onnx = { version = "2.0.1", default-features = false, features = ["shared"] }
-# Conversación en tiempo real con Gemini Live por WebSocket (ver voice_live.rs).
-# Ya venían con axum y reqwest; aquí solo se usan directamente.
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
-webpki-roots = "1"
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-# La voz de trex se descarga como un paquete .tar.bz2 (ver voice.rs).
-tar = { version = "0.4", default-features = false }
-bzip2 = "0.6"
-# Captura del micrófono con WASAPI en modo crudo (ver voice_capture.rs),
-# voz de respuesta con el sintetizador de Windows (ver voice_speech.rs) y
-# medidor de la voz de trex para la esfera (ver voice_orb.rs).
-windows = { version = "0.62", features = [
-    "Foundation",
-    "Foundation_Collections",
-    "Media_Core",
-    "Media_Playback",
-    "Media_SpeechSynthesis",
-    "Storage_Streams",
-    "Win32_Devices_FunctionDiscovery",
-    "Win32_Foundation",
-    "Win32_Security_Cryptography",
-    "Win32_System_LibraryLoader",
-    "Win32_UI_Shell_PropertiesSystem",
-    "Win32_Media_Audio",
-    "Win32_Media_Audio_Endpoints",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_Variant",
-] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

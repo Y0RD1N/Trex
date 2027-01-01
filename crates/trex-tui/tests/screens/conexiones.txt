@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+────────▀▀▀▀▀▀▀▀▀▀──────────────────────────────────────────────────────────────
+ Activadas en http://10.8.0.1:7340/
+
+ Red         › ● WireGuard     10.8.0.1        wg0
+               ○ Tailscale     100.92.14.7     tailscale0
+               ○ Red local     192.168.1.40    eth0
+
+ Puerto        7340
+
+ HTTPS         Sin publicar
+
+               Apagar las conexiones
+
+ Va cifrada. El móvil entra con su WireGuard activado, desde cualquier sitio.
+
+
+
+
+
+
+
+ ↑↓ mover   Esc salir   ←→ 1-8 cambiar de pestaña

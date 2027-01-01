@@ -45,7 +45,7 @@ test("General is only chosen on its own when it has chats and there are no proje
 });
 
 test("both sides of the app agree on the reserved id", async () => {
-  const rust = await readFile(new URL("../src-tauri/src/general.rs", import.meta.url), "utf8");
+  const rust = await readFile(new URL("../crates/trex-core/src/general.rs", import.meta.url), "utf8");
   assert.equal(/pub const ID: &str = "([^"]+)"/.exec(rust)[1], GENERAL_ID);
 });
 

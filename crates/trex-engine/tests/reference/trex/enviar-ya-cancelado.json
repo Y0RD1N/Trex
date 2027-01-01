@@ -1,0 +1,333 @@
+{
+  "name": "enviar-ya-cancelado",
+  "description": "Detener un «enviar ya» que todavía espera al turno anterior lo retira; si el proceso se cierra mientras tanto, tampoco sale.",
+  "assistant": { "turn/interrupt": [{ "result": { "interrupted": true } }, { "result": { "interrupted": true } }, null] },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Trabaja" },
+    {
+      "line": { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } }
+    },
+    { "do": "sendNow", "text": "Mejor para" },
+    { "do": "interrupt" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "turn/completed",
+        "params": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "messageId": "${message:1}",
+          "status": "interrupted",
+          "error": "turn interrupted",
+          "usage": null
+        }
+      }
+    },
+    { "do": "send", "text": "Sigue" },
+    {
+      "line": { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:2}" } }
+    },
+    { "do": "sendNow", "text": "Espera" },
+    { "exit": 1 },
+    { "do": "sendNow", "text": "De nuevo" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Trabaja\",\"display\":\"Trabaja\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Trabaja", "images": 0, "previews": [], "at": 1768467600020 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    { "state": { "activeMessageIds": ["00000000-0000-4000-8000-000000000001"], "turnId": "00000000-0000-4000-8000-000000000001" } },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5d4-5\",\"method\":\"turn/interrupt\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "interruptedMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "cancel:00000000-0000-4000-8000-000000000001",
+          "status": "interrupted",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": []
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5de-6\",\"method\":\"turn/interrupt\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\"}}"
+          }
+        ]
+      ],
+      "results": [["sendNow", { "ok": false }]]
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [{ "kind": "notice", "id": "trex:00000000-0000-4000-8000-000000000001:error", "tone": "error", "text": "turn interrupted" }]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "interrupted",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnId": null
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5dy-7\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000003\",\"text\":\"Sigue\",\"display\":\"Sigue\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 2,
+          "then": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000003", "text": "Sigue", "images": 0, "previews": [], "at": 1768467600070 }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000003"],
+        "turnItemStart": 3,
+        "turnStartedAt": 1768467600070
+      }
+    },
+    { "state": { "activeMessageIds": ["00000000-0000-4000-8000-000000000003"], "turnId": "00000000-0000-4000-8000-000000000003" } },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ei-8\",\"method\":\"turn/interrupt\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000003\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "interruptedMessageIds": ["00000000-0000-4000-8000-000000000003"],
+        "lastCompletion": {
+          "id": "cancel:00000000-0000-4000-8000-000000000003",
+          "status": "interrupted",
+          "messageIds": ["00000000-0000-4000-8000-000000000003"],
+          "itemIds": []
+        }
+      }
+    },
+    {
+      "results": [["sendNow", { "ok": false }]],
+      "events": [{ "exited": 1 }],
+      "state": {
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "activeMessageIds": [],
+        "lastCompletion": {
+          "id": "exit:[\"00000000-0000-4000-8000-000000000003\"]",
+          "status": "interrupted",
+          "messageIds": ["00000000-0000-4000-8000-000000000003"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnId": null,
+        "process": "exited",
+        "exitCode": 1
+      },
+      "terminals": { "status": "disconnected", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5f2-9\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c2", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5f2-a\",\"method\":\"models/list\",\"params\":{}}" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5f2-b\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-2\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5f2-c\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000005\",\"text\":\"De nuevo\",\"display\":\"De nuevo\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["sendNow", { "ok": true }]],
+      "events": ["running"],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000005", "text": "De nuevo", "images": 0, "previews": [], "at": 1768467600110 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000005"],
+        "interruptedMessageIds": [],
+        "turnItemStart": 0,
+        "turnStartedAt": 1768467600110,
+        "process": "ready",
+        "exitCode": null
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    }
+  ]
+}

@@ -1,0 +1,641 @@
+{
+  "name": "chat-de-planificacion",
+  "description": "Un chat que solo planifica: lee con permiso, no escribe, no sale de plan y deja de enviar si Claude cambia de modo.",
+  "options": {
+    "planningOnly": true,
+    "planningInstruction": "Este chat solo propone un plan.\n\nNo cambies \"nada\".",
+    "mode": "acceptEdits",
+    "args": "--dangerously-skip-permissions --model opus --permission-mode acceptEdits"
+  },
+  "assistant": {
+    "initialize": {
+      "result": {
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6",
+            "supportsEffort": true,
+            "supportedEffortLevels": ["low", "high"]
+          }
+        ],
+        "commands": [],
+        "agents": [],
+        "current_permission_mode": "plan"
+      }
+    }
+  },
+  "backend": { "coordination_tools": [{ "result": [{ "name": "trex_peers" }, { "name": "trex_skill_save" }] }], "project_request_tools": [{ "result": [] }] },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Planea el cambio del IVA" },
+    {
+      "lines": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "model": "claude-opus-5-6",
+          "permissionMode": "plan",
+          "cwd": "/srv/tienda",
+          "tools": ["Bash", "Edit", "Read", "Write"],
+          "apiKeySource": "none",
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000001"
+        },
+        {
+          "type": "assistant",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_01",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "content": [
+              { "type": "tool_use", "id": "toolu_01", "name": "Read", "input": { "file_path": "/etc/hosts" } },
+              { "type": "tool_use", "id": "toolu_02", "name": "Bash", "input": { "command": "rm -rf dist" } },
+              { "type": "tool_use", "id": "toolu_03", "name": "ExitPlanMode", "input": { "plan": "Subir el tipo" } }
+            ],
+            "stop_reason": null,
+            "usage": { "input_tokens": 4, "output_tokens": 20 }
+          },
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000002"
+        }
+      ]
+    },
+    {
+      "line": {
+        "type": "control_request",
+        "request_id": "perm-1",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Read",
+          "tool_use_id": "toolu_01",
+          "input": { "file_path": "/etc/hosts" },
+          "permission_suggestions": [{ "type": "addDirectories", "directories": ["/etc"], "destination": "session" }]
+        }
+      }
+    },
+    { "do": "answer", "item": "perm-1", "allowed": true, "remember": true },
+    {
+      "line": {
+        "type": "control_request",
+        "request_id": "perm-2",
+        "request": { "subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": "toolu_02", "input": { "command": "rm -rf dist" } }
+      }
+    },
+    {
+      "line": {
+        "type": "control_request",
+        "request_id": "perm-3",
+        "request": { "subtype": "can_use_tool", "tool_name": "ExitPlanMode", "tool_use_id": "toolu_03", "input": { "plan": "Subir el tipo" } }
+      }
+    },
+    {
+      "lines": [
+        {
+          "type": "control_request",
+          "request_id": "perm-4",
+          "request": { "subtype": "can_use_tool", "tool_name": "mcp__trex_inbox__trex_peers", "tool_use_id": "toolu_04", "input": {} }
+        },
+        {
+          "type": "control_request",
+          "request_id": "mcp-1",
+          "request": { "subtype": "mcp_message", "server_name": "trex_inbox", "message": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" } }
+        },
+        {
+          "type": "control_request",
+          "request_id": "mcp-2",
+          "request": {
+            "subtype": "mcp_message",
+            "server_name": "trex_inbox",
+            "message": { "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "trex_skill_save", "arguments": { "name": "iva" } } }
+          }
+        }
+      ]
+    },
+    { "do": "setMode", "mode": "bypassPermissions" },
+    {
+      "line": {
+        "type": "system",
+        "subtype": "status",
+        "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+        "uuid": "7d1e0000-0000-4a00-8b00-000000000003",
+        "permissionMode": "acceptEdits"
+      }
+    },
+    {
+      "line": {
+        "type": "result",
+        "subtype": "error_during_execution",
+        "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+        "is_error": false,
+        "duration_ms": 4200,
+        "duration_api_ms": 3900,
+        "num_turns": 1,
+        "result": "",
+        "total_cost_usd": 0.0421,
+        "usage": { "input_tokens": 4, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 17000, "output_tokens": 42 },
+        "permission_denials": [],
+        "user_message_uuids": ["${message:last}"],
+        "uuid": "7d1e0000-0000-4a00-8b00-000000000004"
+      }
+    },
+    { "do": "send", "text": "Sigue con el plan" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": "--model opus",
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer. Este chat solo propone un plan. No cambies 'nada'.",
+              "--disallowedTools",
+              "ExitPlanMode",
+              "--permission-mode",
+              "plan"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "model": "claude-opus-5-6",
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6",
+            "efforts": ["low", "high"],
+            "featured": true
+          }
+        ],
+        "effort": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [],
+        "agents": [],
+        "skills": [{ "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }],
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 12,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 31,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Planea el cambio del IVA\"},\"uuid\":\"00000000-0000-4000-8000-000000000001\"}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "text": "Planea el cambio del IVA",
+            "images": 0,
+            "previews": [],
+            "at": 1768467600020
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "toolu_01",
+              "name": "Read",
+              "input": { "file_path": "/etc/hosts" },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            },
+            {
+              "kind": "tool",
+              "id": "toolu_02",
+              "name": "Bash",
+              "input": { "command": "rm -rf dist" },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            },
+            {
+              "kind": "tool",
+              "id": "toolu_03",
+              "name": "ExitPlanMode",
+              "input": { "plan": "Subir el tipo" },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            }
+          ]
+        },
+        "sessionId": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01"
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            {
+              "kind": "permission",
+              "id": "perm-1",
+              "toolName": "Read",
+              "toolUseId": "toolu_01",
+              "input": { "file_path": "/etc/hosts" },
+              "description": "",
+              "suggestions": [{ "type": "addDirectories", "directories": ["/etc"], "destination": "session" }],
+              "state": "pending"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"perm-1\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{\"file_path\":\"/etc/hosts\"}}}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            {
+              "kind": "permission",
+              "id": "perm-1",
+              "toolName": "Read",
+              "toolUseId": "toolu_01",
+              "input": { "file_path": "/etc/hosts" },
+              "description": "",
+              "suggestions": [{ "type": "addDirectories", "directories": ["/etc"], "destination": "session" }],
+              "state": "allowed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"perm-2\",\"response\":{\"behavior\":\"deny\",\"message\":\"Esta pestaña de planificación solo permite herramientas de lectura y preguntas; no puede conceder permisos de escritura o ejecución.\"}}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 5,
+          "then": [
+            {
+              "kind": "permission",
+              "id": "perm-2",
+              "toolName": "Bash",
+              "toolUseId": "toolu_02",
+              "input": { "command": "rm -rf dist" },
+              "description": "",
+              "suggestions": [],
+              "state": "denied"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"perm-3\",\"response\":{\"behavior\":\"deny\",\"message\":\"Este chat solo propone un plan.\\n\\nNo cambies \\\"nada\\\".\"}}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 6,
+          "then": [
+            {
+              "kind": "permission",
+              "id": "perm-3",
+              "toolName": "ExitPlanMode",
+              "toolUseId": "toolu_03",
+              "input": { "plan": "Subir el tipo" },
+              "description": "",
+              "suggestions": [],
+              "state": "denied"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"perm-4\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{}}}}"
+          }
+        ],
+        ["coordination_tools", {}],
+        ["project_request_tools", { "project": "/srv/tienda", "session": "chat-1" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"mcp-1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"trex_read_messages\",\"description\":\"Read user messages queued during this turn, in arrival order with images. Trex delivers them automatically when the turn ends, so call this only after a major step of long work; never poll. Apply each receipt once.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}},{\"name\":\"trex_update_tasks\",\"description\":\"Publish or replace this chat's visible task list, in ordinary chats or planning mode. Mark the current step in_progress, verified work completed and unfinished work pending. At most one step can be in progress. plan:[] clears the list. This only tracks tasks: it never executes work, edits workspace files or changes permissions. Maximum 64 steps and 32 KiB of JSON arguments.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"plan\":{\"type\":\"array\",\"maxItems\":64,\"items\":{\"type\":\"object\",\"properties\":{\"step\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000},\"status\":{\"type\":\"string\",\"enum\":[\"pending\",\"in_progress\",\"completed\"]}},\"required\":[\"step\",\"status\"],\"additionalProperties\":false}}},\"required\":[\"plan\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"trex_peers\"}]}}}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"mcp-2\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"No se guardan skills en modo plan.\"}],\"isError\":true}}}}}"
+          }
+        ]
+      ]
+    },
+    {},
+    {
+      "calls": [
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5es-6\",\"request\":{\"subtype\":\"interrupt\"}}" }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 7,
+          "then": [
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5es-7",
+              "tone": "error",
+              "text": "Claude abandonó el modo plan; se ha bloqueado el envío de trabajo en esta pestaña."
+            }
+          ]
+        },
+        "queuedAfterInterrupt": []
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5f2-8\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "toolu_01",
+              "name": "Read",
+              "input": { "file_path": "/etc/hosts" },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            },
+            {
+              "kind": "tool",
+              "id": "toolu_02",
+              "name": "Bash",
+              "input": { "command": "rm -rf dist" },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            },
+            {
+              "kind": "tool",
+              "id": "toolu_03",
+              "name": "ExitPlanMode",
+              "input": { "plan": "Subir el tipo" },
+              "status": "error",
+              "output": null,
+              "patch": null,
+              "at": 1768467600030
+            },
+            {
+              "kind": "permission",
+              "id": "perm-1",
+              "toolName": "Read",
+              "toolUseId": "toolu_01",
+              "input": { "file_path": "/etc/hosts" },
+              "description": "",
+              "suggestions": [{ "type": "addDirectories", "directories": ["/etc"], "destination": "session" }],
+              "state": "allowed"
+            },
+            {
+              "kind": "permission",
+              "id": "perm-2",
+              "toolName": "Bash",
+              "toolUseId": "toolu_02",
+              "input": { "command": "rm -rf dist" },
+              "description": "",
+              "suggestions": [],
+              "state": "denied"
+            },
+            {
+              "kind": "permission",
+              "id": "perm-3",
+              "toolName": "ExitPlanMode",
+              "toolUseId": "toolu_03",
+              "input": { "plan": "Subir el tipo" },
+              "description": "",
+              "suggestions": [],
+              "state": "denied"
+            },
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5es-7",
+              "tone": "error",
+              "text": "Claude abandonó el modo plan; se ha bloqueado el envío de trabajo en esta pestaña."
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["claude:7d1e0000-0000-4a00-8b00-000000000004"],
+        "lastCompletion": {
+          "id": "claude:7d1e0000-0000-4a00-8b00-000000000004",
+          "status": "interrupted",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": ["toolu_01", "toolu_02", "toolu_03", "perm-1", "perm-2", "perm-3"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "costUsd": 0.0421,
+        "apiUsage": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        },
+        "queuedAfterInterrupt": null
+      }
+    },
+    {
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 8,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000002",
+              "text": "Sigue con el plan",
+              "images": 0,
+              "previews": [],
+              "at": 1768467600120
+            },
+            {
+              "kind": "notice",
+              "id": "e-9",
+              "tone": "error",
+              "text": "No se pudo enviar el mensaje: Claude no confirmó el modo plan. No se enviarán mensajes desde esta pestaña de planificación."
+            }
+          ]
+        },
+        "lastCompletion": {
+          "id": "send:00000000-0000-4000-8000-000000000002",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000002"],
+          "itemIds": []
+        }
+      }
+    }
+  ]
+}

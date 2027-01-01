@@ -1,0 +1,16 @@
+# Compila trex-server para Linux de 64 bits (ARM64 y x64).
+#
+# Parte de Debian 11 a propósito: un programa enlazado contra una glibc sirve en esa versión y en
+# todas las siguientes, así que esto funciona en Raspberry Pi OS y en cualquier Linux desde 2021.
+FROM docker.io/library/rust:1.98-slim-bullseye
+# Debian 11 ya no recibe cambios y sus servidores van retirando paquetes. La imagen trae anotada la copia
+# fechada de la que salió: se usa esa, que no cambia ni desaparece.
+RUN sed -i -e 's/^deb /#&/' -e 's/^# deb /deb /' /etc/apt/sources.list \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+ && rm -rf /var/lib/apt/lists/*
+RUN rustup target add aarch64-unknown-linux-gnu
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CARGO_TARGET_DIR=/target \
+    CARGO_TERM_COLOR=never
+WORKDIR /trex

@@ -1,0 +1,49 @@
+{
+  "name": "cierre-mientras-arranca",
+  "description": "Cerrar el chat a medio arranque no deja el proceso vivo.",
+  "backend": { "agent_spawn": [{ "result": null, "delay": 1000 }] },
+  "steps": [{ "show": true }, { "do": "send", "text": "Hola" }, { "do": "close" }, { "advance": 2000 }, { "do": "send", "text": "Más" }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-chat-1" }],
+        ["antigravity_runtime", { "command": "antigravity-acp", "configDir": "" }],
+        [
+          "agent_spawn",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "cwd": "/srv/tienda",
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "profileArgs": null,
+            "flags": [],
+            "shell": "",
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        ]
+      ],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "starting",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": { "modes": [], "usage": { "loading": false, "error": null } }
+    },
+    {},
+    { "calls": [["agent_kill", { "id": "trex-acp-00000000-0000-4000-8000-000000000001" }]] },
+    { "calls": [["agent_kill", { "id": "trex-acp-00000000-0000-4000-8000-000000000001" }]], "results": [["send", { "ok": false }]] },
+    { "results": [["send", { "ok": false }]] }
+  ]
+}

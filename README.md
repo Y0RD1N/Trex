@@ -98,7 +98,8 @@ Descarga el instalador de tu sistema desde la
 1. Ejecuta `trex_<versión>_x64-setup.exe`.
 2. En el instalador puedes marcar el componente opcional **Trex CLI** (modelos con API key).
 3. El instalador no tiene firma digital, así que Windows puede mostrar un aviso de SmartScreen.
-4. Si tenías Trex Browser (versiones anteriores), el instalador lo quita; sus perfiles se borran desde los ajustes de trex.
+4. También deja `trex-server.exe`, el [servidor de Trex](docs/servidor/guia.md) (en pruebas). No se pone en marcha hasta que activas «Los chats siguen al cerrar trex» en Ajustes.
+5. Si tenías Trex Browser (versiones anteriores), el instalador lo quita; sus perfiles se borran desde los ajustes de trex.
 
 </details>
 
@@ -107,7 +108,7 @@ Descarga el instalador de tu sistema desde la
 
 <br>
 
-Paquete RPM para x86-64, probado en Fedora 44. Incluye la app y Trex CLI.
+Paquete RPM para x86-64, probado en Fedora 44. Incluye la app, el [servidor](docs/servidor/guia.md) (en pruebas) y Trex CLI.
 
 ```bash
 sudo dnf install ./trex-*.rpm gnome-keyring
@@ -127,6 +128,17 @@ Para «Tu navegador» necesitas Chrome, Chromium, Brave o Edge (`sudo dnf instal
 1. Abre `trex_<versión>_aarch64.dmg` y arrastra trex a Aplicaciones.
 2. La app lleva firma *ad hoc*, sin certificado de Apple: la primera vez ábrela con **clic derecho → Abrir**.
 3. Opcional: para que los agentes manejen otras apps, activa el **control por accesibilidad** en Ajustes → Integraciones y pulsa **Conceder permiso**.
+
+</details>
+
+<details>
+<summary><b>🍓 Raspberry Pi, o solo el servidor en cualquier equipo (en pruebas)</b></summary>
+
+<br>
+
+`trex-server` es Trex sin ventana, para Linux, Windows y macOS: se queda en marcha y diriges los chats desde el móvil.
+En una Raspberry Pi se instala por SSH.
+Instalación y uso en **[docs/servidor/guia.md](docs/servidor/guia.md)**.
 
 </details>
 
@@ -216,6 +228,7 @@ comprobaciones y cómo compilar los instaladores están en **[docs/desarrollo.md
 | Interfaz | React 19 + TypeScript + Vite |
 | Terminal | [xterm.js](https://xtermjs.org) y `portable-pty` (ConPTY en Windows, `openpty` en Unix) |
 | Trex CLI | Rust |
+| Servidor | Rust ([Ratatui](https://ratatui.rs) en su interfaz de terminal) |
 | Extensión «Tu navegador» | JavaScript (Manifest V3) |
 
 ## 🔒 Seguridad y privacidad

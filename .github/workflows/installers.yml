@@ -1,8 +1,8 @@
 name: Installers
 
-# Builds the Windows, macOS and Fedora installers and checks each one installs
-# and starts. Run it by hand from the Actions tab, or push a tag such as v0.2.0
-# to also attach the installers to a draft GitHub release.
+# Builds the Windows, macOS and Fedora installers and the server packages, and
+# checks each one installs and starts. Run it by hand from the Actions tab, or
+# push a tag such as v0.2.0 to also attach them to a draft GitHub release.
 on:
   workflow_dispatch:
   push:
@@ -26,12 +26,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The second target is for the phone's page, which goes inside the server.
       - name: Rust toolchain
-        run: rustup update stable --no-self-update
+        run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown --toolchain stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             trex-cli -> target
+            crates -> target
             src-tauri -> target
       - name: Install frontend dependencies
         run: npm ci
@@ -62,7 +64,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'trex-install'
           $p = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /TREXCLI=1 /D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
-          foreach ($file in 'trex.exe', 'trex-agent.exe') {
+          foreach ($file in 'trex.exe', 'trex-agent.exe', 'trex-server.exe') {
             if (!(Test-Path (Join-Path $dir $file))) { throw "Missing after install: $file" }
           }
           foreach ($file in 'trex-browser.exe', 'trex-browser-runtime', 'trex-browser.payload', 'trex-browser-runtime.payload') {
@@ -70,6 +72,8 @@ jobs:
           }
           & (Join-Path $dir 'trex-agent.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'Installed trex-agent did not run' }
+          & bash scripts/server/check.sh "$($dir -replace '\\', '/')/trex-server.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed trex-server did not run' }
           $app = Start-Process -FilePath (Join-Path $dir 'trex.exe') -PassThru
           Start-Sleep -Seconds 15
           if ($app.HasExited) { throw "The installed app exited at startup with code $($app.ExitCode)" }
@@ -91,12 +95,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The second target is for the phone's page, which goes inside the server.
       - name: Rust toolchain
-        run: rustup update stable --no-self-update
+        run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown --toolchain stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             trex-cli -> target
+            crates -> target
             src-tauri -> target
       - name: Install frontend dependencies
         run: npm ci
@@ -108,6 +114,7 @@ jobs:
           app=$(ls -d src-tauri/target/release/bundle/macos/*.app)
           dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg)
           "$app/Contents/MacOS/trex-agent" --version
+          scripts/server/check.sh "$app/Contents/MacOS/trex-server"
           codesign --verify --deep --strict --verbose=2 "$app"
           # The identity macOS ties permissions (Accessibility) to must not change between versions.
           codesign -d -r- "$app" 2>/dev/null | grep -Fx 'designated => identifier "com.trex.app"'
@@ -115,6 +122,7 @@ jobs:
           mount=$(mktemp -d)
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
           test -x "$mount/$(basename "$app")/Contents/MacOS/trex-agent"
+          test -x "$mount/$(basename "$app")/Contents/MacOS/trex-server"
           hdiutil detach "$mount"
           binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
           "$app/Contents/MacOS/$binary" & pid=$!
@@ -139,6 +147,8 @@ jobs:
       - name: Fedora prerequisites
         run: |
           dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils
+          # For the phone's page, which goes inside the server.
+          dnf install -y rust-std-static-wasm32-unknown-unknown lld
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -159,8 +169,9 @@ jobs:
           # Required dependencies only.
           dnf install -y --setopt=install_weak_deps=False src-tauri/target/release/bundle/rpm/*.rpm
           /usr/bin/trex-agent --version
+          scripts/server/check.sh /usr/bin/trex-server
           test ! -e /usr/bin/trex-browser
-          for binary in /usr/bin/trex /usr/bin/trex-agent; do
+          for binary in /usr/bin/trex /usr/bin/trex-agent /usr/bin/trex-server; do
             if ldd "$binary" | grep -q 'not found'; then ldd "$binary"; exit 1; fi
           done
           mkdir -p "$GITHUB_WORKSPACE/rpm"
@@ -171,10 +182,15 @@ jobs:
           path: rpm/*.rpm
           if-no-files-found: error
 
+  # The headless server, for a Raspberry Pi or any computer that stays on.
+  server:
+    name: Server
+    uses: ./.github/workflows/server.yml
+
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos, fedora]
+    needs: [windows, macos, fedora, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -182,6 +198,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: installers
+          # Everything but `server-web`, which only travels between the server's jobs.
+          pattern: trex-*
           merge-multiple: true
       - name: Attach the installers to a draft release
         env:

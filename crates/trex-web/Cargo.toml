@@ -1,0 +1,45 @@
+[package]
+name = "trex-web"
+description = "La página del móvil: lo que se ve al abrir en un navegador la dirección de un equipo con Trex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# La página es la biblioteca, compilada para el navegador. El programa del mismo nombre la prepara: `cargo run -p trex-web`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+trex-engine = { path = "../trex-engine", default-features = false }
+base64 = "0.23.1"
+console_error_panic_hook = "0.1"
+gloo-events = "0.2"
+gloo-timers = "0.3"
+js-sys = "0.3"
+# Aquí un fallo del lector no se puede atrapar y dejaría la página en blanco. El de la ventana, `markdown`, falla con algunos textos.
+pulldown-cmark = { version = "0.13", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+yew = { version = "0.23", features = ["csr"] }
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "AddEventListenerOptions", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "CssStyleDeclaration", "Document", "DomRect", "DomStringMap",
+    "DomTokenList", "Element", "Event", "File", "FileList", "Headers", "History", "HtmlButtonElement", "HtmlCanvasElement", "HtmlDetailsElement",
+    "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlTextAreaElement", "ImageBitmap", "KeyboardEvent", "Location",
+    "MediaQueryList", "MessageEvent", "Navigator", "Notification", "NotificationPermission", "Performance", "ProgressEvent", "PushManager",
+    "PushSubscription", "PushSubscriptionJson", "PushSubscriptionOptions", "PushSubscriptionOptionsInit", "RequestCache", "RequestCredentials",
+    "RequestInit", "ResizeObserver", "Response", "Screen", "ScrollToOptions", "ServiceWorkerContainer", "ServiceWorkerRegistration", "Storage", "Url",
+    "VisualViewport", "WebSocket", "Window", "XmlHttpRequest", "XmlHttpRequestUpload",
+]
+
+# Solo para prepararla (`src/main.rs`). Lleva la misma versión que `wasm-bindgen`.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+flate2 = "1"
+wasm-bindgen-cli-support = "0.2"

@@ -26,7 +26,8 @@
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-",
       "files": {
-        "MacOS/trex-agent": "installer/payload/trex-agent"
+        "MacOS/trex-agent": "installer/payload/trex-agent",
+        "MacOS/trex-server": "installer/payload/trex-server"
       }
     }
   }

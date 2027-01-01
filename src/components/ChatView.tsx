@@ -49,6 +49,8 @@ import { enterAfterPaint } from "../motion";
 import type { ChatSession, ChatSessionOptions } from "../hooks/chatSession";
 import { useClaudeChat } from "../hooks/useClaudeChat";
 import { useCodexChat } from "../hooks/useCodexChat";
+import { useServerChat } from "../hooks/useServerChat";
+import { serverOn } from "../engine";
 import { useTrexChat } from "../hooks/useTrexChat";
 import { useAntigravityChat } from "../hooks/useAntigravityChat";
 import { useHandoffDelivery } from "../hooks/useHandoffDelivery";
@@ -133,7 +135,8 @@ export type ChatViewProps = ChatSessionOptions & {
   composerPlaceholder?: string;
   inputLocked?: boolean;
   historyReadOnly?: boolean;
-  onBeforeSend?: (text: string, images: OutgoingImage[], previews: string[]) => boolean | "blocked" | Promise<true | "blocked">;
+  /** `true`: ya se ocupó de él. `false`: que se envíe como en cualquier chat. */
+  onBeforeSend?: (text: string, images: OutgoingImage[], previews: string[]) => boolean | "blocked" | Promise<boolean | "blocked">;
   onQueuedSend?: (message: QueuedMessage) => Promise<boolean>;
   queuedSendReason?: (message: QueuedMessage) => string | null;
   localCommandReason?: (name: string, args: string) => string | null;
@@ -1119,7 +1122,7 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
 
   const mode = state.permissionMode === "manual" ? "default" : state.permissionMode ?? agent.defaultMode;
   const studio = useImages({ session: sessionId, settings, provider, cwd, mode,
-    nativeHome: props.env?.CODEX_HOME, blocked: !!(props.planningOnly || props.peerReply || props.inputLocked) });
+    nativeHome: props.env?.CODEX_HOME, blocked: !!(props.planningOnly || props.peerReply || props.inputLocked), server: session.onServer });
   // El navegador de la persona sigue al modo del chat: al entrar o salir de planificar, sus herramientas
   // pasan de mirar a manejar sin reiniciar el agente (si la función está apagada, no hace nada).
   useEffect(() => { syncChromeMode(sessionId, mode, !!props.planningOnly); }, [sessionId, mode, props.planningOnly]);
@@ -1217,7 +1220,8 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
 
   const flushingSend = useRef(false);
   const currentTurn = useStableCallback(() => state.pendingMessageIds[0]);
-  const send = (override?: string): void => {
+  /** `checked`: quien reparte los mensajes (`onBeforeSend`) ya dijo que este siga su camino. */
+  const send = (override?: string, checked = false): void => {
     if (workflowLocked || handoffPending || queueSavingRef.current || flushingSend.current || composingVoice.current) return;
     if (editSendingRef.current || attachmentsRef.current.some(image => image.preparing) || docsRef.current.some(file => file.preparing)) return;
     const finishing = dictation.stop();
@@ -1260,16 +1264,19 @@ export function ChatPanel(props: ChatViewProps & { session: ChatSession; coordin
       setDraft("");
       return;
     }
-    const intercepted = props.onBeforeSend?.(message, images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview));
+    const intercepted = !checked && props.onBeforeSend?.(message, images.map(({ mediaType, data }) => ({ mediaType, data })), images.map(image => image.preview));
     if (intercepted) {
       const originalDraft = draftRef.current;
-      const accept = (result: true | "blocked"): void => {
-        if (result === true && draftRef.current === originalDraft && attachmentsRef.current === images && docsRef.current === attached) {
-          setDraft(""); setAttachments([]); setDocs([]); stickRef.current = true;
-        }
+      const accept = (result: boolean | "blocked"): void => {
+        if (result === "blocked" || draftRef.current !== originalDraft || attachmentsRef.current !== images || docsRef.current !== attached) return;
+        if (!result) { sendCurrent(override, true); return; }
+        setDraft(""); setAttachments([]); setDocs([]); stickRef.current = true;
       };
-      if (typeof intercepted === "object") void intercepted.then(accept).catch(error => callbacks.current.onMessage(formatError(error)));
-      else accept(intercepted);
+      if (typeof intercepted === "object") {
+        // Mientras lo piensa, otra pulsación no manda el mismo mensaje dos veces.
+        flushingSend.current = true;
+        void intercepted.finally(() => { flushingSend.current = false; }).then(accept).catch(error => callbacks.current.onMessage(formatError(error)));
+      } else accept(intercepted);
       return;
     }
     if (!session.queue.ready) {
@@ -2200,6 +2207,12 @@ function CodexChat(props: SessionProps) {
   return <CoordinatedPanel {...props} session={useCodexChat(started(props))} />;
 }
 
+/** Vive en el servidor de este equipo: sigue si se cierra trex. */
+function ServerChatView(props: SessionProps) {
+  const session = useServerChat(started(props), props.provider);
+  return <CoordinatedPanel {...props} historyReadOnly={props.provider === "trex" || props.provider === "antigravity"} session={session} />;
+}
+
 function ChatView(input: ChatViewProps) {
   const desktopEnabled = useRef(input.settings.desktopEnabled).current;
   const desktopFast = useRef(input.settings.desktopFast === true).current;
@@ -2214,6 +2227,9 @@ function ChatView(input: ChatViewProps) {
     : undefined;
   const props = { ...input, imageServer, chatLabel: chatLabel(input), desktopEnabled, desktopFast, desktopAssist, a11yEnabled, integrations: input.settings.integrations, autoCompact: input.settings.autoCompact,
     awake, onWake: wake, projectRequests: true, worktreeRoot: input.settings.worktreeRoot, general: isGeneral(input.projectId) };
+  // Se elige al abrirlo: cambiar el ajuste no mueve de sitio una conversación en marcha.
+  const server = useRef(serverOn()).current;
+  if (server) return <ServerChatView {...props} />;
   return props.provider === "antigravity" ? <AntigravityChat {...props} /> : props.provider === "trex" ? <TrexChat {...props} /> : props.provider === "codex" ? <CodexChat {...props} /> : <ClaudeChat {...props} />;
 }
 

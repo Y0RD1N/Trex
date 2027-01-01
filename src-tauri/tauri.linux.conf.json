@@ -15,7 +15,8 @@
           "gnome-keyring"
         ],
         "files": {
-          "/usr/bin/trex-agent": "installer/payload/trex-agent"
+          "/usr/bin/trex-agent": "installer/payload/trex-agent",
+          "/usr/bin/trex-server": "installer/payload/trex-server"
         },
         "compression": {
           "type": "zstd",

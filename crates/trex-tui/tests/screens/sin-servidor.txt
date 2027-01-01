@@ -1,0 +1,24 @@
+ trex                                                              sin servidor
+
+      ▄▄████▄
+  ▄█████████████████▄▄▄▄▄
+ ██   ██▄▀▄██     ▄██████▀▀▀█▄
+ ██▀ ▀███ ████  ▄███▄▄███▄▄███
+ ██▄▄▄████████████████████████
+ ▀██▀        ▀█▀█▀█▀█▀█▀█▀█▀█
+  ███▄▄▄▄▄    ▀▄██████▀▄▀▄▀▄
+  ██████████████████████████▀
+     ███████████████▀▀▀▀▀
+
+ No hay ningún servidor de Trex en marcha en este equipo.
+
+ › Arrancarlo ahora
+   Instalarlo como servicio
+   Salir
+
+ Sigue en marcha al cerrar esta pantalla, hasta que apagues el equipo.
+
+
+
+
+ Intro aceptar   ↑↓ elegir   Esc salir

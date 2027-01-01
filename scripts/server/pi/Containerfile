@@ -1,0 +1,14 @@
+# Una Raspberry Pi de mentira para `scripts/server.e2e.mjs`: Debian 12 con systemd, SSH y una persona
+# corriente. `polkitd` viene en Raspberry Pi OS; `tmux` sirve para manejar la interfaz de terminal.
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd polkitd \
+      openssh-server ca-certificates procps tmux \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --shell /bin/bash pi \
+ && passwd --delete pi \
+ && printf 'PasswordAuthentication no\nUsePAM yes\n' > /etc/ssh/sshd_config.d/prueba.conf \
+ && systemctl enable ssh \
+ && systemctl mask systemd-udevd.service systemd-udev-trigger.service sys-kernel-debug.mount sys-kernel-tracing.mount
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

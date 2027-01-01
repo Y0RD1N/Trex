@@ -1,0 +1,358 @@
+{
+  "name": "cola-entregada",
+  "description": "La cola viaja como un solo turno con cada imagen junto a su mensaje; el recibo se confirma después.",
+  "backend": {
+    "message_queue_read": [
+      { "result": { "messages": [], "receipt": null } },
+      {
+        "result": {
+          "messages": [{ "id": "t-3", "text": "Luego el correo", "images": [], "previews": [], "createdAt": 1768467500000 }],
+          "receipt": {
+            "id": "rec-1",
+            "messages": [
+              { "id": "t-1", "text": "Añade también la factura", "images": [], "previews": [], "createdAt": 1768467500000 },
+              {
+                "id": "t-2",
+                "text": "Con este logotipo: [Imagen 1]",
+                "images": [{ "mediaType": "image/png", "data": "iVBORw0KGgo=" }],
+                "previews": ["data:image/png;base64,iVBORw0KGgo="],
+                "createdAt": 1768467500000
+              }
+            ]
+          }
+        }
+      },
+      { "error": "La cola está bloqueada" },
+      {
+        "result": {
+          "messages": [],
+          "receipt": { "id": "rec-2", "messages": [{ "id": "t-3", "text": "Luego el correo", "images": [], "previews": [], "createdAt": 1768467500000 }] }
+        }
+      },
+      {
+        "result": {
+          "messages": [],
+          "receipt": { "id": "rec-3", "messages": [{ "id": "t-4", "text": "Rechazado", "images": [], "previews": [], "createdAt": 1768467500000 }] }
+        }
+      }
+    ],
+    "message_queue_ack": [
+      {
+        "result": { "messages": [{ "id": "t-3", "text": "Luego el correo", "images": [], "previews": [], "createdAt": 1768467500000 }], "receipt": null }
+      },
+      { "error": "Disco lleno" }
+    ]
+  },
+  "assistant": { "turn/start": [{ "result": { "accepted": true } }, { "result": { "accepted": true } }, { "error": "a turn is already running in this session" }] },
+  "steps": [
+    { "show": true },
+    { "do": "deliverQueued" },
+    { "do": "deliverQueued" },
+    { "do": "deliverQueued" },
+    {
+      "lines": [
+        { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:text",
+            "text": "Añado la factura.",
+            "kind": "text"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "status": "completed", "error": null, "usage": null }
+        }
+      ]
+    },
+    { "do": "deliverQueued" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "turn/completed",
+        "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:2}", "status": "completed", "error": null, "usage": null }
+      }
+    },
+    { "do": "deliverQueued" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [["message_queue_read", { "queueId": "chat-1", "duringTurn": false, "includeAuto": false }]],
+      "results": [["deliverQueued", { "ok": true }]]
+    },
+    {
+      "calls": [
+        ["message_queue_read", { "queueId": "chat-1", "duringTurn": false, "includeAuto": false }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Mensajes del usuario en cola. Recibo: rec-1. Procesa este recibo una sola vez.\\n\\nMensaje 1 (t-1):\\nAñade también la factura\\n\\nMensaje 2 (t-2):\\nCon este logotipo: [Imagen 1]\",\"display\":\"Añade también la factura\\n\\nCon este logotipo: [Imagen 1]\",\"images\":[{\"mediaType\":\"image/png\",\"data\":\"iVBORw0KGgo=\"}],\"model\":null,\"effort\":null}}"
+          }
+        ],
+        ["message_queue_ack", { "queueId": "chat-1", "receiptId": "rec-1" }]
+      ],
+      "results": [["deliverQueued", { "ok": true }]],
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "text": "Añade también la factura\n\nCon este logotipo: [Imagen 1]",
+            "images": 1,
+            "previews": ["data:image/png;base64,iVBORw0KGgo="],
+            "at": 1768467600030
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600030
+      }
+    },
+    {
+      "calls": [["message_queue_read", { "queueId": "chat-1", "duringTurn": false, "includeAuto": false }]],
+      "results": [["deliverQueued", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [{ "kind": "notice", "id": "trex-mkf7y5d4-5", "tone": "error", "text": "No se pudo leer la cola: La cola está bloqueada" }]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 2,
+          "then": [
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "text": "Añado la factura.",
+              "final": true
+            },
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000001:duration",
+              "durationMs": 20,
+              "endedAt": 1768467600050,
+              "startedAt": 1768467600030
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": ["00000000-0000-4000-8000-000000000001:assistant:0:text"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null
+      }
+    },
+    {
+      "calls": [
+        ["message_queue_read", { "queueId": "chat-1", "duringTurn": false, "includeAuto": false }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5do-6\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000002\",\"text\":\"Mensajes del usuario en cola. Recibo: rec-2. Procesa este recibo una sola vez.\\n\\nMensaje 1 (t-3):\\nLuego el correo\",\"display\":\"Luego el correo\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ],
+        ["message_queue_ack", { "queueId": "chat-1", "receiptId": "rec-2" }]
+      ],
+      "results": [["deliverQueued", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000002",
+              "text": "Luego el correo",
+              "images": 0,
+              "previews": [],
+              "at": 1768467600060
+            },
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5do-7",
+              "tone": "warn",
+              "text": "Los mensajes se entregaron, pero la confirmación de la cola sigue pendiente: Disco lleno"
+            }
+          ]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000002"],
+        "turnItemStart": 5,
+        "turnStartedAt": 1768467600060
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 6,
+          "then": [
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000002:duration",
+              "durationMs": 10,
+              "endedAt": 1768467600070,
+              "startedAt": 1768467600060
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001", "trex:00000000-0000-4000-8000-000000000002"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000002",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000002"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null
+      }
+    },
+    {
+      "calls": [
+        ["message_queue_read", { "queueId": "chat-1", "duringTurn": false, "includeAuto": false }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5e8-8\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000003\",\"text\":\"Mensajes del usuario en cola. Recibo: rec-3. Procesa este recibo una sola vez.\\n\\nMensaje 1 (t-4):\\nRechazado\",\"display\":\"Rechazado\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["deliverQueued", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 7,
+          "then": [
+            { "kind": "user", "id": "00000000-0000-4000-8000-000000000003", "text": "Rechazado", "images": 0, "previews": [], "at": 1768467600080 },
+            {
+              "kind": "notice",
+              "id": "failed:00000000-0000-4000-8000-000000000003:error",
+              "tone": "error",
+              "text": "a turn is already running in this session"
+            }
+          ]
+        },
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001", "trex:00000000-0000-4000-8000-000000000002", "failed:00000000-0000-4000-8000-000000000003"],
+        "lastCompletion": {
+          "id": "failed:00000000-0000-4000-8000-000000000003",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000003"],
+          "itemIds": []
+        }
+      }
+    }
+  ]
+}

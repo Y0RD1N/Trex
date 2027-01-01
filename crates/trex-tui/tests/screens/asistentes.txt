@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+─────────────────────────────────────────────────────────▀▀▀▀▀▀▀▀▀▀─────────────
+ Claude Code   Listo   versión 2.4.18
+
+ Codex         Sin instalar
+               No se encuentra «codex» en este equipo. Se instala con: npm
+               install -g @openai/codex
+
+ Trabajan con la cuenta que tengan iniciada en este equipo.
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Intro volver a mirar   Esc salir   ←→ 1-8 cambiar de pestaña

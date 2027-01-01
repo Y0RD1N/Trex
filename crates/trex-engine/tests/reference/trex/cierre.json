@@ -1,0 +1,72 @@
+{
+  "name": "cierre",
+  "description": "Cerrar el chat a medio arrancar: no se abre la conversación y nada de lo que llegue después cambia algo.",
+  "backend": { "agent_spawn": [{ "result": null, "delay": 500 }] },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Hola" },
+    { "advance": 100 },
+    { "do": "close" },
+    { "advance": 600 },
+    { "do": "send", "text": "¿Sigues ahí?" },
+    { "do": "sendNow", "text": "¿Y ahora?" },
+    { "do": "deliverQueued" },
+    { "do": "start" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ]
+      ],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "starting",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": false }
+    },
+    {
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Hola", "images": 0, "previews": [], "at": 1768467600020 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    {},
+    { "calls": [["agent_kill", { "id": "chat-1-c1" }]], "results": [["send", { "ok": false }]] },
+    {},
+    { "results": [["send", { "ok": false }]] },
+    { "results": [["sendNow", { "ok": false }]] },
+    { "results": [["deliverQueued", { "ok": false }]] },
+    { "results": [["start", { "ok": null }]] }
+  ]
+}

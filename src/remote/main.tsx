@@ -1,6 +1,6 @@
 /**
  * Entrada de la app móvil de trex (control remoto). Se sirve desde el propio
- * trex (ver `src-tauri/src/remote.rs`) y no depende de Tauri.
+ * trex (ver `crates/trex-core/src/remote.rs`) y no depende de Tauri.
  */
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/ibm-plex-sans";

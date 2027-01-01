@@ -283,6 +283,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showGeneral: true,
   // Cerrar la ventana deja trex en la bandeja (solo Windows); se apaga en Ajustes → Inicio.
   closeToTray: true,
+  localServer: false,
   launchMode: "arg",
   theme: DEFAULT_ACCENT,
   appearance: "dark",
@@ -545,6 +546,7 @@ export const normalizeConfig = (raw: unknown): AppConfig => {
     restoreOnStart: asBool(settingsRaw.restoreOnStart, DEFAULT_SETTINGS.restoreOnStart),
     showGeneral: asBool(settingsRaw.showGeneral, DEFAULT_SETTINGS.showGeneral),
     closeToTray: asBool(settingsRaw.closeToTray, DEFAULT_SETTINGS.closeToTray),
+    localServer: asBool(settingsRaw.localServer, DEFAULT_SETTINGS.localServer),
     launchMode: asString(settingsRaw.launchMode, DEFAULT_SETTINGS.launchMode),
     theme: asAccent(settingsRaw.theme),
     appearance: asAppearance(settingsRaw.appearance),
@@ -665,7 +667,7 @@ export const a11yWindows = (sessionId: string): Promise<{ windows: A11yWindow[];
   invoke("trex_a11y_windows", { sessionId });
 export const saveA11yWindowScope = (sessionId: string, selected: string[] | null): Promise<void> =>
   invoke("trex_a11y_save_scope", { sessionId, selected });
-// --- «Tu navegador»: la extensión de trex (src-tauri/src/browser_bridge.rs) ----------
+// --- «Tu navegador»: la extensión de trex (crates/trex-core/src/browser_bridge.rs) ----------
 /** Qué ve el agente tras cada acción en tu navegador: nada (por defecto), un resumen, o el resumen y una captura de lo que cambió. */
 export type BrowserAfterAction = "off" | "text" | "image";
 export type BrowserBridgeStatus = {

@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+───────────────────────────────────────────────────▀▀▀▀▀────────────────────────
+   Estado          Chat                                          Proyecto
+ › te espera       Arregla el visor cuando el móvil está en ho…  mangi
+   trabajando /    Pasa la cola de mensajes a Rust               trex
+   trabajando /    Las persianas no bajan al anochecer           Domótica
+   en reposo       Portadas borrosas en la biblioteca            mangi
+   cerrado         Repaso de la documentación                    trex
+
+ Arregla el visor cuando el móvil está en horizontal
+ Quiere ejecutar «npm run build»
+ Claude con claude-opus-5-6 en mangi, hace 2 min
+
+
+
+
+
+
+
+
+
+
+ ↑↓ mover   Esc salir   ←→ 1-8 cambiar de pestaña

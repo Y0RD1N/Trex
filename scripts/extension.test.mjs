@@ -54,7 +54,7 @@ test("every order names its chat with an opaque id, and group titles are clean",
   assert.equal(lib.chatTitle("trex"), "trex · trex");
   assert.equal(lib.chatTitle("Cla\u202eude\u200b 2\n"), "trex · Claude 2");
   assert.equal(lib.chatTitle("Una conversación muy larga sobre el navegador"), "trex · Una conversación muy la…");
-  // Same title the bridge builds (src-tauri/src/browser_bridge.rs, group_title).
+  // Same title the bridge builds (crates/trex-core/src/browser_bridge.rs, group_title).
   assert.equal(lib.chatTitle("trex · Una conversación muy la…"), "trex · Una conversación muy la…");
   // Chat colours never reuse the common group's orange or the grey of ended chats.
   for (const owner of [OWNER_A, OWNER_B, "0123456789abcdef", "ffffffffffffffff"]) {
@@ -202,7 +202,7 @@ test("the manifest asks for the minimum and every tool goes through the chat's o
     assert.match(tool.body.trimStart(), /^(const tab = )?await ownTab\(chat, tabId\);/, `${tool.name} must check the chat's tabs first`);
   }
   // The tool names match the ones the app lists for the agents.
-  const rust = lf(await readFile(new URL("../src-tauri/src/browser_bridge.rs", import.meta.url), "utf8"));
+  const rust = lf(await readFile(new URL("../crates/trex-core/src/browser_bridge.rs", import.meta.url), "utf8"));
   const listed = name => {
     const start = rust.indexOf(`const ${name}:`), open = rust.indexOf("= [", start), close = rust.indexOf("];", open);
     return [...rust.slice(open, close).matchAll(/"(\w+)"/g)].map(match => match[1]);

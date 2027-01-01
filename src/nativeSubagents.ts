@@ -149,6 +149,14 @@ export class NativeSubagents {
     this.publish();
   }
 
+  /** Los lleva el servidor de este equipo: aquí solo se muestran, y su historial lo guarda él. */
+  mirror(children: readonly NativeChild[]): void {
+    if (!children.length && !this.children.size) return;
+    this.children = new Map(children.map(child => [child.id, child]));
+    this.snapshot = children.length ? children : EMPTY;
+    this.listeners.forEach(listener => listener());
+  }
+
   disconnected(): void {
     this.acpLive.clear();
     this.acpChunks.clear();

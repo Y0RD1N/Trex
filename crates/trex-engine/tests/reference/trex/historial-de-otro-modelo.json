@@ -1,0 +1,274 @@
+{
+  "name": "historial-de-otro-modelo",
+  "description": "El uso medido era de otro modelo, y el del perfil no está en el catálogo: la ventana es la del modelo elegido y nada se da por medido.",
+  "options": { "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1" },
+  "assistant": {
+    "session/start": {
+      "result": {
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "propio-3",
+        "effort": null,
+        "mode": "ask",
+        "items": [
+          { "kind": "user", "id": "m-1", "text": "Hola", "images": 0, "previews": [] },
+          { "kind": "text", "id": "t-1", "messageId": "t-1", "text": "Hola.", "final": true }
+        ],
+        "recoveryRequired": false,
+        "contextWindow": null,
+        "contextWindowSource": null,
+        "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+        "desktopEnabled": false,
+        "desktopFast": false,
+        "desktopAssist": false,
+        "imageSupport": true,
+        "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+        "unavailableMcpServers": [],
+        "instructionsApplied": true,
+        "coordinationEnabled": true,
+        "usage": { "contextTokens": 5000, "contextModel": "roble-1", "contextWindow": 200000, "inputTokens": 5000, "outputTokens": 100, "totalTokens": 5100 }
+      }
+    }
+  },
+  "steps": [
+    { "show": true },
+    { "do": "setModel", "model": "roble-1" },
+    { "do": "send", "text": "Sigue" },
+    {
+      "lines": [
+        { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "status": "completed",
+            "error": null,
+            "usage": {
+              "contextTokens": 5200,
+              "contextModel": "roble-1",
+              "contextWindow": 200000,
+              "inputTokens": 5200,
+              "outputTokens": 140,
+              "totalTokens": 5340
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [
+          { "kind": "user", "id": "m-1", "text": "Hola", "images": 0, "previews": [] },
+          { "kind": "text", "id": "t-1", "messageId": "t-1", "text": "Hola.", "final": true }
+        ],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "propio-3",
+        "models": [
+          {
+            "value": "propio-3",
+            "resolvedModel": "propio-3",
+            "displayName": "propio-3",
+            "description": "Modelo configurado en el perfil",
+            "featured": true,
+            "efforts": []
+          },
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 5000, "window": null, "parts": [], "reserve": null, "total": 5100, "measured": false },
+        "apiUsage": {
+          "inputTokens": 5000,
+          "outputTokens": 100,
+          "reasoningTokens": null,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 5100,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 2,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "state": {
+        "model": "roble-1",
+        "modelChoice": "roble-1",
+        "usage": { "used": 5000, "window": 200000, "parts": [], "reserve": null, "total": 5100, "measured": false }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Sigue\",\"display\":\"Sigue\",\"images\":[],\"model\":\"roble-1\",\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 2,
+          "then": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Sigue", "images": 0, "previews": [], "at": 1768467600030 }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 3,
+        "turnStartedAt": 1768467600030,
+        "turnUsageBase": {
+          "inputTokens": 5000,
+          "outputTokens": 100,
+          "reasoningTokens": null,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 5100,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000001:duration",
+              "durationMs": 10,
+              "endedAt": 1768467600040,
+              "startedAt": 1768467600030,
+              "usage": {
+                "inputTokens": 5200,
+                "outputTokens": 140,
+                "reasoningTokens": null,
+                "cachedReadTokens": null,
+                "cachedWriteTokens": null,
+                "totalTokens": 5340,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": true
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": { "used": 5200, "window": 200000, "parts": [], "reserve": null, "total": 5340 },
+        "apiUsage": {
+          "inputTokens": 10200,
+          "outputTokens": 240,
+          "reasoningTokens": null,
+          "cachedReadTokens": null,
+          "cachedWriteTokens": null,
+          "totalTokens": 10440,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": true
+        },
+        "turnUsageBase": null
+      }
+    }
+  ]
+}

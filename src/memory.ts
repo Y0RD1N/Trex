@@ -1,7 +1,7 @@
 /**
  * Memoria de Trex en la ventana: lo que cada sesión recibe al arrancar.
  *
- * El almacén vive en Rust (`src-tauri/src/memory.rs`): archivos Markdown en la carpeta de datos
+ * El almacén vive en Rust (`crates/trex-core/src/memory.rs`): archivos Markdown en la carpeta de datos
  * de la app, con historial, papelera y topes. Aquí solo se compone lo que ve cada proveedor:
  *   - Claude Code usa su memoria automática nativa apuntada a la carpeta del proyecto en Trex
  *     (`--settings {"autoMemoryDirectory": …}`); su prompt solo añade lo global.

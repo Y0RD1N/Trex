@@ -1,0 +1,184 @@
+{
+  "name": "perfil-con-sus-instrucciones",
+  "description": "Un perfil con su propio prompt, ajustes, modo y conversación: Trex no los pisa y el buzón explica las herramientas.",
+  "options": {
+    "args": "--append-system-prompt 'Responde en verso' --settings /srv/tienda/ajustes.json --permission-mode plan --dangerously-skip-permissions --continue --autocompact 200000",
+    "mode": "acceptEdits",
+    "autoCompact": { "claude": { "enabled": true, "tokens": 250000 } }
+  },
+  "backend": {
+    "memory_session": [{ "result": { "projectDir": "/var/lib/trex/memoria/tienda", "brief": "- IVA: 21 %", "globalBrief": "", "guidance": "", "projectGuidance": "" } }]
+  },
+  "steps": [
+    { "show": true },
+    {
+      "line": {
+        "type": "control_request",
+        "request_id": "mcp-1",
+        "request": {
+          "subtype": "mcp_message",
+          "server_name": "trex_inbox",
+          "message": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }
+        }
+      }
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": "--append-system-prompt 'Responde en verso' --settings /srv/tienda/ajustes.json --permission-mode plan --dangerously-skip-permissions --continue --autocompact 200000",
+            "shell": "bash",
+            "env": {},
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "model": "claude-opus-5-6",
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6, para trabajo complejo",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true,
+            "fast": { "tier": "fast", "hint": "Mismo modelo, respuestas más rápidas; se cobra como uso extra." }
+          },
+          {
+            "value": "sonnet",
+            "resolvedModel": "claude-sonnet-5-6",
+            "displayName": "Sonnet",
+            "description": "Sonnet 5.6, para el día a día",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true
+          },
+          {
+            "value": "haiku",
+            "resolvedModel": "claude-haiku-5-5",
+            "displayName": "Haiku",
+            "description": "Haiku 5.5, el más rápido",
+            "efforts": [],
+            "featured": true
+          }
+        ],
+        "effort": "high",
+        "fast": false,
+        "permissionMode": "acceptEdits",
+        "modeChoice": "acceptEdits",
+        "commands": [
+          { "name": "compact", "description": "Resume la conversación para liberar contexto", "hint": "[instrucciones]" },
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago (project)", "hint": "" }
+        ],
+        "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }],
+        "skills": [{ "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }],
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 12,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 31,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"mcp-1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"trex_inbox\",\"version\":\"1.0.0\"},\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.\"}}}}}"
+          }
+        ]
+      ]
+    }
+  ]
+}

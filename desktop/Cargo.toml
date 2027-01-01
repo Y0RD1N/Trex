@@ -1,0 +1,74 @@
+# La ventana de Trex en Rust, con GPUI. Paquete aparte para que el servidor no cargue con sus dependencias.
+[workspace]
+
+[package]
+name = "trex-desktop"
+version = "0.21.1"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+trex-protocol = { path = "../crates/trex-protocol" }
+# El modelo de los chats y cómo se cuentan; sin los asistentes, que viven en el servidor.
+trex-engine = { path = "../crates/trex-engine", default-features = false }
+# La voz: el micrófono, los altavoces, los modelos y las llamadas.
+trex-voice = { path = "../crates/trex-voice" }
+# Entrar por SSH en los servidores de otros equipos.
+trex-ssh = { path = "../crates/trex-ssh" }
+# Los lenguajes que colorea la app web. Cada uno pesa: todos los de la biblioteca suman unos 20 MB más.
+gpui-kit = { version = "1.2", features = [
+    "tree-sitter-bash", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-csharp", "tree-sitter-css", "tree-sitter-diff",
+    "tree-sitter-go", "tree-sitter-graphql", "tree-sitter-html", "tree-sitter-java", "tree-sitter-javascript",
+    "tree-sitter-jsdoc", "tree-sitter-kotlin", "tree-sitter-lua", "tree-sitter-make", "tree-sitter-markdown", "tree-sitter-php",
+    "tree-sitter-python", "tree-sitter-ruby", "tree-sitter-rust", "tree-sitter-sql", "tree-sitter-toml", "tree-sitter-tsx",
+    "tree-sitter-typescript", "tree-sitter-yaml",
+] }
+gpui-webview = "1.2"
+# La misma que usa gpui-webview.
+wry = "0.57.4"
+alacritty_terminal = "0.26"
+# El árbol del Markdown que usa la biblioteca, para dibujar a nuestra manera el código, los apartados y los archivos.
+markdown = "1"
+base64 = "0.22"
+# La que ya usa GPUI: con ella se reducen las imágenes que se adjuntan.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# La misma que usan el servidor y la terminal para el código del móvil.
+qrcode = { version = "0.14", default-features = false }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "process", "sync", "time", "macros"] }
+time = { version = "0.3", features = ["local-offset"] }
+
+[target.'cfg(windows)'.dependencies]
+# Las que ya usa GPUI: qué Windows es y si se pidieron menos transparencias.
+windows-registry = "0.6"
+windows-version = "0.1"
+# También de GPUI: esconder la ventana, saber si hay otra copia, el sonido de los avisos y dónde va la esfera de la voz.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Security", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+raw-window-handle = "0.6"
+# El icono junto al reloj.
+tray-icon = { version = "0.25", default-features = false }
+
+[build-dependencies]
+# La que ya usa GPUI: el icono y la versión del programa en Windows.
+embed-resource = "3"
+
+[features]
+# Manejar y fotografiar la ventana desde las pruebas, sin tocar el ratón ni el teclado (`GPUI_KIT_DRIVER`).
+pruebas = ["gpui-kit/driver", "trex-voice/pruebas"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+opt-level = 3
+strip = true
+# Sin `panic = "abort"`: el lector de Markdown falla con algunos textos (`1. ```diff` y debajo `- algo`) y la biblioteca de la
+# ventana lo atrapa. Con él, una respuesta así cerraría la ventana.

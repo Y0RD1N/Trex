@@ -1,0 +1,265 @@
+{
+  "name": "arranque",
+  "description": "Lo que Trex pide a Claude al abrir el chat y cómo usa cada respuesta.",
+  "assistant": false,
+  "steps": [
+    { "show": true },
+    {
+      "reply": "initialize",
+      "result": {
+        "commands": [
+          { "name": "compact", "description": "Resume la conversación", "argumentHint": "[instrucciones]" },
+          { "name": "/revisar-pagos", "description": "Revisa el flujo de pago (project)" },
+          { "name": "vim", "description": "Solo de la terminal" },
+          { "name": "__interno", "description": "Oculto" },
+          { "name": "viejo", "description": "Renamed to /nuevo" }
+        ],
+        "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }, { "description": "Sin nombre" }],
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6",
+            "supportsEffort": true,
+            "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"],
+            "supportsFastMode": true
+          },
+          {
+            "value": "claude-sonnet-5",
+            "displayName": "Sonnet 5",
+            "description": "Versión anterior",
+            "supportsEffort": true,
+            "supportedEffortLevels": ["low", "high"]
+          },
+          { "value": "haiku", "supportsEffort": false },
+          { "displayName": "Sin valor" }
+        ],
+        "current_permission_mode": "acceptEdits",
+        "fast_mode_state": "on"
+      }
+    },
+    { "reply": "get_settings", "result": { "applied": { "model": "claude-opus-5-6", "effort": "high" } } },
+    {
+      "reply": "get_context_usage",
+      "result": {
+        "totalTokens": 21400,
+        "maxTokens": 200000,
+        "categories": [
+          { "name": "System prompt", "tokens": 3100 },
+          { "name": "System tools", "tokens": 14200 },
+          { "name": "Memory files", "tokens": 2300 },
+          { "name": "MCP tools (deferred)", "tokens": 8800, "isDeferred": true },
+          { "name": "Messages", "tokens": 1800 },
+          { "name": "Autocompact buffer", "tokens": 33000 },
+          { "name": "Free space", "tokens": 145600 },
+          { "name": "Vacía", "tokens": 0 }
+        ]
+      }
+    },
+    {
+      "reply": "get_usage",
+      "result": {
+        "subscription_type": "max",
+        "rate_limits": {
+          "limits": [
+            { "kind": "session", "group": "session", "percent": 42.4, "severity": "normal", "resets_at": "2026-01-15T12:00:00Z", "is_active": true },
+            { "kind": "weekly_all", "group": "weekly", "percent": 81, "severity": "warning", "resets_at": "2026-01-20T08:00:00Z" },
+            { "kind": "weekly_model", "group": "weekly", "percent": 12, "resets_at": null, "scope": { "model": { "display_name": "Fable" } } }
+          ],
+          "extra_usage": { "is_enabled": true, "used_credits": 1250, "monthly_limit": 5000, "currency": "EUR", "decimal_places": 2 }
+        }
+      }
+    },
+    {
+      "reply": "reload_skills",
+      "result": {
+        "skills": [
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" },
+          { "name": "accesibilidad", "description": "Comprueba el contraste", "path": "" },
+          { "name": "apagada", "description": "No sale", "enabled": false },
+          { "name": "interna", "description": "No sale", "userInvocable": false },
+          { "name": "con espacios", "description": "No sale" }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer."
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "state": {
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true,
+            "fast": { "tier": "fast", "hint": "Mismo modelo, respuestas más rápidas; se cobra como uso extra." }
+          },
+          {
+            "value": "claude-sonnet-5",
+            "resolvedModel": "claude-sonnet-5",
+            "displayName": "Sonnet 5",
+            "description": "Versión anterior",
+            "efforts": ["low", "high"],
+            "featured": false
+          },
+          { "value": "haiku", "resolvedModel": "haiku", "displayName": "haiku", "description": "", "efforts": [], "featured": true }
+        ],
+        "fast": true,
+        "permissionMode": "acceptEdits",
+        "commands": [
+          { "name": "compact", "description": "Resume la conversación", "hint": "[instrucciones]" },
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago (project)", "hint": "" }
+        ],
+        "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }]
+      }
+    },
+    { "state": { "model": "claude-opus-5-6", "effort": "high" } },
+    {
+      "state": {
+        "usage": {
+          "used": 21400,
+          "window": 200000,
+          "parts": [
+            { "name": "Instrucciones del sistema", "tokens": 3100 },
+            { "name": "Herramientas", "tokens": 14200 },
+            { "name": "Memoria (CLAUDE.md)", "tokens": 2300 }
+          ],
+          "reserve": 33000,
+          "total": null
+        }
+      }
+    },
+    {
+      "state": {
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 42,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 81,
+              "resetsAt": 1768896000000,
+              "severity": "warning",
+              "headline": false,
+              "durationMs": 604800000
+            },
+            {
+              "id": "weekly_model:Fable",
+              "label": "Semana · Fable",
+              "percent": 12,
+              "resetsAt": null,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": { "used": 12.5, "limit": 50, "currency": "EUR" },
+          "resetCredits": 0
+        }
+      }
+    },
+    {
+      "state": {
+        "skills": [
+          { "name": "accesibilidad", "description": "Comprueba el contraste", "path": "" },
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }
+        ]
+      }
+    }
+  ]
+}

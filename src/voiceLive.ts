@@ -1,6 +1,6 @@
 /**
  * Modo en tiempo real (Gemini Live): lo que la app hace cuando el modelo pide una
- * herramienta. La conexión y el audio viven en `src-tauri/src/voice_live.rs`; aquí solo
+ * herramienta. La conexión y el audio viven en `crates/trex-voice/src/live.rs`; aquí solo
  * se ejecutan las acciones, por el mismo camino y con la misma validación que el modo
  * local (`voiceBrain.ts`). Sin Tauri ni React, para poder probarlo.
  */

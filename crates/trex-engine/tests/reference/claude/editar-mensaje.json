@@ -1,0 +1,992 @@
+{
+  "name": "editar-mensaje",
+  "description": "Editar un mensaje reanuda en una rama justo antes de él; editar el primero empieza de cero.",
+  "backend": {
+    "claude_rewind_point": [{ "error": "No se encontró el mensaje en el historial" }, { "result": "7d1e0000-0000-4a00-8b00-0000000000aa" }, { "result": null }]
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Sube el IVA" },
+    { "do": "edit", "item": "${message:1}", "text": "Baja el IVA" },
+    {
+      "lines": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "model": "claude-opus-5-6",
+          "permissionMode": "default",
+          "cwd": "/srv/tienda",
+          "tools": ["Bash", "Edit", "Read", "Write"],
+          "apiKeySource": "none",
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000001"
+        },
+        {
+          "type": "assistant",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_01",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "content": [{ "type": "text", "text": "Subido." }],
+            "stop_reason": null,
+            "usage": { "input_tokens": 4, "output_tokens": 20 }
+          },
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000002"
+        },
+        {
+          "type": "result",
+          "subtype": "success",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "is_error": false,
+          "duration_ms": 4200,
+          "duration_api_ms": 3900,
+          "num_turns": 1,
+          "result": "",
+          "total_cost_usd": 0.0421,
+          "usage": { "input_tokens": 4, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 17000, "output_tokens": 42 },
+          "permission_denials": [],
+          "user_message_uuids": ["${message:last}"],
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000003"
+        }
+      ]
+    },
+    { "do": "send", "text": "Escribe las pruebas" },
+    {
+      "lines": [
+        {
+          "type": "assistant",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_02",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "content": [{ "type": "text", "text": "Escritas." }],
+            "stop_reason": null,
+            "usage": { "input_tokens": 4, "output_tokens": 20 }
+          },
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000004"
+        },
+        {
+          "type": "result",
+          "subtype": "success",
+          "session_id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+          "is_error": false,
+          "duration_ms": 4200,
+          "duration_api_ms": 3900,
+          "num_turns": 1,
+          "result": "",
+          "total_cost_usd": 0.0421,
+          "usage": { "input_tokens": 4, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 17000, "output_tokens": 42 },
+          "permission_denials": [],
+          "user_message_uuids": ["${message:last}"],
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000005"
+        }
+      ]
+    },
+    { "do": "edit", "item": "no-existe", "text": "Nada" },
+    { "do": "edit", "item": "${message:2}", "text": "Escribe solo una prueba" },
+    { "do": "setModel", "model": "sonnet" },
+    {
+      "do": "edit",
+      "item": "${message:2}",
+      "text": "Escribe solo una prueba",
+      "images": [{ "mediaType": "image/png", "data": "iVBORw0KGgo=" }],
+      "previews": ["data:image/png;base64,iVBORw0KGgo="]
+    },
+    {
+      "lines": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "session_id": "${session}",
+          "model": "claude-opus-5-6",
+          "permissionMode": "default",
+          "cwd": "/srv/tienda",
+          "tools": ["Bash", "Edit", "Read", "Write"],
+          "apiKeySource": "none",
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000006"
+        },
+        {
+          "type": "assistant",
+          "session_id": "${session}",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_03",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "content": [{ "type": "text", "text": "Una prueba." }],
+            "stop_reason": null,
+            "usage": { "input_tokens": 4, "output_tokens": 20 }
+          },
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000007"
+        },
+        {
+          "type": "result",
+          "subtype": "success",
+          "session_id": "${session}",
+          "is_error": false,
+          "duration_ms": 4200,
+          "duration_api_ms": 3900,
+          "num_turns": 1,
+          "result": "",
+          "total_cost_usd": 0.0421,
+          "usage": { "input_tokens": 4, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 17000, "output_tokens": 42 },
+          "permission_denials": [],
+          "user_message_uuids": ["${message:last}"],
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000008"
+        }
+      ]
+    },
+    { "do": "edit", "item": "${message:1}", "text": "Deja el IVA como está" },
+    {
+      "lines": [
+        {
+          "type": "system",
+          "subtype": "init",
+          "session_id": "${session}",
+          "model": "claude-opus-5-6",
+          "permissionMode": "default",
+          "cwd": "/srv/tienda",
+          "tools": ["Bash", "Edit", "Read", "Write"],
+          "apiKeySource": "none",
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000009"
+        },
+        {
+          "type": "assistant",
+          "session_id": "${session}",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_04",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "content": [{ "type": "text", "text": "Sin cambios." }],
+            "stop_reason": null,
+            "usage": { "input_tokens": 4, "output_tokens": 20 }
+          },
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000010"
+        },
+        {
+          "type": "result",
+          "subtype": "success",
+          "session_id": "${session}",
+          "is_error": false,
+          "duration_ms": 4200,
+          "duration_api_ms": 3900,
+          "num_turns": 1,
+          "result": "",
+          "total_cost_usd": 0.0421,
+          "usage": { "input_tokens": 4, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 17000, "output_tokens": 42 },
+          "permission_denials": [],
+          "user_message_uuids": ["${message:last}"],
+          "uuid": "7d1e0000-0000-4a00-8b00-000000000011"
+        }
+      ]
+    },
+    { "exit": 1 },
+    { "do": "send", "text": "¿Seguro?" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer."
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "model": "claude-opus-5-6",
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6, para trabajo complejo",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true,
+            "fast": { "tier": "fast", "hint": "Mismo modelo, respuestas más rápidas; se cobra como uso extra." }
+          },
+          {
+            "value": "sonnet",
+            "resolvedModel": "claude-sonnet-5-6",
+            "displayName": "Sonnet",
+            "description": "Sonnet 5.6, para el día a día",
+            "efforts": ["low", "medium", "high", "xhigh", "max"],
+            "featured": true
+          },
+          {
+            "value": "haiku",
+            "resolvedModel": "claude-haiku-5-5",
+            "displayName": "Haiku",
+            "description": "Haiku 5.5, el más rápido",
+            "efforts": [],
+            "featured": true
+          }
+        ],
+        "effort": "high",
+        "fast": false,
+        "permissionMode": "default",
+        "commands": [
+          { "name": "compact", "description": "Resume la conversación para liberar contexto", "hint": "[instrucciones]" },
+          { "name": "revisar-pagos", "description": "Revisa el flujo de pago (project)", "hint": "" }
+        ],
+        "agents": [{ "name": "Explore", "description": "Busca en el proyecto sin cambiar nada" }],
+        "skills": [{ "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }],
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 12,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 31,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Sube el IVA\"},\"uuid\":\"00000000-0000-4000-8000-000000000001\"}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Sube el IVA", "images": 0, "previews": [], "at": 1768467600020 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    { "results": [["edit", { "error": "Espera a que termine la respuesta para editar el mensaje." }]] },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5d4-6\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            { "kind": "text", "id": "msg_01:text:0:1", "messageId": "msg_01", "text": "Subido.", "final": true },
+            {
+              "kind": "turn",
+              "id": "t-7d1e0000-0000-4a00-8b00-000000000003",
+              "durationMs": 4200,
+              "startedAt": 1768467600020,
+              "endedAt": 1768467600040,
+              "usage": {
+                "inputTokens": 4,
+                "outputTokens": 42,
+                "reasoningTokens": null,
+                "cachedReadTokens": 17000,
+                "cachedWriteTokens": 1200,
+                "totalTokens": 18246,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": false
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["claude:7d1e0000-0000-4a00-8b00-000000000003"],
+        "lastCompletion": {
+          "id": "claude:7d1e0000-0000-4a00-8b00-000000000003",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": ["msg_01:text:0:1"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "sessionId": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+        "costUsd": 0.0421,
+        "apiUsage": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Escribe las pruebas\"},\"uuid\":\"00000000-0000-4000-8000-000000000002\"}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000002",
+              "text": "Escribe las pruebas",
+              "images": 0,
+              "previews": [],
+              "at": 1768467600050
+            }
+          ]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000002"],
+        "turnItemStart": 4,
+        "turnStartedAt": 1768467600050,
+        "turnUsageBase": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5do-7\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            { "kind": "text", "id": "msg_02:text:0:4", "messageId": "msg_02", "text": "Escritas.", "final": true },
+            {
+              "kind": "turn",
+              "id": "t-7d1e0000-0000-4a00-8b00-000000000005",
+              "durationMs": 4200,
+              "startedAt": 1768467600050,
+              "endedAt": 1768467600060,
+              "usage": {
+                "inputTokens": 4,
+                "outputTokens": 42,
+                "reasoningTokens": null,
+                "cachedReadTokens": 17000,
+                "cachedWriteTokens": 1200,
+                "totalTokens": 18246,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": false
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["claude:7d1e0000-0000-4a00-8b00-000000000003", "claude:7d1e0000-0000-4a00-8b00-000000000005"],
+        "lastCompletion": {
+          "id": "claude:7d1e0000-0000-4a00-8b00-000000000005",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000002"],
+          "itemIds": ["msg_02:text:0:4"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "apiUsage": {
+          "inputTokens": 8,
+          "outputTokens": 84,
+          "reasoningTokens": null,
+          "cachedReadTokens": 34000,
+          "cachedWriteTokens": 2400,
+          "totalTokens": 36492,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": true
+        },
+        "turnUsageBase": null
+      }
+    },
+    { "results": [["edit", { "error": "No se encontró el mensaje en esta conversación." }]] },
+    {
+      "calls": [
+        [
+          "claude_rewind_point",
+          { "configDir": "", "id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01", "messageId": "00000000-0000-4000-8000-000000000002" }
+        ]
+      ],
+      "results": [["edit", { "error": "No se encontró el mensaje en el historial" }]]
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ei-8\",\"request\":{\"subtype\":\"set_model\",\"model\":\"sonnet\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ei-9\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ]
+      ],
+      "state": { "modelChoice": "sonnet" }
+    },
+    {
+      "calls": [
+        [
+          "claude_rewind_point",
+          { "configDir": "", "id": "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01", "messageId": "00000000-0000-4000-8000-000000000002" }
+        ],
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.",
+              "--resume",
+              "5f2c7a10-3b7e-4c1d-9a55-0c8f6f2d1e01",
+              "--model",
+              "sonnet",
+              "--resume-session-at",
+              "7d1e0000-0000-4a00-8b00-0000000000aa",
+              "--fork-session",
+              "--session-id",
+              "00000000-0000-4000-8000-000000000003"
+            ],
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5es-a\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Imagen 1]\"},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgo=\"}},{\"type\":\"text\",\"text\":\"Escribe solo una prueba\"}]},\"uuid\":\"00000000-0000-4000-8000-000000000004\"}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5es-b\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c2", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5es-c\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ]
+      ],
+      "results": [["edit", { "ok": null }]],
+      "events": ["running"],
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000004",
+              "text": "Escribe solo una prueba",
+              "images": 1,
+              "previews": ["data:image/png;base64,iVBORw0KGgo="],
+              "at": 1768467600100
+            }
+          ]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000004"],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": 4,
+        "turnStartedAt": 1768467600100,
+        "sessionId": "00000000-0000-4000-8000-000000000003",
+        "usage": null,
+        "costUsd": null,
+        "apiUsage": null
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5f2-d\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 4,
+          "then": [
+            { "kind": "text", "id": "msg_03:text:0:4", "messageId": "msg_03", "text": "Una prueba.", "final": true },
+            {
+              "kind": "turn",
+              "id": "t-7d1e0000-0000-4a00-8b00-000000000008",
+              "durationMs": 4200,
+              "startedAt": 1768467600100,
+              "endedAt": 1768467600110,
+              "usage": {
+                "inputTokens": 4,
+                "outputTokens": 42,
+                "reasoningTokens": null,
+                "cachedReadTokens": 17000,
+                "cachedWriteTokens": 1200,
+                "totalTokens": 18246,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": false
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["claude:7d1e0000-0000-4a00-8b00-000000000008"],
+        "lastCompletion": {
+          "id": "claude:7d1e0000-0000-4a00-8b00-000000000008",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000004"],
+          "itemIds": ["msg_03:text:0:4"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "costUsd": 0.0421,
+        "apiUsage": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "claude_rewind_point",
+          { "configDir": "", "id": "00000000-0000-4000-8000-000000000003", "messageId": "00000000-0000-4000-8000-000000000001" }
+        ],
+        ["agent_kill", { "id": "chat-1-c2" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c3",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.",
+              "--model",
+              "sonnet",
+              "--session-id",
+              "00000000-0000-4000-8000-000000000005"
+            ],
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5fc-e\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Deja el IVA como está\"},\"uuid\":\"00000000-0000-4000-8000-000000000006\"}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5fc-f\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c3", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5fc-g\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ]
+      ],
+      "results": [["edit", { "ok": null }]],
+      "events": ["running"],
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "00000000-0000-4000-8000-000000000006",
+            "text": "Deja el IVA como está",
+            "images": 0,
+            "previews": [],
+            "at": 1768467600120
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000006"],
+        "completedTurnIds": [],
+        "lastCompletion": null,
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600120,
+        "sessionId": "00000000-0000-4000-8000-000000000005",
+        "usage": null,
+        "costUsd": null,
+        "apiUsage": null
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5fm-h\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ]
+      ],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            { "kind": "text", "id": "msg_04:text:0:1", "messageId": "msg_04", "text": "Sin cambios.", "final": true },
+            {
+              "kind": "turn",
+              "id": "t-7d1e0000-0000-4a00-8b00-000000000011",
+              "durationMs": 4200,
+              "startedAt": 1768467600120,
+              "endedAt": 1768467600130,
+              "usage": {
+                "inputTokens": 4,
+                "outputTokens": 42,
+                "reasoningTokens": null,
+                "cachedReadTokens": 17000,
+                "cachedWriteTokens": 1200,
+                "totalTokens": 18246,
+                "requests": null,
+                "costUsd": null,
+                "partial": false,
+                "costPartial": false
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["claude:7d1e0000-0000-4a00-8b00-000000000011"],
+        "lastCompletion": {
+          "id": "claude:7d1e0000-0000-4a00-8b00-000000000011",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000006"],
+          "itemIds": ["msg_04:text:0:1"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "costUsd": 0.0421,
+        "apiUsage": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    },
+    {
+      "events": [{ "exited": 1 }],
+      "state": { "process": "exited", "exitCode": 1 },
+      "terminals": { "status": "disconnected", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c3" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c4",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--allow-dangerously-skip-permissions",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.",
+              "--resume",
+              "00000000-0000-4000-8000-000000000005",
+              "--model",
+              "sonnet"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5g6-i\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5g6-j\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5g6-k\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c4", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5g6-l\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5g6-m\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c4",
+            "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"¿Seguro?\"},\"uuid\":\"00000000-0000-4000-8000-000000000007\"}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "events": ["running"],
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000007", "text": "¿Seguro?", "images": 0, "previews": [], "at": 1768467600150 }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000007"],
+        "lastCompletion": null,
+        "turnItemStart": 4,
+        "turnStartedAt": 1768467600150,
+        "process": "ready",
+        "exitCode": null,
+        "turnUsageBase": {
+          "inputTokens": 4,
+          "outputTokens": 42,
+          "reasoningTokens": null,
+          "cachedReadTokens": 17000,
+          "cachedWriteTokens": 1200,
+          "totalTokens": 18246,
+          "requests": null,
+          "costUsd": null,
+          "partial": false,
+          "costPartial": false
+        }
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    }
+  ]
+}

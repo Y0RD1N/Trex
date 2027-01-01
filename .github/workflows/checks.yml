@@ -29,8 +29,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      # The second target is for the phone's page, which goes inside the server.
       - name: Rust toolchain
-        run: rustup update stable --no-self-update
+        run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown --toolchain stable
       - name: Install frontend dependencies
         run: npm ci
       - name: Frontend tests
@@ -45,8 +46,15 @@ jobs:
       - name: Installer process lifecycle tests
         if: runner.os == 'Windows'
         run: pwsh -NoProfile -File scripts/test-installer-process-lifecycle.ps1
-      - name: Prepare native CLI resource
-        run: npm run cli:build -- --debug
+      - name: Prepare the programs that travel with the app
+        run: npm run build:components -- --debug
+      # The core without a window, the chat engine and the server. The core's go apart on Windows (script below).
+      - name: Core, engine and server tests
+        if: runner.os != 'Windows'
+        run: cargo +stable test --locked --manifest-path crates/Cargo.toml --workspace -- --test-threads=4
+      - name: Engine and server tests (Windows)
+        if: runner.os == 'Windows'
+        run: cargo +stable test --locked --manifest-path crates/Cargo.toml --workspace --exclude trex-core -- --test-threads=2
       - name: Native backend tests
         if: runner.os != 'Windows'
         run: cargo +stable test --locked --manifest-path src-tauri/Cargo.toml --lib
@@ -54,6 +62,23 @@ jobs:
       - name: Native backend tests (Windows)
         if: runner.os == 'Windows'
         run: pwsh -NoProfile -File scripts/cargo-test-windows.ps1
+
+  window:
+    name: Window on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Its own toolchain is pinned in desktop/rust-toolchain.toml and only applies from that folder.
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain of the window
+        run: rustup toolchain install
+      - name: Window tests
+        run: cargo test --locked --features pruebas
+      - name: Lints
+        run: cargo clippy --locked --features pruebas --all-targets -- -D warnings
 
   macos:
     name: macOS accessibility engine and signing
@@ -85,6 +110,8 @@ jobs:
       - name: Fedora prerequisites
         run: |
           dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils
+          # For the phone's page, which goes inside the server.
+          dnf install -y rust-std-static-wasm32-unknown-unknown lld
           # Motor de accesibilidad de Linux contra apps GTK reales, en un escritorio virtual.
           dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon at-spi2-core zenity
       - uses: actions/checkout@v4
@@ -110,7 +137,8 @@ jobs:
       - name: Native app tests
         working-directory: /tmp/trex-fedora-ci
         run: |
-          npm run cli:build -- --debug
+          npm run build:components -- --debug
+          cargo test --locked --manifest-path crates/Cargo.toml --workspace -- --test-threads=4
           cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - name: Build Fedora RPM
         working-directory: /tmp/trex-fedora-ci
@@ -120,6 +148,7 @@ jobs:
         run: |
           rpm -Uvh --nodeps src-tauri/target/release/bundle/rpm/*.rpm
           /usr/bin/trex-agent --version
+          /usr/bin/trex-server --version
           test ! -e /usr/bin/trex-browser
           ldd /usr/bin/trex > /tmp/trex-libraries.txt
           if grep -q 'not found' /tmp/trex-libraries.txt; then cat /tmp/trex-libraries.txt; exit 1; fi

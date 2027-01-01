@@ -178,7 +178,7 @@ extensión. Sin eso, todo lo demás funciona.
 - `dom.js` comparte las reglas de privacidad y operaciones del documento.
 - `page.js`: lo que se ejecuta dentro de la pestaña, en un mundo aislado de la página.
 - `lib.js`: piezas puras, con pruebas en `scripts/extension.test.mjs`.
-- El otro extremo es `src-tauri/src/browser_bridge.rs` (servidor local, emparejado, sesiones
+- El otro extremo es `crates/trex-core/src/browser_bridge.rs` (servidor local, emparejado, sesiones
   de los chats, validación de `upload_file` y herramientas para los agentes). trex no manda
   órdenes a extensiones anteriores a 0.2.0, ni `click_at`, capturas por zona o elemento, ni
   «tras cada acción» a las anteriores a 0.3.0. Con «tras cada acción» encendido, las órdenes de

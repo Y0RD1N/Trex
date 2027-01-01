@@ -9,7 +9,7 @@ const { claudePlanningFlags } = await load("workflowSafety");
 const { TEAM_COORDINATOR_POLICY, TEAM_READER_POLICY, TREX_TEAM_RULES, teamInstruction, teamReportsPrompt, teamRoleBlock, teamRoleReminder,
   teamRoleBlockNeeded } = teamHelpers;
 
-const rust = (await readFile(new URL("../src-tauri/src/agent_team.rs", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+const rust = (await readFile(new URL("../crates/trex-core/src/agent_team.rs", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 const tools = JSON.parse("[" + /pub fn tool_definitions\(\) -> Value \{\n\s*json!\(\[\n([\s\S]*?)\n\s*\]\)\n\}/.exec(rust)[1] + "]");
 const mcpInstructions = JSON.parse(`"${/const TEAM_MCP_INSTRUCTIONS: &str = "((?:[^"\\]|\\.)*)";/.exec(rust)[1]}"`);
 const trexTeam = await readFile(new URL("../trex-cli/src/team.rs", import.meta.url), "utf8");

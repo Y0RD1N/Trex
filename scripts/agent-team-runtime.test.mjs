@@ -14,7 +14,8 @@ async function declarations(file,returns){
 }
 const component=await declarations("./queue-workflow-controls.test.mjs","{host,react,jsxRuntime,environment,dependencies,flush}");
 const source=await readFile(new URL("../src/components/AgentTeamView.tsx",import.meta.url),"utf8");
-const compiled=new Function("require","exports","window","requestAnimationFrame","crypto",ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText);
+const compile=source=>new Function("require","exports","window","requestAnimationFrame","crypto",ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText);
+const compiled=compile(source), hook=compile(await readFile(new URL("../src/hooks/useAgentTeam.ts",import.meta.url),"utf8"));
 const agent=(provider)=>({profileId:provider,profileName:provider,provider,model:"model-"+provider,effort:"high",launch:{profileId:provider,profileName:provider,command:provider,args:null,shell:"powershell",launchMode:"arg",env:null}});
 const member=(id,provider,role,canWrite=false)=>({id,name:id,role,canWrite,instructions:"Verify the task",agent:agent(provider),conversationId:null});
 function nodes(node){if(!node||typeof node!=="object")return [];if(Array.isArray(node))return node.flatMap(nodes);return [node,...nodes(node.props?.children),...nodes(node.props?.toolbar)];}
@@ -51,7 +52,9 @@ function harness(t,{phase="running",prepareWait,prepareError,claimWait,pollWait,
     async agentTeamFinishTask(binding,id,status,report,usage){calls.push(["finish",binding.epoch,id,status,report,usage]);const task=snapshot.tasks.find(task=>task.id===id);assert.ok(task);assert.equal(binding.epoch,snapshot.epoch);task.status=status;task.report=report;task.usage=usage;return structuredClone(snapshot);},
     async agentTeamPublishUsage(binding,report){calls.push(["usage",report,binding.epoch]);return structuredClone(snapshot);},
   };
-  const exports={};compiled(name=>{
+  const exports={}, logic={}, dependency=name=>{
+    if(name==="../hooks/useAgentTeam")return logic;
+    if(name==="../engine")return {serverOn:()=>false};
     if(name==="react")return component.react;if(name==="react/jsx-runtime")return component.jsxRuntime;if(name==="../api")return api;
     if(name==="../nativeSubagents")return subagents;if(name==="../agentTeam")return helpers;if(name==="../chatTasks")return taskHelpers;
     if(name==="../teamBudget")return budgetHelpers;if(name==="../teamUsage")return usageHelpers;if(name==="../teamApi")return teamApi;if(component.dependencies[name])return component.dependencies[name];
@@ -60,9 +63,12 @@ function harness(t,{phase="running",prepareWait,prepareError,claimWait,pollWait,
     if(name==="./AgentIcon")return {default:"AgentIcon"};if(name==="./Icons")return {RotateIcon:"RotateIcon",StopIcon:"StopIcon"};
     if(name==="./AgentTeamToolbar")return {default:"AgentTeamToolbar"};
     throw new Error("Unexpected TeamView dependency "+name);
-  },exports,env.window,env.requestAnimationFrame,{randomUUID:()=>"epoch-"+(++timer)});
+  };
+  for(const [module,target] of [[hook,logic],[compiled,exports]])module(dependency,target,env.window,env.requestAnimationFrame,{randomUUID:()=>"epoch-"+(++timer)});
   const props={sessionId:"tab",cwd:"D:/test",settings,projectName:"Test",projectId:"project",visible:true,focused:true,onTeamChange:next=>{team=next;},onMessage:text=>notices.push(text),onRunning(){},onExit(){}};
-  const render=()=>{tree=h.render(()=>exports.default({...props,team}));return tree;};
+  // The view is one component that decides and another that draws: both run here, as one.
+  const draw=()=>{let node=exports.default({...props,team});while(typeof node.type==="function")node=node.type(node.props);return node;};
+  const render=()=>{tree=h.render(draw);return tree;};
   const publish=()=>{render();for(const node of nodes(tree).filter(node=>node.props?.options&&node.props?.publish))node.props.publish(node.props.id,node.props.epoch,{...sessions[node.props.id]});render();};
   const settle=async()=>{for(let i=0;i<6;i++){await component.flush();publish();}};
   const tick=async()=>{for(const callback of [...intervals.values()])callback();await settle();};

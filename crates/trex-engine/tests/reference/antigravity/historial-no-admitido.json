@@ -1,0 +1,118 @@
+{
+  "name": "historial-no-admitido",
+  "description": "Si el servidor no sabe recuperar conversaciones, no empieza otra: la que había se conserva.",
+  "options": { "conversationId": "antigravity/sesion-1" },
+  "assistant": {
+    "initialize": {
+      "result": {
+        "protocolVersion": 1,
+        "agentInfo": { "name": "antigravity-acp", "title": "Antigravity", "version": "1.4.2" },
+        "agentCapabilities": { "promptCapabilities": { "image": true } },
+        "authMethods": [
+          { "id": "oauth-personal", "name": "Log in with Google" },
+          { "id": "oauth-business", "name": "Gemini Enterprise" },
+          { "id": "api-key", "name": "API key" }
+        ]
+      }
+    }
+  },
+  "steps": [{ "show": true }, { "do": "send", "text": "Hola" }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-chat-1" }],
+        ["antigravity_runtime", { "command": "antigravity-acp", "configDir": "" }],
+        [
+          "agent_spawn",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "cwd": "/srv/tienda",
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "profileArgs": null,
+            "flags": [],
+            "shell": "",
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"subagents\":{}},\"clientInfo\":{\"name\":\"trex\",\"title\":\"Trex\",\"version\":\"0.1.0\"}}}"
+          }
+        ],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }]
+      ],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "f-0",
+            "tone": "error",
+            "text": "Este componente no permite recuperar el historial. La conversación se conserva."
+          }
+        ],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "failed",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": { "modes": [], "usage": { "loading": false, "error": null } }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }]
+      ],
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "notice",
+              "id": "f-1",
+              "tone": "error",
+              "text": "Este componente no permite recuperar el historial. La conversación se conserva."
+            },
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5ck-1",
+              "tone": "error",
+              "text": "Este componente no permite recuperar el historial. La conversación se conserva."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

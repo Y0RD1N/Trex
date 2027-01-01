@@ -47,7 +47,7 @@ test("what the agent saw in the browser shows in the chat without its bytes ente
 });
 
 test("the read tools Claude may use while planning match the app's observe list", async () => {
-  const rust = await readFile(new URL("../src-tauri/src/browser_bridge.rs", import.meta.url), "utf8");
+  const rust = await readFile(new URL("../crates/trex-core/src/browser_bridge.rs", import.meta.url), "utf8");
   const start = rust.indexOf("pub const OBSERVE_TOOLS:"), open = rust.indexOf("= [", start), close = rust.indexOf("];", open);
   assert.deepEqual([...browser.CHROME_READ_TOOLS], [...rust.slice(open, close).matchAll(/"(\w+)"/g)].map(match => match[1]));
   assert.equal(browser.CHROME_SERVER, "trex_chrome");

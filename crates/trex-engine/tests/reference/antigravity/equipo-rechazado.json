@@ -1,0 +1,59 @@
+{
+  "name": "equipo-rechazado",
+  "description": "Todavía no puede coordinar un equipo.",
+  "options": { "team": { "id": "equipo-1", "epoch": "e-1" } },
+  "steps": [{ "show": true }, { "do": "send", "text": "Hola" }],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-chat-1" }]],
+      "state": {
+        "items": [
+          {
+            "kind": "notice",
+            "id": "f-0",
+            "tone": "error",
+            "text": "Antigravity todavía no está habilitado como planificador ni coordinador de equipos: sus restricciones de solo lectura requieren validación."
+          }
+        ],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "failed",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": { "modes": [], "usage": { "loading": false, "error": null } }
+    },
+    {
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "notice",
+              "id": "f-1",
+              "tone": "error",
+              "text": "Antigravity todavía no está habilitado como planificador ni coordinador de equipos: sus restricciones de solo lectura requieren validación."
+            },
+            {
+              "kind": "notice",
+              "id": "trex-mkf7y5ck-1",
+              "tone": "error",
+              "text": "Antigravity todavía no está habilitado como planificador ni coordinador de equipos: sus restricciones de solo lectura requieren validación."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

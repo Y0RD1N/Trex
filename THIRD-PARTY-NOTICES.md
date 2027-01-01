@@ -10,7 +10,7 @@ GPL ni AGPL.
 - Cada instalador conserva los avisos de licencia que traen los componentes
   empaquetados (ver la columna «Dónde» más abajo).
 
-## Componentes que se redistribuyen en los instaladores
+## Componentes que se redistribuyen en los instaladores y en el servidor
 
 | Componente | Versión | Licencia | Para qué | Dónde |
 |---|---|---|---|---|
@@ -19,7 +19,11 @@ GPL ni AGPL.
 | [xterm.js](https://xtermjs.org) y addons | 6.x | MIT | Terminal | Compilado en la interfaz |
 | [React](https://react.dev) | 19.x | MIT | Interfaz | Compilado en la interfaz |
 | [highlight.js](https://highlightjs.org) | 11.x | BSD-3-Clause | Resaltado de código | Compilado en la interfaz |
-| [IBM Plex Sans y IBM Plex Mono](https://www.ibm.com/plex/) y [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (vía Fontsource) | 5.x | SIL OFL 1.1 | Tipografías | Interfaz de trex (Plex) y su terminal (JetBrains Mono) |
+| [GPUI](https://www.gpui.rs) y gpui-kit | 0.3 y 1.2 | Apache-2.0 | La ventana nueva | Compilado en `trex` |
+| [Yew](https://yew.rs) y wasm-bindgen | 0.23 y 0.2 | MIT o Apache-2.0 | La página del móvil | Compilado en `trex-server` |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | 0.13 | MIT | El formato de las respuestas en la página del móvil | Compilado en `trex-server` |
+| [Ratatui](https://ratatui.rs) | 0.30.x | MIT | Interfaz de terminal del servidor | Compilado en `trex-server` |
+| [IBM Plex Sans y IBM Plex Mono](https://www.ibm.com/plex/) y [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (vía Fontsource en la web; las originales en `desktop/assets/fonts` y las de la página del móvil en `crates/trex-web/fonts`, con sus licencias) | 5.x | SIL OFL 1.1 | Tipografías | Interfaz de trex (Plex) y su terminal (JetBrains Mono) |
 | [`jpeg-decoder`](https://crates.io/crates/jpeg-decoder) 0.3.2, **con un parche local** | 0.3.2 | MIT o Apache-2.0 | Validar capturas JPEG en Trex CLI | [`trex-cli/vendor/jpeg-decoder`](trex-cli/vendor/jpeg-decoder) (licencias y [descripción del parche](trex-cli/vendor/jpeg-decoder/TREX-PATCH.md)) |
 
 ## Componentes que **no** se redistribuyen
@@ -35,10 +39,11 @@ conservan sus propias condiciones de uso:
 
 ## Copyleft débil: MPL-2.0
 
-Cinco crates de Rust se publican bajo MPL-2.0: `cssparser`, `cssparser-macros`,
-`dtoa-short`, `option-ext` y `selectors`. trex los usa **sin modificarlos**, tal
-como se publican en crates.io; su código fuente está disponible allí. La MPL-2.0
-solo afecta a sus propios archivos y no cambia la licencia del resto de trex.
+Siete crates de Rust se publican bajo MPL-2.0: `cbindgen` (solo al compilar),
+`cssparser`, `cssparser-macros`, `dtoa-short`, `dwrote`, `option-ext` y `selectors`.
+trex los usa **sin modificarlos**, tal como se publican en crates.io; su código
+fuente está disponible allí. La MPL-2.0 solo afecta a sus propios archivos y no
+cambia la licencia del resto de trex.
 
 ## Marcas
 

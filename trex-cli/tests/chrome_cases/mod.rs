@@ -1,5 +1,5 @@
 //! «Tu navegador» through a loopback fake of the app's bridge (MCP over HTTP with JSON
-//! responses, like src-tauri/src/browser_bridge.rs), driving the actual agent binary.
+//! responses, like crates/trex-core/src/browser_bridge.rs), driving the actual agent binary.
 use super::*;
 use std::collections::HashMap;
 

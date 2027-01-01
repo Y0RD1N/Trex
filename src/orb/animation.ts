@@ -1,5 +1,5 @@
 /**
- * Esfera de voz: cómo se mueve según lo que cuenta el motor (ver `src-tauri/src/voice_orb.rs`).
+ * Esfera de voz: cómo se mueve según lo que cuenta el motor (ver `crates/trex-voice/src/orb.rs`).
  *
  * Rust manda unos 30 fotogramas de datos por segundo: qué hace trex (escucha, piensa,
  * habla o se despide) y los picos del micrófono y de su voz. Aquí se suavizan a la

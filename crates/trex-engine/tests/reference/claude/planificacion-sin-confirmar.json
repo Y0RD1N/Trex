@@ -1,0 +1,405 @@
+{
+  "name": "planificacion-sin-confirmar",
+  "description": "Claude no contesta al arrancar o no confirma el modo plan: no se le manda nada.",
+  "options": { "planningOnly": true, "planningInstruction": "Este chat solo propone un plan.\n\nNo cambies \"nada\".", "mode": "plan" },
+  "assistant": {
+    "initialize": [
+      null,
+      {
+        "result": {
+          "models": [
+            {
+              "value": "default",
+              "resolvedModel": "claude-opus-5-6",
+              "displayName": "Default (recommended)",
+              "description": "Opus 5.6",
+              "supportsEffort": true,
+              "supportedEffortLevels": ["low", "high"]
+            }
+          ],
+          "commands": [],
+          "agents": [],
+          "current_permission_mode": "default"
+        }
+      },
+      { "error": "Unknown option" }
+    ]
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Planea el cambio del IVA" },
+    { "advance": 15000 },
+    { "do": "send", "text": "¿Hola?" },
+    { "exit": 1 },
+    { "do": "send", "text": "¿Y ahora?" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer. Este chat solo propone un plan. No cambies 'nada'.",
+              "--disallowedTools",
+              "ExitPlanMode",
+              "--permission-mode",
+              "plan"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-1\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-2\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-3\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-4\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7y5ca-5\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "model": "claude-opus-5-6",
+        "models": [],
+        "effort": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [],
+        "agents": [],
+        "skills": [{ "name": "revisar-pagos", "description": "Revisa el flujo de pago", "path": "/srv/tienda/.claude/skills/revisar-pagos/SKILL.md" }],
+        "usage": {
+          "used": 18250,
+          "window": 200000,
+          "parts": [{ "name": "Instrucciones del sistema", "tokens": 3100 }, { "name": "Herramientas", "tokens": 14200 }],
+          "reserve": 33000,
+          "total": null
+        },
+        "plan": {
+          "plan": "Max",
+          "windows": [
+            {
+              "id": "session",
+              "label": "Sesión (5 h)",
+              "percent": 12,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 18000000
+            },
+            {
+              "id": "weekly_all",
+              "label": "Semana",
+              "percent": 31,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    },
+    {
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "text": "Planea el cambio del IVA",
+            "images": 0,
+            "previews": [],
+            "at": 1768467600020
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    {
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "notice",
+              "id": "f-1",
+              "tone": "error",
+              "text": "No se pudo iniciar Claude Code: Claude no confirmó la inicialización de la conversación."
+            },
+            {
+              "kind": "notice",
+              "id": "e-2",
+              "tone": "error",
+              "text": "No se pudo enviar el mensaje: Claude no confirmó la inicialización de la conversación."
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "lastCompletion": {
+          "id": "spawn:[\"00000000-0000-4000-8000-000000000001\"]",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "process": "failed"
+      }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c2",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer. Este chat solo propone un plan. No cambies 'nada'.",
+              "--disallowedTools",
+              "ExitPlanMode",
+              "--permission-mode",
+              "plan"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygxs-6\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygxs-7\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygxs-8\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c2", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygxs-9\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c2",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygxs-a\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": false }]],
+      "events": ["running"],
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            { "kind": "user", "id": "00000000-0000-4000-8000-000000000002", "text": "¿Hola?", "images": 0, "previews": [], "at": 1768467615040 },
+            {
+              "kind": "notice",
+              "id": "f-4",
+              "tone": "error",
+              "text": "No se pudo iniciar Claude Code: Claude no confirmó el modo plan. No se enviarán mensajes desde esta pestaña de planificación."
+            },
+            {
+              "kind": "notice",
+              "id": "e-5",
+              "tone": "error",
+              "text": "No se pudo enviar el mensaje: Claude no confirmó el modo plan. No se enviarán mensajes desde esta pestaña de planificación."
+            }
+          ]
+        },
+        "lastCompletion": {
+          "id": "spawn:[\"00000000-0000-4000-8000-000000000002\"]",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000002"],
+          "itemIds": []
+        },
+        "models": [
+          {
+            "value": "default",
+            "resolvedModel": "claude-opus-5-6",
+            "displayName": "Default (recommended)",
+            "description": "Opus 5.6",
+            "efforts": ["low", "high"],
+            "featured": true
+          }
+        ]
+      }
+    },
+    {
+      "events": [{ "exited": 1 }],
+      "state": { "process": "exited", "exitCode": 1 },
+      "terminals": { "status": "disconnected", "error": null, "entries": [] }
+    },
+    {
+      "calls": [
+        ["agent_kill", { "id": "chat-1-c2" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c3",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "profileArgs": null,
+            "shell": "bash",
+            "env": { "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1" },
+            "flags": [
+              "-p",
+              "--input-format",
+              "stream-json",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--include-partial-messages",
+              "--permission-prompt-tool",
+              "stdio",
+              "--append-system-prompt",
+              "For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use AskUserQuestion (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native TodoWrite or TaskCreate/TaskUpdate, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer. Este chat solo propone un plan. No cambies 'nada'.",
+              "--disallowedTools",
+              "ExitPlanMode",
+              "--permission-mode",
+              "plan"
+            ]
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygyc-b\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"trex_inbox\"]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygyc-c\",\"request\":{\"subtype\":\"get_settings\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygyc-d\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c3", "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygyc-e\",\"request\":{\"subtype\":\"get_usage\"}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c3",
+            "line": "{\"type\":\"control_request\",\"request_id\":\"trex-mkf7ygyc-f\",\"request\":{\"subtype\":\"reload_skills\"}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": false }]],
+      "events": ["running"],
+      "state": {
+        "items": {
+          "keep": 6,
+          "then": [
+            { "kind": "user", "id": "00000000-0000-4000-8000-000000000003", "text": "¿Y ahora?", "images": 0, "previews": [], "at": 1768467615060 },
+            { "kind": "notice", "id": "f-7", "tone": "error", "text": "No se pudo iniciar Claude Code: Unknown option" },
+            { "kind": "notice", "id": "e-8", "tone": "error", "text": "No se pudo enviar el mensaje: Unknown option" }
+          ]
+        },
+        "lastCompletion": {
+          "id": "spawn:[\"00000000-0000-4000-8000-000000000003\"]",
+          "status": "failed",
+          "messageIds": ["00000000-0000-4000-8000-000000000003"],
+          "itemIds": []
+        },
+        "process": "failed",
+        "exitCode": null
+      },
+      "terminals": { "status": "loading", "error": null, "entries": [] }
+    }
+  ]
+}

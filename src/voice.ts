@@ -42,7 +42,7 @@ export type VoiceStatus = {
   downloading: boolean;
   downloadedBytes: number;
   totalBytes: number;
-  /** La esfera que aparece al llamar a trex (ver `src-tauri/src/voice_orb.rs`). */
+  /** La esfera que aparece al llamar a trex (ver `crates/trex-voice/src/orb.rs`). */
   orb: boolean;
   orbSounds: boolean;
   orbPosition: VoiceOrbPosition;

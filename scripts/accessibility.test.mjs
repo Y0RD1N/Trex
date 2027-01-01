@@ -86,7 +86,7 @@ test("on macOS the missing permission is explained and can be granted from Setti
   const reason = "a11yPermissionMissing";
   // El motor lo detecta, el aviso del chat dice dónde se arregla y Ajustes ofrece el botón.
   assert.ok((await read("trex-cli/src/a11y/ax.rs")).includes(`"${reason}"`));
-  const notice = new RegExp(`Some\\("${reason}"\\) => \\{\\s*"([^"]+)"`).exec(await read("src-tauri/src/trex_cli.rs"));
+  const notice = new RegExp(`Some\\("${reason}"\\) => \\{\\s*"([^"]+)"`).exec(await read("crates/trex-core/src/trex_cli.rs"));
   assert.match(notice[1], /Ajustes → Control del equipo → Accesibilidad/);
   const settings = await read("src/components/IntegrationSettings.tsx");
   assert.ok(settings.includes(`reason === "${reason}"`) && settings.includes("Conceder permiso"));

@@ -1,0 +1,45 @@
+[package]
+name = "trex-server"
+description = "Trex en segundo plano, sin ventana"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = ["motor"]
+# El núcleo y el motor de los chats. Sin él quedan las órdenes, la interfaz y `trex-server demo`.
+motor = ["dep:trex-core", "dep:trex-engine", "dep:getrandom", "dep:tokio-util", "dep:vt100", "dep:vte"]
+
+[dependencies]
+trex-core = { workspace = true, optional = true }
+trex-engine = { workspace = true, optional = true }
+getrandom = { version = "0.3", optional = true }
+tokio-util = { workspace = true, optional = true }
+# Lo que se veía en una terminal cuando su historial ya no cabe, y el título que se pone el programa.
+vt100 = { version = "0.18", optional = true }
+vte = { version = "0.15", optional = true }
+trex-protocol.workspace = true
+trex-tui.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time", "sync", "io-util", "io-std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Lo que ocupan el servidor y sus asistentes.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+# Pruebas que esperan segundos sin que pasen.
+tokio = { workspace = true, features = ["test-util"] }
+# Carpetas temporales que se borran solas.
+tempfile = "3"
+# La interfaz en una terminal de verdad (ConPTY en Windows), y lo que se ve en ella.
+portable-pty = "0.9"
+vt100 = "0.18"
+# El móvil de las pruebas.
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }

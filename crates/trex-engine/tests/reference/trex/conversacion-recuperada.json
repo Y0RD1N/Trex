@@ -1,0 +1,397 @@
+{
+  "name": "conversacion-recuperada",
+  "description": "La conversación guardada vuelve con todo su historial, el uso medido y el modelo con el que quedó; lo que no se entiende se deja fuera.",
+  "options": { "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1", "model": "roble-1-mini", "effort": "low" },
+  "assistant": {
+    "session/start": {
+      "result": {
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "conversationId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1-mini",
+        "effort": "low",
+        "mode": "ask",
+        "items": [
+          {
+            "kind": "user",
+            "id": "m-1",
+            "text": "[Trex · otras sesiones de este proyecto]\nOtra sesión trabaja en src/iva.ts\n[/Trex]\n\nCalcula el IVA",
+            "images": 1,
+            "previews": ["data:image/png;base64,iVBORw0KGgo="]
+          },
+          { "kind": "thinking", "id": "m-1:assistant:0:thinking", "messageId": "m-1:assistant:0:thinking", "text": "Miro el módulo.", "final": true },
+          {
+            "kind": "tool",
+            "id": "h-1",
+            "name": "read_file",
+            "input": { "path": "src/iva.ts" },
+            "status": "done",
+            "output": "export const iva = 0.21;",
+            "patch": null
+          },
+          {
+            "kind": "tool",
+            "id": "h-2",
+            "name": "apply_patch",
+            "input": {
+              "patch": "{\"files\":[{\"path\":\"src/iva.ts\",\"before\":\"0.21\",\"after\":\"0.1\"},{\"path\":\"src/tipos.ts\",\"before\":null,\"after\":\"export {};\"}]}"
+            },
+            "status": "done",
+            "output": "ok",
+            "patch": null
+          },
+          {
+            "kind": "tool",
+            "id": "h-3",
+            "name": "browser_screenshot",
+            "input": {},
+            "status": "done",
+            "output": "{}",
+            "patch": null,
+            "artifacts": [{ "id": "captura-1", "mimeType": "image/png", "width": 800, "height": 600 }, { "id": "../mal", "mimeType": "image/png" }]
+          },
+          {
+            "kind": "tool",
+            "id": "h-4",
+            "name": "update_plan",
+            "input": { "plan": [{ "step": "Leer", "status": "completed" }, { "step": "Probar", "status": "pending" }] },
+            "status": "done",
+            "output": "ok",
+            "patch": null
+          },
+          {
+            "kind": "permission",
+            "id": "p-1",
+            "toolName": "shell",
+            "toolUseId": "h-5",
+            "input": { "command": "npm test" },
+            "description": "Allow shell in this workspace?",
+            "suggestions": [],
+            "state": "allowed",
+            "request": { "id": "p-1", "method": "permission/respond" }
+          },
+          { "kind": "tool", "id": "h-5", "name": "shell", "input": { "command": "npm test" }, "status": "error", "output": "1 fallo", "patch": null },
+          { "kind": "text", "id": "m-1:assistant:1:text", "messageId": "m-1:assistant:1:text", "text": "Falla una prueba.", "final": true },
+          { "kind": "turn", "id": "m-1:turn", "durationMs": 8400 },
+          { "kind": "notice", "id": "n-1", "tone": "info", "text": "Contexto resumido." },
+          { "kind": "user", "id": "m-2", "text": "Sigue", "images": 0, "previews": [], "fromQueue": true },
+          { "kind": "desconocido", "id": "x-1" },
+          { "kind": "text", "text": "sin id" },
+          null,
+          "suelto"
+        ],
+        "recoveryRequired": false,
+        "contextWindow": 64000,
+        "contextWindowSource": "documented",
+        "applicationIntegrations": { "github": false, "blender": false, "hyperframes": false },
+        "desktopEnabled": false,
+        "desktopFast": false,
+        "desktopAssist": false,
+        "imageSupport": true,
+        "contextManagement": { "compactions": [], "archivedMessages": 0, "fullHistoryPreserved": true, "estimateOnly": true },
+        "unavailableMcpServers": [],
+        "instructionsApplied": true,
+        "coordinationEnabled": true,
+        "usage": {
+          "contextTokens": 12400,
+          "contextModel": "roble-1-mini",
+          "contextWindow": 64000,
+          "inputTokens": 12400,
+          "outputTokens": 900,
+          "totalTokens": 31000,
+          "apiUsage": {
+            "inputTokens": 28000,
+            "outputTokens": 3000,
+            "reasoningTokens": 0,
+            "cachedReadTokens": 9000,
+            "cachedWriteTokens": 0,
+            "totalTokens": 31000,
+            "requests": 6,
+            "costUsd": 0.042,
+            "partial": false,
+            "costPartial": false
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Arréglala" },
+    {
+      "lines": [
+        { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:text",
+            "text": "Arreglada.",
+            "kind": "text"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "status": "completed", "error": null, "usage": null }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":\"roble-1-mini\",\"effort\":\"low\",\"conversationId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [
+          { "kind": "user", "id": "m-1", "text": "Calcula el IVA", "images": 1, "previews": ["data:image/png;base64,iVBORw0KGgo="] },
+          { "kind": "thinking", "id": "m-1:assistant:0:thinking", "messageId": "m-1:assistant:0:thinking", "text": "Miro el módulo.", "final": true },
+          {
+            "kind": "tool",
+            "id": "h-1",
+            "name": "Read",
+            "input": { "path": "src/iva.ts", "file_path": "src/iva.ts" },
+            "status": "done",
+            "output": "export const iva = 0.21;",
+            "patch": null,
+            "artifacts": []
+          },
+          {
+            "kind": "tool",
+            "id": "h-2",
+            "name": "TrexPatch",
+            "input": {
+              "patch": "{\"files\":[{\"path\":\"src/iva.ts\",\"before\":\"0.21\",\"after\":\"0.1\"},{\"path\":\"src/tipos.ts\",\"before\":null,\"after\":\"export {};\"}]}",
+              "files": [
+                { "file_path": "src/iva.ts", "old_string": "0.21", "new_string": "0.1", "changeKind": "edit" },
+                { "file_path": "src/tipos.ts", "old_string": "", "new_string": "export {};", "changeKind": "add" }
+              ]
+            },
+            "status": "done",
+            "output": "ok",
+            "patch": null,
+            "artifacts": []
+          },
+          {
+            "kind": "tool",
+            "id": "h-3",
+            "name": "browser_screenshot",
+            "input": {},
+            "status": "done",
+            "output": "{}",
+            "patch": null,
+            "artifacts": [{ "id": "captura-1", "mimeType": "image/png", "width": 800, "height": 600, "kind": "artifact", "storage": "broker", "provenance": {} }]
+          },
+          {
+            "kind": "tool",
+            "id": "h-4",
+            "name": "TodoWrite",
+            "input": { "todos": [{ "content": "Leer", "status": "completed" }, { "content": "Probar", "status": "pending" }] },
+            "status": "done",
+            "output": "ok",
+            "patch": null,
+            "artifacts": []
+          },
+          {
+            "kind": "permission",
+            "id": "p-1",
+            "toolName": "Bash",
+            "toolUseId": "h-5",
+            "input": { "command": "npm test" },
+            "description": "Allow shell in this workspace?",
+            "suggestions": [],
+            "state": "allowed",
+            "request": { "id": "p-1", "method": "permission/respond" }
+          },
+          {
+            "kind": "tool",
+            "id": "h-5",
+            "name": "Bash",
+            "input": { "command": "npm test" },
+            "status": "error",
+            "output": "1 fallo",
+            "patch": null,
+            "artifacts": []
+          },
+          { "kind": "text", "id": "m-1:assistant:1:text", "messageId": "m-1:assistant:1:text", "text": "Falla una prueba.", "final": true },
+          { "kind": "turn", "id": "m-1:turn", "durationMs": 8400 },
+          { "kind": "notice", "id": "n-1", "tone": "info", "text": "Contexto resumido." },
+          { "kind": "user", "id": "m-2", "text": "Sigue", "images": 0, "previews": [], "fromQueue": true }
+        ],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1-mini",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "modelChoice": "roble-1-mini",
+        "effort": "low",
+        "effortChoice": "low",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 12400, "window": 64000, "parts": [], "reserve": null, "total": 31000 },
+        "costUsd": 0.042,
+        "apiUsage": {
+          "inputTokens": 28000,
+          "outputTokens": 3000,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 9000,
+          "cachedWriteTokens": 0,
+          "totalTokens": 31000,
+          "requests": 6,
+          "costUsd": 0.042,
+          "partial": false,
+          "costPartial": false
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 12,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Arréglala\",\"display\":\"Arréglala\",\"images\":[],\"model\":\"roble-1-mini\",\"effort\":\"low\"}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 12,
+          "then": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Arréglala", "images": 0, "previews": [], "at": 1768467600020 }]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 13,
+        "turnStartedAt": 1768467600020,
+        "turnUsageBase": {
+          "inputTokens": 28000,
+          "outputTokens": 3000,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 9000,
+          "cachedWriteTokens": 0,
+          "totalTokens": 31000,
+          "requests": 6,
+          "costUsd": 0.042,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 13,
+          "then": [
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "text": "Arreglada.",
+              "final": true
+            },
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000001:duration",
+              "durationMs": 10,
+              "endedAt": 1768467600030,
+              "startedAt": 1768467600020
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": ["00000000-0000-4000-8000-000000000001:assistant:0:text"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnUsageBase": null
+      }
+    }
+  ]
+}

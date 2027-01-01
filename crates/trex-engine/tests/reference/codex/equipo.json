@@ -1,0 +1,148 @@
+{
+  "name": "equipo",
+  "description": "El principal de un equipo recibe sus herramientas, con la cola del equipo y las de otros proyectos según el chat.",
+  "options": { "team": { "id": "equipo-1", "epoch": "e-7" }, "queueId": "t-equipo-1", "projectRequests": false, "shell": "wsl" },
+  "backend": {
+    "agent_team_mcp_config": [{ "result": { "command": "C:\\Trex\\trex-agent.exe", "args": ["team-mcp", "--team", "equipo-1", "--epoch", "e-7"] } }],
+    "message_queue_mcp_config": [
+      {
+        "result": {
+          "mcp_servers.trex_inbox.command": "C:\\Trex\\trex.exe",
+          "mcp_servers.trex_inbox.args": ["--trex-inbox-mcp", "C:\\Datos"],
+          "mcp_servers.trex_inbox.enabled": true
+        }
+      }
+    ]
+  },
+  "steps": [{ "show": true }],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-equipo-1" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-equipo-1",
+            "tasksOnly": false,
+            "peer": { "session": "t-equipo-1", "project": "/srv/tienda", "requests": false },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        ["agent_team_mcp_config", { "id": "equipo-1", "epoch": "e-7" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "profileArgs": null,
+            "flags": ["app-server", "--enable", "default_mode_request_user_input"],
+            "shell": "wsl",
+            "env": {}
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"trex\",\"title\":\"trex\",\"version\":\"0.1.0\"},\"capabilities\":{\"experimentalApi\":true,\"requestAttestation\":false,\"optOutNotificationMethods\":[\"hook/started\",\"hook/completed\",\"mcpServer/startupStatus/updated\",\"remoteControl/status/changed\",\"rawResponseItem/completed\",\"rawResponse/completed\",\"app/list/updated\",\"fs/changed\",\"deprecationNotice\",\"item/commandExecution/terminalInteraction\"]}}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"method\":\"initialized\"}" }],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"id\":2,\"method\":\"model/list\",\"params\":{}}" }],
+        ["codex_context_windows", { "configDir": "" }],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"id\":4,\"method\":\"account/rateLimits/read\",\"params\":{}}" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"id\":5,\"method\":\"thread/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"developerInstructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). To get an answer or a choice from the user, use request_user_input (trex shows selectable options and a custom answer); never offer options only as plain text or a Markdown list. Trex queues user messages and delivers them automatically as the next user turn. On long tasks, use trex_read_messages (trex_inbox) only after a major step if needed; never poll, recheck an empty inbox or interrupt work. Apply in arrival order, each receipt ID only once. For multi-step work, in ordinary chats too, publish a short task list before starting with mcp__trex_inbox__trex_update_tasks (plan:[{step,status}]; preferred over native update_plan, available even without it) and keep it updated: in progress when you start a task, completed only after verifying its result, unfinished work pending. Skip lists for simple questions or single actions; follow the user's tracking preferences. Tracking needs no mode change, subagent or planning workflow; respect permissions and any team workflow (its team-plan tools for delegated work). If task tools are unavailable, say so; never claim a list was published. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.\",\"config\":{\"mcp_servers.trex_inbox.command\":\"/mnt/c/Trex/trex.exe\",\"mcp_servers.trex_inbox.args\":[\"--trex-inbox-mcp\",\"C:\\\\Datos\"],\"mcp_servers.trex_inbox.enabled\":true,\"mcp_servers.trex_team.command\":\"/mnt/c/Trex/trex-agent.exe\",\"mcp_servers.trex_team.args\":[\"team-mcp\",\"--team\",\"equipo-1\",\"--epoch\",\"e-7\"],\"mcp_servers.trex_team.enabled\":true,\"mcp_servers.trex_team.required\":true,\"mcp_servers.trex_team.tool_timeout_sec\":1900,\"mcp_servers.trex_team.default_tools_approval_mode\":\"approve\"}}}"
+          }
+        ],
+        [
+          "agent_write",
+          { "id": "chat-1-c1", "line": "{\"id\":3,\"method\":\"skills/list\",\"params\":{\"cwds\":[\"/srv/tienda\"],\"forceReload\":true}}" }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"thread/backgroundTerminals/list\",\"params\":{\"threadId\":\"019bc1a0-7c10-7000-8000-0000000000a1\",\"cursor\":null,\"limit\":100}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000a1",
+        "model": "gpt-5.6-codex",
+        "models": [
+          {
+            "value": "gpt-5.6-codex",
+            "resolvedModel": "gpt-5.6-codex",
+            "displayName": "GPT-5.6 Codex",
+            "description": "Para trabajo largo en código",
+            "efforts": ["low", "medium", "high", "xhigh"],
+            "featured": true,
+            "defaultEffort": "medium",
+            "contextWindow": 272000,
+            "fast": { "tier": "priority", "hint": "Respuestas más rápidas." }
+          },
+          {
+            "value": "gpt-5.6-codex-mini",
+            "resolvedModel": "gpt-5.6-codex-mini",
+            "displayName": "GPT-5.6 Codex mini",
+            "description": "Más rápido y barato",
+            "efforts": ["low", "medium"],
+            "featured": true,
+            "defaultEffort": "medium",
+            "contextWindow": 200000
+          }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "auto",
+        "commands": [],
+        "agents": [],
+        "skills": [{ "name": "publicar", "path": "/srv/tienda/.agents/skills/publicar/SKILL.md", "description": "Publica una versión de la tienda" }],
+        "plan": {
+          "plan": "Plus",
+          "windows": [
+            {
+              "id": "codex:primary",
+              "label": "Sesión (5 h)",
+              "percent": 18,
+              "resetsAt": 1768478400000,
+              "severity": "normal",
+              "headline": false,
+              "durationMs": 18000000
+            },
+            {
+              "id": "codex:secondary",
+              "label": "Semana",
+              "percent": 40,
+              "resetsAt": 1768896000000,
+              "severity": "normal",
+              "headline": true,
+              "durationMs": 604800000
+            }
+          ],
+          "extra": null,
+          "resetCredits": 0
+        },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] }
+    }
+  ]
+}

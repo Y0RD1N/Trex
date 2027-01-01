@@ -80,6 +80,9 @@ import ImageViewerProvider from "./components/ImageViewer";
 import FileViewerProvider from "./components/FileViewer";
 import ProjectHome from "./components/ProjectHome";
 import { sessionLabel } from "./sessionTitle";
+import { onServerStatus, serverChats, serverStatus, startServer } from "./engine";
+import { mergeAway, projectsAfterAway, type Away } from "./serverChat";
+import { useStableCallback } from "./hooks/useStableCallback";
 import { remoteBridge } from "./remoteBridge";
 import { filterProjects, includeAddedProject, normalizeProjectFilter, shelfOf, type ProjectFilter } from "./projectFilter";
 import { moveWithinGroup, type SidebarMove } from "./sidebarOrder";
@@ -97,6 +100,7 @@ import { EFFORT_LEVELS, modelDescription, modelName, normalizeEffortChoice, norm
 import { loadProfileModels } from "./profileModels";
 import type { RemoteCatalog, RemoteRequestAction } from "./remoteProtocol";
 import { showDesktopNotice } from "./desktopNotifications";
+import { noticeLabel } from "./agentNotices";
 import { createSplitLayout, replaceSplitPane, splitPaneStyle, visibleSplit, type SplitDirection, type SplitLayout } from "./splitLayout";
 import SplitDivider from "./components/SplitDivider";
 import SplitPaneHeader from "./components/SplitPaneHeader";
@@ -187,6 +191,14 @@ const buildTab = (
     activity: "idle",
     createdAt: Date.now(),
   };
+};
+
+/** Una pestaña de la sesión anterior, con el mismo proyecto, comando y conversación. */
+const restoreTab = (tab: PersistedTab, settings: Settings): TabState => {
+  const launch = restoreLaunch(tab, settings);
+  return { ...buildTab(tab.projectId, launch.command ? tab.kind : "shell", tab.subtitle, settings), ...launch, id: tab.id ?? newSessionId(), conversationId: tab.conversationId ?? null,
+    chatMode: tab.chatMode ?? null, chatModel: tab.chatModel ?? null, chatEffort: tab.chatEffort ?? null, workspace: tab.workspace, handoff: tab.handoff ?? null, handoffRestored: !!tab.handoff?.pending,
+    workflow: restoreAgentWorkflow(tab.workflow), agentRoom: restoreAgentRoom(tab.agentRoom), agentTeam: restoreAgentTeam(tab.agentTeam) };
 };
 
 function SessionChat({ room, agentTeam, onTeamChange, onRoomChange, trexInstalled, selectedTeamMember, onCloseTeamMember, ...props }: ChatViewProps & { room?: AgentRoom | null; agentTeam?: AgentTeam | null; trexInstalled: boolean; selectedTeamMember?: string; onCloseTeamMember?: () => void; onRoomChange: (room: AgentRoom) => void; onTeamChange: (team: AgentTeam) => void }) {
@@ -537,14 +549,44 @@ function AppShell() {
 
   // --- Restauración de la sesión anterior --------------------------------------
 
+  // Con el servidor de este equipo activado, primero se sabe qué hicieron sus chats sin la ventana.
+  const [serverAway, setServerAway] = useState<{ away: Away | null } | null>(null);
+  const applyProjects = useCallback((away: Away): void => {
+    setConfig(previous => {
+      const projects = previous && projectsAfterAway(previous.projects, away);
+      return previous && projects && projects !== previous.projects ? { ...previous, projects } : previous;
+    });
+  }, []);
+  const returnToServer = useStableCallback((away: Away) => {
+    const current = configRef.current;
+    if (!current) return;
+    applyProjects(away);
+    const projects = projectsAfterAway(current.projects, away);
+    const ids = new Set(tabsRef.current.map(tab => tab.id));
+    const opened = away.chats.filter(chat => !ids.has(chat.id ?? "") && projects.some(project => project.id === chat.projectId));
+    if (opened.length || away.closed.length) setTabs(previous => [
+      ...previous.filter(tab => !away.closed.includes(tab.id)), ...opened.map(chat => restoreTab(chat, current.settings))]);
+  });
   useEffect(() => {
-    if (!config || !trexChecked || restoredRef.current) return;
+    let cancelled = false;
+    void startServer(returnToServer).catch(error => { showToast(`No se pudo saber qué hicieron tus chats: ${formatError(error)}`); return null; })
+      .then(away => { if (!cancelled) setServerAway({ away }); });
+    return () => { cancelled = true; };
+  }, [returnToServer, showToast]);
+  useEffect(() => onServerStatus(() => {
+    const { state, error } = serverStatus();
+    if (state === "failed") showToast(`Los chats nuevos se abren en trex: ${error ?? "el servidor de este equipo no está en marcha."}`);
+  }), [showToast]);
+
+  useEffect(() => {
+    if (!config || !trexChecked || !serverAway || restoredRef.current) return;
     restoredRef.current = true;
     // Publish the workspace together with its restored tabs, never in between.
     setWorkspaceReady(true);
 
     const settings = config.settings;
-    const validIds = new Set(config.projects.map((project) => project.id));
+    const { away } = serverAway;
+    const validIds = new Set((away ? projectsAfterAway(config.projects, away) : config.projects).map((project) => project.id));
     const requested =
       config.ui.activeProjectId && validIds.has(config.ui.activeProjectId)
         ? config.ui.activeProjectId
@@ -563,18 +605,18 @@ function AppShell() {
     };
 
     if (fallbackProjectId) setActiveProject(fallbackProjectId);
-    if (!settings.restoreOnStart) return;
+    if (away) applyProjects(away);
+    const saved = mergeAway(config.ui.lastTabs ?? [], away, settings.restoreOnStart);
+    for (const id of saved.close) serverChats.close(id);
+    if (!settings.restoreOnStart && !saved.tabs.length) return;
 
-    const persisted = (config.ui.lastTabs ?? []).filter(
+    const persisted = saved.tabs.filter(
       (tab) => validIds.has(tab.projectId) && tab.subtitle,
     );
 
     if (persisted.length > 0) {
       // Recrea las pestañas de la sesión anterior (mismo proyecto y comando).
-      const restored = persisted.map((tab) => {
-        const launch = restoreLaunch(tab, settings);
-        return { ...buildTab(tab.projectId, launch.command ? tab.kind : "shell", tab.subtitle, settings), ...launch, id:tab.id ?? newSessionId(), conversationId:tab.conversationId ?? null, chatMode: tab.chatMode ?? null, chatModel: tab.chatModel ?? null, chatEffort: tab.chatEffort ?? null, workspace: tab.workspace, handoff: tab.handoff ?? null, handoffRestored: !!tab.handoff?.pending, workflow: restoreAgentWorkflow(tab.workflow), agentRoom: restoreAgentRoom(tab.agentRoom), agentTeam: restoreAgentTeam(tab.agentTeam) };
-      });
+      const restored = persisted.map((tab) => restoreTab(tab, settings));
       setTabs(restored);
       // Proyecto activo: el persistido si tiene pestañas restauradas; si no, el de la primera.
       const preferredProject =
@@ -590,13 +632,13 @@ function AppShell() {
       return;
     }
 
-    if (fallbackProjectId) {
+    if (fallbackProjectId && settings.restoreOnStart) {
       const profile = settings.autoRunClaude ? defaultProfile({ ...settings, profiles: profilesForInstallation(settings, trexInstalledRef.current) }) : null;
       const tab = buildTab(fallbackProjectId, profile?.provider ?? "shell", profile?.name ?? "shell", settings, profile);
       setTabs([tab]);
       setActiveTabId(tab.id);
     }
-  }, [config, trexChecked]);
+  }, [config, trexChecked, serverAway, applyProjects]);
 
   // --- Coherencia de proyecto activo y pestañas --------------------------------
 
@@ -1458,6 +1500,8 @@ function AppShell() {
     void playNotificationSound();
     const settings = configRef.current?.settings;
     if (settings) void showDesktopNotice(notice,settings).catch(error => console.warn("Notificación del escritorio:",formatError(error)));
+    // Al móvil, si lo pidió. De los chats del servidor ya avisa él, y los avisos «dudosos» solo se ven aquí.
+    if (!serverChats.has(tabId)) void invoke("remote_notify", { session: tabId, title: `${notice.sessionName} · ${notice.projectName}`, body: noticeLabel(kind) }).catch(() => undefined);
   }, [playNotificationSound]);
 
   const openNotice = useCallback((notice: AgentNotice) => {
@@ -2329,7 +2373,7 @@ function AppShell() {
         />
       </Suspense>)}
 
-      {trexChecked && <Suspense fallback={null}>
+      {trexChecked && serverAway && <Suspense fallback={null}>
         <ProjectRequestsHost settings={config.settings} projects={config.projects} trexInstalled={trexInstalled} onOrphan={handleOrphanAnswer} onProvision={provisionProject} /></Suspense>}
 
       {toast && (

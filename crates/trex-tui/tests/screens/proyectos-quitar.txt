@@ -1,0 +1,24 @@
+ trex  frambuesa                                               1 chat te espera
+ Estado Conexiones Vincular Dispositivos Proyectos Chats Asistentes Registro
+─────────────────────────────────────────▀▀▀▀▀▀▀▀▀──────────────────────────────
+ ¿Quitar «mangi» de la lista?
+
+ Deja de salir en Trex y en los móviles vinculados.
+ No se borra nada: la carpeta /home/pi/proyectos/mangi y sus conversaciones se
+ quedan como están.
+ Ahora mismo tiene 2 chats abiertos.
+
+ › Dejarlo como está
+   Quitarlo
+
+
+
+
+
+
+
+
+
+
+
+ Intro aceptar   ↑↓ elegir   Esc volver

@@ -61,16 +61,19 @@ rewriting them.
 ```sh
 sudo dnf install rust cargo gcc gcc-c++ make cmake pkgconf-pkg-config openssl-devel \
   webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel \
-  libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip
+  libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip \
+  rust-std-static-wasm32-unknown-unknown lld
 npm ci
 npm test
 cargo test --locked --manifest-path trex-cli/Cargo.toml
-npm run cli:build -- --debug
+npm run build
+npm run build:components -- --debug
+cargo test --locked --manifest-path crates/Cargo.toml --workspace
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 npm run tauri -- build --bundles rpm
 ```
 
 The build requires Node 22.12+ or 24+. Fedora CI also compiles the RPM and
-tests both native crates. GNOME desktop integration, notifications, hardware
+tests the native crates. GNOME desktop integration, notifications, hardware
 acceleration and SELinux policy still need testing on a full Fedora desktop; a
 container with virtual X11/Wayland displays does not establish those results.

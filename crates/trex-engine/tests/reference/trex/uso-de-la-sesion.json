@@ -1,0 +1,437 @@
+{
+  "name": "uso-de-la-sesion",
+  "description": "Leer lo gastado: mientras se lee se nota, a mitad de un turno no se pregunta y un fallo se ve sin borrar lo que había.",
+  "assistant": {
+    "session/usage": [
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+          "model": "roble-1",
+          "contextWindow": 128000,
+          "usage": {
+            "contextTokens": 3000,
+            "contextModel": "roble-1",
+            "inputTokens": 3000,
+            "outputTokens": 200,
+            "totalTokens": 9000,
+            "apiUsage": {
+              "inputTokens": 8500,
+              "outputTokens": 500,
+              "reasoningTokens": 0,
+              "cachedReadTokens": 0,
+              "cachedWriteTokens": 0,
+              "totalTokens": 9000,
+              "requests": 4,
+              "costUsd": 0.02,
+              "partial": false,
+              "costPartial": false,
+              "costEstimated": true
+            }
+          }
+        }
+      },
+      {
+        "result": {
+          "sessionId": "019bc1a0-7c10-7000-8000-0000000000b2",
+          "usage": { "contextTokens": 1, "contextModel": "roble-1", "contextWindow": 200000, "inputTokens": 1, "outputTokens": 1, "totalTokens": 2 }
+        }
+      },
+      { "error": "session not found" },
+      { "result": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "usage": null } },
+      null
+    ]
+  },
+  "steps": [
+    { "do": "refreshUsage" },
+    { "show": true },
+    { "do": "refreshUsage" },
+    { "do": "refreshUsage" },
+    { "do": "refreshUsage" },
+    { "do": "refreshUsage" },
+    { "do": "refreshUsage" },
+    { "do": "refreshUsage" },
+    {
+      "reply": "session/usage",
+      "result": {
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "usage": { "contextTokens": 10, "contextModel": "roble-1", "contextWindow": 200000, "inputTokens": 10, "outputTokens": 10, "totalTokens": 20 }
+      }
+    },
+    { "do": "send", "text": "Hola" },
+    { "do": "refreshUsage" },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "method": "turn/completed",
+        "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "status": "completed", "error": null, "usage": null }
+      }
+    },
+    { "do": "refreshUsage" },
+    { "advance": 30100 },
+    { "do": "refreshUsage" },
+    { "exit": 0 }
+  ],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "chat-1" }]],
+      "results": [["refreshUsage", { "ok": null }]],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "starting",
+        "stderr": []
+      },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": false }
+    },
+    {
+      "calls": [
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "process": "ready"
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5cu-4\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }]],
+      "state": {
+        "usage": { "used": 3000, "window": 128000, "parts": [], "reserve": null, "total": 9000 },
+        "costUsd": 0.02,
+        "apiUsage": {
+          "inputTokens": 8500,
+          "outputTokens": 500,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 9000,
+          "requests": 4,
+          "costUsd": 0.02,
+          "partial": false,
+          "costPartial": false,
+          "costEstimated": true
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5d4-5\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }]]
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5de-6\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }]],
+      "extras": { "usage": { "loading": false, "error": "session not found" }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5do-7\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }]],
+      "state": {
+        "usage": { "used": 3000, "window": 128000, "parts": [], "reserve": null, "total": 9000, "measured": false },
+        "costUsd": null,
+        "apiUsage": null
+      },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5dy-8\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "extras": { "usage": { "loading": true, "error": null }, "supportsCompact": true }
+    },
+    { "results": [["refreshUsage", { "ok": null }]] },
+    {
+      "results": [["refreshUsage", { "ok": null }]],
+      "state": { "usage": { "used": 10, "window": 200000, "parts": [], "reserve": null, "total": 20 } },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5es-9\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Hola\",\"display\":\"Hola\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [{ "kind": "user", "id": "00000000-0000-4000-8000-000000000001", "text": "Hola", "images": 0, "previews": [], "at": 1768467600100 }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600100
+      }
+    },
+    { "results": [["refreshUsage", { "ok": null }]] },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000001:duration",
+              "durationMs": 20,
+              "endedAt": 1768467600120,
+              "startedAt": 1768467600100
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5fm-a\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "extras": { "usage": { "loading": true, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-2\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-3\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-4\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-5\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-6\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-7\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-8\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-9\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-10\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-11\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-12\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-13\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "results": [["refreshUsage", { "ok": null }]],
+      "extras": { "usage": { "loading": false, "error": "Trex CLI tardó demasiado en responder a session/usage." }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7ysoa-b\",\"method\":\"session/usage\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "extras": { "usage": { "loading": true, "error": null }, "supportsCompact": true }
+    },
+    {
+      "results": [["refreshUsage", { "ok": null }]],
+      "events": [{ "exited": 0 }],
+      "state": { "process": "exited", "exitCode": 0 },
+      "terminals": { "status": "disconnected", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    }
+  ]
+}

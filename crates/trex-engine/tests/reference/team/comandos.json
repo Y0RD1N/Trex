@@ -1,0 +1,390 @@
+{
+  "name": "comandos",
+  "description": "Solo valen los comandos que consultan o eligen algo del principal, y solo sin trabajo en marcha.",
+  "members": { "principal": { "answers": { "runCommand": [true, false] } } },
+  "steps": [
+    { "show": true },
+    { "do": "runCommand", "name": "status" },
+    { "do": "runCommand", "name": "model", "args": "sonnet" },
+    { "do": "runCommand", "name": "compact" },
+    { "do": "setModel", "model": "sonnet" },
+    { "do": "setEffort", "effort": "low" },
+    { "do": "setFast", "fast": true },
+    { "do": "setMode", "mode": "auto" },
+    { "do": "reset" },
+    { "do": "sendNow", "text": "Ya" },
+    { "do": "edit", "item": "principal::p-1", "text": "Otra cosa" },
+    { "do": "notice", "tone": "info", "text": "Aviso" },
+    { "do": "refreshSkills" },
+    { "do": "steer", "text": "Más corto" },
+    { "do": "send", "text": "Haz que el buscador ignore las tildes." },
+    { "do": "runCommand", "name": "status" },
+    { "do": "setModel", "model": "opus" },
+    { "do": "setEffort", "effort": "high" },
+    { "do": "enqueue", "text": "Y las eñes" },
+    { "do": "sendQueued", "id": "00000000-0000-4000-8000-000000000002" }
+  ],
+  "expected": [
+    {
+      "calls": [
+        [
+          "agent_team_open",
+          {
+            "id": "team-1",
+            "epoch": "epoch-1",
+            "cwd": "/srv/tienda",
+            "resume": false,
+            "coordinatorCanWrite": false,
+            "members": [
+              { "id": "codigo", "name": "Bruno", "role": "implementation", "canWrite": true },
+              { "id": "revision", "name": "Carla", "role": "review", "canWrite": false }
+            ]
+          }
+        ],
+        ["message_queue_list", { "queueId": "t-team-1-principal" }],
+        ["message_queue_list", { "queueId": "t-team-1-codigo" }],
+        ["message_queue_list", { "queueId": "t-team-1-revision" }],
+        ["agent_team_poll", { "id": "team-1", "epoch": "epoch-1" }],
+        [
+          "agent_team_poll",
+          {
+            "id": "team-1",
+            "epoch": "epoch-1",
+            "usage": {
+              "epoch": "epoch-1",
+              "budget": {},
+              "members": [
+                {
+                  "memberId": "principal",
+                  "coordinator": true,
+                  "usage": { "newTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "costUsd": null, "requests": null }
+                },
+                {
+                  "memberId": "codigo",
+                  "coordinator": false,
+                  "usage": { "newTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "costUsd": null, "requests": null }
+                },
+                {
+                  "memberId": "revision",
+                  "coordinator": false,
+                  "usage": { "newTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "costUsd": null, "requests": null }
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "members": [
+        [
+          "principal",
+          "open",
+          {
+            "command": "claude",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "chatLabel": "Ana · Principal",
+            "worktreeRoot": "/srv/copias",
+            "sessionId": "team-1-principal-epoch-1",
+            "queueId": "t-team-1-principal",
+            "cwd": "/srv/tienda",
+            "conversationId": null,
+            "mode": "plan",
+            "model": "opus",
+            "effort": "high",
+            "fast": null,
+            "planningOnly": true,
+            "planningInstruction": "You coordinate the user's configured Trex team; your own workspace access is read-only. Delegate only through the trex_team tools, following their descriptions; do not spawn native or provider subagents, change the configured models, implement directly or request permission to leave plan mode. Collaborators may implement, fix, review or research under their own permissions. Do not emit trex_plan markers or wait for an automatic two-stage handoff.",
+            "team": { "id": "team-1", "epoch": "epoch-1" }
+          }
+        ],
+        [
+          "codigo",
+          "open",
+          {
+            "command": "codex",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "chatLabel": "Bruno · Implementación",
+            "worktreeRoot": "/srv/copias",
+            "sessionId": "team-1-codigo-epoch-1",
+            "queueId": "t-team-1-codigo",
+            "cwd": "/srv/tienda",
+            "conversationId": null,
+            "mode": "auto",
+            "model": "gpt-5",
+            "fast": null
+          }
+        ],
+        [
+          "revision",
+          "open",
+          {
+            "command": "trex",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "chatLabel": "Carla · Revisión de código",
+            "worktreeRoot": "/srv/copias",
+            "sessionId": "team-1-revision-epoch-1",
+            "queueId": "t-team-1-revision",
+            "cwd": "/srv/tienda",
+            "conversationId": null,
+            "mode": "plan",
+            "model": "glm-5",
+            "fast": null,
+            "planningOnly": true,
+            "planningInstruction": "You are a read-only collaborator in a Trex team. Carry out the delegated inspection, review or research without modifying files, executing implementations or requesting write permissions. Write your findings, evidence and limitations as your final message, not as a plan-mode exit or a trex_plan handoff. Do not create or delegate to other collaborators."
+          }
+        ],
+        ["principal", "show"]
+      ],
+      "events": ["running"],
+      "saved": {
+        "id": "team-1",
+        "epoch": "epoch-1",
+        "phase": "running",
+        "master": {
+          "id": "principal",
+          "name": "Ana",
+          "role": "coordinator",
+          "instructions": "Pide pruebas de todo.",
+          "canWrite": false,
+          "mode": "plan",
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "opus",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+          },
+          "conversationId": null
+        },
+        "workers": [
+          {
+            "id": "codigo",
+            "name": "Bruno",
+            "role": "implementation",
+            "instructions": "Cambia solo el buscador.",
+            "canWrite": true,
+            "mode": "auto",
+            "agent": {
+              "profileId": "codex-1",
+              "profileName": "Codex 1",
+              "provider": "codex",
+              "model": "gpt-5",
+              "launch": { "profileId": "codex-1", "profileName": "Codex 1", "command": "codex", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+            },
+            "conversationId": null
+          },
+          {
+            "id": "revision",
+            "name": "Carla",
+            "role": "review",
+            "instructions": "",
+            "canWrite": false,
+            "mode": "plan",
+            "agent": {
+              "profileId": "trex-1",
+              "profileName": "Trex 1",
+              "provider": "trex",
+              "model": "glm-5",
+              "launch": { "profileId": "trex-1", "profileName": "Trex 1", "command": "trex", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+            },
+            "conversationId": null
+          }
+        ],
+        "order": []
+      },
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "modelChoice": "opus",
+        "effort": "high",
+        "effortChoice": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "queue": { "messages": [], "outbox": [], "ready": true },
+      "view": {
+        "snapshot": { "id": "team-1", "epoch": "epoch-1", "phase": "running", "tasks": [], "plan": [], "heartbeat": 0 },
+        "opened": true,
+        "starting": false,
+        "preparing": false,
+        "busy": false,
+        "locked": false,
+        "restored": false,
+        "usage": {
+          "total": { "newTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "costUsd": null, "requests": null },
+          "members": {
+            "principal": { "usage": null, "contextPercent": null, "quota": null },
+            "codigo": { "usage": null, "contextPercent": null, "quota": null },
+            "revision": { "usage": null, "contextPercent": null, "quota": null }
+          }
+        },
+        "agents": {},
+        "sendReason": "El equipo incorpora las aclaraciones desde la cola; no se interrumpe una delegación para enviarlas directamente.",
+        "commands": ["help", "model", "models", "effort", "usage", "context", "skills", "status"],
+        "commandReason": "Usa los controles del equipo para cambiar o detener el flujo."
+      }
+    },
+    { "members": [["principal", "runCommand", { "name": "status", "args": "" }]], "results": [["runCommand", { "ok": true }]] },
+    { "members": [["principal", "runCommand", { "name": "model", "args": "sonnet" }]], "results": [["runCommand", { "ok": false }]] },
+    {
+      "results": [["runCommand", { "ok": true }]],
+      "said": ["Ese comando no está disponible durante un flujo delegado. Usa los controles del equipo."]
+    },
+    {
+      "members": [["principal", "setModel", { "model": "sonnet" }]],
+      "saved": {
+        "master": {
+          "id": "principal",
+          "name": "Ana",
+          "role": "coordinator",
+          "instructions": "Pide pruebas de todo.",
+          "canWrite": false,
+          "mode": "plan",
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null },
+            "fast": null
+          },
+          "conversationId": null
+        }
+      },
+      "state": { "modelChoice": "sonnet" }
+    },
+    {
+      "members": [["principal", "setEffort", { "effort": "low" }]],
+      "saved": {
+        "master": {
+          "id": "principal",
+          "name": "Ana",
+          "role": "coordinator",
+          "instructions": "Pide pruebas de todo.",
+          "canWrite": false,
+          "mode": "plan",
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "sonnet",
+            "effort": "low",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null },
+            "fast": null
+          },
+          "conversationId": null
+        }
+      },
+      "state": { "effort": "low", "effortChoice": "low" }
+    },
+    {
+      "members": [["principal", "setFast", { "fast": true }]],
+      "saved": {
+        "master": {
+          "id": "principal",
+          "name": "Ana",
+          "role": "coordinator",
+          "instructions": "Pide pruebas de todo.",
+          "canWrite": false,
+          "mode": "plan",
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "sonnet",
+            "effort": "low",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null },
+            "fast": true
+          },
+          "conversationId": null
+        }
+      },
+      "state": { "fast": true, "fastChoice": true }
+    },
+    { "said": ["Cambia los permisos de cada agente en el panel «Equipo» (Agentes, uso y permisos)."] },
+    { "said": ["Usa Nuevo ciclo para conservar los historiales y revisar las delegaciones."] },
+    { "results": [["sendNow", { "ok": false }]], "said": ["Usa la cola para incorporar aclaraciones sin interrumpir una delegación."] },
+    { "results": [["edit", { "error": "El historial del equipo se conserva. Envía una corrección como mensaje nuevo." }]] },
+    { "members": [["principal", "notice", { "tone": "info", "text": "Aviso" }]] },
+    { "members": [["principal", "refreshSkills"]], "results": [["refreshSkills", { "ok": null }]] },
+    { "members": [["principal", "steer", { "text": "Más corto", "images": [], "previews": [] }]], "results": [["steer", { "ok": "accepted" }]] },
+    {
+      "calls": [["agent_team_poll", { "id": "team-1", "epoch": "epoch-1" }]],
+      "members": [
+        [
+          "principal",
+          "send",
+          { "text": "Haz que el buscador ignore las tildes.", "images": [], "previews": [], "display": "Haz que el buscador ignore las tildes." }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "saved": { "order": ["principal::00000000-0000-4000-8000-000000000001"] },
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "principal::00000000-0000-4000-8000-000000000001",
+            "text": "Haz que el buscador ignore las tildes.",
+            "images": 0,
+            "previews": []
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["principal::00000000-0000-4000-8000-000000000001"]
+      },
+      "view": { "busy": true, "permissionsLocked": "Espera a que el equipo termine su trabajo para cambiar permisos.", "commands": [] }
+    },
+    {
+      "results": [["runCommand", { "ok": true }]],
+      "said": ["Ese comando no está disponible durante un flujo delegado. Usa los controles del equipo."]
+    },
+    { "said": ["Espera a que termine el turno antes de cambiar el modelo principal."] },
+    { "said": ["Espera a que termine el turno antes de cambiar el esfuerzo principal."] },
+    {
+      "calls": [
+        [
+          "message_queue_enqueue",
+          {
+            "queueId": "t-team-1-principal",
+            "message": { "id": "00000000-0000-4000-8000-000000000002", "text": "Y las eñes", "images": [], "previews": [], "createdAt": 1800000000190 }
+          }
+        ]
+      ],
+      "results": [["enqueue", { "ok": null }]],
+      "queue": {
+        "messages": [{ "id": "00000000-0000-4000-8000-000000000002", "text": "Y las eñes", "images": [], "previews": [], "createdAt": 1800000000190 }]
+      }
+    },
+    {
+      "results": [
+        [
+          "sendQueued",
+          { "error": "El equipo incorpora las aclaraciones desde la cola; no se interrumpe una delegación para enviarlas directamente." }
+        ]
+      ]
+    }
+  ]
+}

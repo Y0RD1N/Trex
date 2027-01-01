@@ -19,6 +19,7 @@ import { timeAgo, type RemoteChoice, type RemoteDetail, type RemoteItem, type Re
 import { viewportReport } from "./viewport";
 import { REMOTE_THEME_TOKENS } from "../remoteTheme";
 import { SKULL_BONE, SKULL_BOX, SKULL_EYE, SKULL_SHADE } from "../components/brandSkull";
+import { useNotices, type NoticesState } from "./notices";
 import { RemoteClient, defaultDeviceName, forgetToken, pairDevice, projectIcon, storedToken, uploadFile, type ConnectionState, type PhoneAction, type RemoteTheme } from "./client";
 
 const PROVIDER_NAME: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", trex: "Trex" };
@@ -676,8 +677,23 @@ function ScreenInfo() {
   return <div><span className="r-meta">pantalla</span><b className="r-mono">{viewportReport()}</b></div>;
 }
 
-function DeviceScreen({ host, device, onForget }: { host: string; device: { id: string; name: string } | null; onForget: () => void }) {
-  const [permission, setPermission] = useState(() => typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+/** Avisos con la app cerrada: apagados hasta que la persona los pide en este móvil. */
+function Notices({ status, why, busy, error, start, stop }: NoticesState) {
+  return <>
+    {status === "missing" ? <p className="r-note">{why}</p>
+      : status === "blocked" ? <p className="r-note">Los avisos de trex están bloqueados en este móvil. Permítelos en los ajustes del sistema y vuelve aquí.</p>
+      : status === "checking" ? <p className="r-note">{error ? "No se pudo comprobar si están activados." : "Comprobando…"}</p>
+      : <>
+        <p className="r-note">{status === "on" ? "Te avisa cuando una sesión te necesita, termina o falla, aunque la app esté cerrada."
+          : "Recibe un aviso cuando una sesión te necesite, termine o falle, aunque la app esté cerrada."}</p>
+        <button type="button" className="r-btn" disabled={busy} onClick={status === "on" ? stop : start}>
+          {busy ? <Loader /> : status === "on" ? "Desactivar avisos" : "Activar avisos"}</button>
+      </>}
+    {error && <p className="r-note" role="alert">{error}</p>}
+  </>;
+}
+
+function DeviceScreen({ host, device, notices, onForget }: { host: string; device: { id: string; name: string } | null; notices: NoticesState; onForget: () => void }) {
   return <div className="r-scroll">
     <div className="r-rule r-sec"><span>Este dispositivo</span></div>
     <div className="r-card r-device">
@@ -687,14 +703,11 @@ function DeviceScreen({ host, device, onForget }: { host: string; device: { id: 
     </div>
     <div className="r-rule r-sec"><span>Avisos</span></div>
     <div className="r-card r-device">
-      {permission === "unsupported" || !window.isSecureContext
-        ? <p className="r-note">Los avisos necesitan HTTPS. Con Tailscale, activa «Publicar con HTTPS» en Ajustes del PC y abre la dirección https.</p>
-        : permission === "granted" ? <p className="r-note">Te avisaremos cuando una sesión te necesite mientras la app esté abierta.</p>
-        : <button type="button" className="r-btn" onClick={() => void Notification.requestPermission().then(setPermission)}>Activar avisos</button>}
+      <Notices {...notices} />
     </div>
     <div className="r-rule r-sec"><span>Seguridad</span></div>
     <div className="r-card r-device">
-      <p className="r-note">Para quitarle el acceso a este dispositivo, desvincúlalo aquí o en Ajustes › Control remoto del PC.</p>
+      <p className="r-note">Para quitarle el acceso a este dispositivo, desvincúlalo aquí o en Ajustes › Acceso remoto del PC.</p>
       <button type="button" className="r-btn is-danger" onClick={onForget}>Olvidar este dispositivo</button>
     </div>
   </div>;
@@ -724,7 +737,7 @@ export default function RemoteApp() {
   });
   const openRef = useRef(open);
   openRef.current = open;
-  const seenNeeds = useRef(new Set<string>());
+  const notices = useNotices(state === "online");
 
   useEffect(() => {
     const instance = new RemoteClient({
@@ -732,14 +745,6 @@ export default function RemoteApp() {
       ready: info => { setHost(info.host); setDevice(info.device); },
       sessions: list => {
         setSessions(list);
-        // Aviso del sistema solo para lo nuevo que te necesita, y solo si la app no está a la vista.
-        for (const session of list) {
-          if (!session.need || seenNeeds.current.has(session.need.item)) continue;
-          seenNeeds.current.add(session.need.item);
-          if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
-            try { new Notification(session.title, { body: session.need.label, tag: session.id }); } catch { /* sin avisos */ }
-          }
-        }
       },
       detail: (id, value) => { if (id === openRef.current) setDetail(value); },
       theme: applyTheme,
@@ -757,6 +762,16 @@ export default function RemoteApp() {
     return () => window.removeEventListener("popstate", back);
   }, []);
 
+  // Al tocar un aviso se abre su chat: el que dice la dirección si la app estaba cerrada, o el que manda el aviso.
+  const openNotice = useRef((_: string) => {});
+  useEffect(() => {
+    const linked = /[#&]chat=([^&]+)/.exec(location.hash)?.[1];
+    if (linked) { history.replaceState(null, "", location.pathname); openNotice.current(decodeURIComponent(linked)); }
+    const told = (event: MessageEvent) => { if (typeof event.data?.open === "string") openNotice.current(event.data.open); };
+    navigator.serviceWorker?.addEventListener("message", told);
+    return () => navigator.serviceWorker?.removeEventListener("message", told);
+  }, []);
+
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 4200); return () => clearTimeout(timer); }, [toast]);
 
   const openSession = (id: string) => {
@@ -764,6 +779,7 @@ export default function RemoteApp() {
     client.current?.watch(id);
     history.pushState({ session: id }, "");
   };
+  openNotice.current = id => { if (openRef.current !== id) openSession(id); };
   const closeSession = () => { if (history.state?.session) history.back(); else { setOpen(null); setDetail(null); client.current?.watch(null); } };
   const command = (session: string, action: PhoneAction) => client.current?.command(session, action) ?? Promise.reject(new Error("Sin conexión."));
   const quick = async (session: RemoteSession, allowed: boolean) => {
@@ -771,7 +787,7 @@ export default function RemoteApp() {
     try { await command(session.id, { kind: "answer", item: session.need.item, allowed, remember: false, choices: null }); }
     catch (error) { setToast(error instanceof Error ? error.message : String(error)); }
   };
-  const forget = () => { forgetToken(); client.current?.stop(); setState("denied"); setReason(null); };
+  const forget = () => { if (notices.status === "on") notices.stop(); forgetToken(); client.current?.stop(); setState("denied"); setReason(null); };
 
   if (state === "denied") return <div className="r-app"><PairScreen reason={reason} /></div>;
 
@@ -783,7 +799,7 @@ export default function RemoteApp() {
     {open ? <ChatScreen session={current} detail={detail} onBack={closeSession} onCommand={action => command(open, action)} onToast={setToast} />
       : <div className="r-screen">
         <header className="r-top"><Brand /><span className="r-wordmark">trex</span><LinkChip state={state} host={host} latency={latency} /></header>
-        {tab === "device" ? <DeviceScreen host={host} device={device} onForget={forget} />
+        {tab === "device" ? <DeviceScreen host={host} device={device} notices={notices} onForget={forget} />
           : state === "connecting" && !sessions.length ? <div className="r-empty"><Loader size={22} /><span>Conectando con tu PC…</span></div>
           : <SessionList sessions={sessions} onlyWaiting={tab === "waiting"} expanded={expanded} onToggle={toggleProject}
             onShowWaiting={() => setTab("waiting")} onOpen={openSession} onQuick={quick} />}

@@ -1,0 +1,260 @@
+{
+  "name": "arranque-fallido",
+  "description": "Si el proceso no arranca o no crea la conversación, lo cuenta; el siguiente mensaje lo vuelve a intentar.",
+  "backend": { "agent_spawn": [{ "error": "No se encontró el programa." }, { "result": null }] },
+  "assistant": {
+    "session/new": [
+      { "error": { "code": -32603, "message": "Model backend unavailable" } },
+      { "result": { "sessionId": "" } },
+      {
+        "result": {
+          "sessionId": "antigravity/sesion-1",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-3.5-pro",
+              "options": [
+                { "value": "gemini-3.5-pro", "name": "Gemini 3.5 Pro", "description": "Para trabajo largo en código" },
+                { "value": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "description": "Más rápido y barato" }
+              ]
+            },
+            {
+              "id": "thinking",
+              "name": "Thinking",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [{ "value": "low", "name": "Low" }, { "value": "medium", "name": "Medium" }, { "value": "high", "name": "High" }]
+            }
+          ],
+          "modes": {
+            "currentModeId": "default",
+            "availableModes": [
+              { "id": "default", "name": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+              { "id": "auto_edit", "name": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+              { "id": "yolo", "name": "Sin preguntas" },
+              { "id": "plan", "name": "Plan", "description": "Solo lectura" }
+            ]
+          },
+          "_meta": { "antigravity": { "tier": { "id": "pro", "name": "Google AI Pro" } } }
+        }
+      }
+    ]
+  },
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Hola" },
+    { "do": "send", "text": "Otra vez" },
+    { "do": "send", "text": "Y otra" },
+    { "reply": "session/prompt", "result": { "stopReason": "end_turn" } }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "t-chat-1" }],
+        ["antigravity_runtime", { "command": "antigravity-acp", "configDir": "" }],
+        [
+          "agent_spawn",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000001",
+            "cwd": "/srv/tienda",
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "profileArgs": null,
+            "flags": [],
+            "shell": "",
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        ],
+        ["agent_kill", { "id": "trex-acp-00000000-0000-4000-8000-000000000001" }]
+      ],
+      "state": {
+        "items": [{ "kind": "notice", "id": "f-0", "tone": "error", "text": "No se encontró el programa." }],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "fast": false,
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "failed",
+        "stderr": []
+      },
+      "terminals": null,
+      "extras": { "modes": [], "usage": { "loading": false, "error": null } }
+    },
+    {
+      "calls": [
+        ["antigravity_runtime", { "command": "antigravity-acp", "configDir": "" }],
+        [
+          "agent_spawn",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "cwd": "/srv/tienda",
+            "command": "/opt/trex/antigravity/antigravity-acp",
+            "profileArgs": null,
+            "flags": [],
+            "shell": "",
+            "env": { "GEMINI_HOME": "/home/ana/.gemini", "AGY_ACP_FORCE_FILE_STORAGE": "1", "TREX_AGENT_PROTOCOL": "antigravity-acp" }
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"subagents\":{}},\"clientInfo\":{\"name\":\"trex\",\"title\":\"Trex\",\"version\":\"0.1.0\"}}}"
+          }
+        ],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/new\",\"params\":{\"cwd\":\"/srv/tienda\",\"mcpServers\":[{\"name\":\"trex_inbox\",\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--tasks-only\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--project-requests\"],\"env\":[]}]}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            { "kind": "notice", "id": "f-1", "tone": "error", "text": "Model backend unavailable" },
+            { "kind": "notice", "id": "trex-mkf7y5ck-1", "tone": "error", "text": "Model backend unavailable" }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/new\",\"params\":{\"cwd\":\"/srv/tienda\",\"mcpServers\":[{\"name\":\"trex_inbox\",\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--tasks-only\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--project-requests\"],\"env\":[]}]}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": false }]],
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            { "kind": "notice", "id": "f-3", "tone": "error", "text": "Antigravity no devolvió un identificador de conversación válido." },
+            { "kind": "notice", "id": "trex-mkf7y5cu-2", "tone": "error", "text": "Antigravity no devolvió un identificador de conversación válido." }
+          ]
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_mcp_config",
+          {
+            "queueId": "t-chat-1",
+            "tasksOnly": true,
+            "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true },
+            "peersOnly": false
+          }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/new\",\"params\":{\"cwd\":\"/srv/tienda\",\"mcpServers\":[{\"name\":\"trex_inbox\",\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--tasks-only\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--project-requests\"],\"env\":[]}]}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "trex-acp-00000000-0000-4000-8000-000000000002",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"antigravity/sesion-1\",\"prompt\":[{\"type\":\"text\",\"text\":\"<trex_context>\\nFor each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). For multi-step work, in ordinary chats too, publish and update the chat task list with trex_update_tasks (trex_inbox MCP server; plan:[{step,status}], at most one in_progress); mark work completed only after verifying it. Messages the user types while you work are queued by trex and delivered as the next user turn with their attachments; do not poll an inbox or claim an attachment that was not delivered. Check trex_peers. Reserve edits with trex_claim and free them with trex_release. On overlap, reread and agree via trex_message. Use trex_open_chat for requested isolation. Never wait for a peer.\\n</trex_context>\"},{\"type\":\"text\",\"text\":\"Y otra\"}]}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "events": ["running"],
+      "state": {
+        "items": { "keep": 5, "then": [{ "kind": "user", "id": "trex-mkf7y5d4-3", "text": "Y otra", "images": 0, "previews": [], "at": 1768467600040 }] },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["trex-mkf7y5d4-3"],
+        "turnItemStart": 6,
+        "turnStartedAt": 1768467600040,
+        "sessionId": "antigravity/sesion-1",
+        "model": "gemini-3.5-pro",
+        "models": [
+          {
+            "value": "gemini-3.5-pro",
+            "resolvedModel": "gemini-3.5-pro",
+            "displayName": "Gemini 3.5 Pro",
+            "description": "Para trabajo largo en código",
+            "featured": true,
+            "efforts": ["low", "medium", "high"]
+          },
+          {
+            "value": "gemini-3.5-flash",
+            "resolvedModel": "gemini-3.5-flash",
+            "displayName": "Gemini 3.5 Flash",
+            "description": "Más rápido y barato",
+            "featured": true,
+            "efforts": ["low", "medium", "high"]
+          }
+        ],
+        "effort": "medium",
+        "permissionMode": "default",
+        "plan": { "plan": "Google AI Pro", "windows": [], "extra": null, "resetCredits": 0 },
+        "process": "ready"
+      },
+      "extras": {
+        "modes": [
+          { "value": "default", "label": "Preguntar", "description": "Pide permiso antes de cada cambio" },
+          { "value": "auto_edit", "label": "Aceptar ediciones", "description": "Solo pregunta por los comandos" },
+          { "value": "yolo", "label": "Sin preguntas", "description": "" }
+        ],
+        "usage": { "loading": false, "error": null }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 6,
+          "then": [{ "kind": "turn", "id": "acp:trex-mkf7y5d4-3:duration", "durationMs": 10, "endedAt": 1768467600050, "startedAt": 1768467600040 }]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["acp:trex-mkf7y5d4-3"],
+        "lastCompletion": { "id": "acp:trex-mkf7y5d4-3", "status": "completed", "messageIds": ["trex-mkf7y5d4-3"], "itemIds": [] },
+        "turnItemStart": null,
+        "turnStartedAt": null
+      }
+    }
+  ]
+}

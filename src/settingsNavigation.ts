@@ -66,6 +66,7 @@ const entries: Record<SectionId, Entry[]> = {
     ["Restaurar la sesión anterior", "start", "reabrir"],
     ["Confirmar el cierre", "exit"],
     ["Mantener en la bandeja", "exit"],
+    ["Los chats siguen al cerrar trex", "exit", "servidor segundo plano fondo continuar"],
   ],
   notifications: [["Notificaciones del escritorio", undefined, "aviso prueba primer plano"]],
   terminal: [

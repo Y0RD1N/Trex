@@ -1,0 +1,761 @@
+{
+  "name": "turno-por-partes",
+  "description": "Razonamiento y texto por partes, herramientas en medio y el uso medido en cada petición; un segundo turno suma lo gastado.",
+  "steps": [
+    { "show": true },
+    { "do": "send", "text": "Calcula el IVA", "display": "Calcula el IVA de la tienda" },
+    {
+      "line": { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}" } }
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:thinking",
+            "text": "Miro ",
+            "kind": "thinking"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:thinking",
+            "text": "el módulo.",
+            "kind": "thinking"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:text",
+            "text": "Voy a ",
+            "kind": "text"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:0:text",
+            "text": "leerlo.",
+            "kind": "text"
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-1",
+            "toolName": "read_file",
+            "input": { "path": "src/iva.ts" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "usage/updated",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "usage": {
+              "contextTokens": 1200,
+              "contextModel": "roble-1",
+              "contextWindow": 200000,
+              "inputTokens": 1200,
+              "outputTokens": 80,
+              "totalTokens": 1280
+            },
+            "apiUsage": {
+              "inputTokens": 1200,
+              "outputTokens": 80,
+              "reasoningTokens": 0,
+              "cachedReadTokens": 0,
+              "cachedWriteTokens": 0,
+              "totalTokens": 1280,
+              "requests": 1,
+              "costUsd": 0.004,
+              "partial": false,
+              "costPartial": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/result",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-1",
+            "output": "export const iva = 0.21;",
+            "isError": false
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "tool/start",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "h-1",
+            "toolName": "shell",
+            "input": { "command": "repetida" }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "usage/updated",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "usage": null,
+            "apiUsage": {
+              "inputTokens": 1,
+              "outputTokens": 1,
+              "reasoningTokens": 0,
+              "cachedReadTokens": 0,
+              "cachedWriteTokens": 0,
+              "totalTokens": 2,
+              "requests": 1,
+              "costUsd": null,
+              "partial": false,
+              "costPartial": false
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "usage/updated",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "usage": { "contextTokens": 1, "contextModel": "roble-1", "contextWindow": 200000, "inputTokens": 1, "outputTokens": 1, "totalTokens": 2 }
+          }
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "id": "${message:1}:assistant:1:text",
+            "text": "Es el 21 %.",
+            "kind": "text"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:1}", "text": "Sin id", "kind": "otro" }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:1}",
+            "status": "completed",
+            "error": null,
+            "usage": {
+              "contextTokens": 1500,
+              "contextModel": "roble-1",
+              "contextWindow": 200000,
+              "inputTokens": 1500,
+              "outputTokens": 120,
+              "totalTokens": 2900
+            },
+            "apiUsage": {
+              "inputTokens": 2700,
+              "outputTokens": 200,
+              "reasoningTokens": 0,
+              "cachedReadTokens": 0,
+              "cachedWriteTokens": 0,
+              "totalTokens": 2900,
+              "requests": 2,
+              "costUsd": 0.009,
+              "partial": false,
+              "costPartial": false
+            }
+          }
+        }
+      ]
+    },
+    { "do": "send", "text": "¿Y el reducido?" },
+    {
+      "lines": [
+        { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:2}" } },
+        {
+          "jsonrpc": "2.0",
+          "method": "message/delta",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:2}",
+            "id": "${message:2}:assistant:0:text",
+            "text": "El 10 %.",
+            "kind": "text"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:2}",
+            "status": "completed",
+            "error": null,
+            "usage": {
+              "contextTokens": 1700,
+              "contextModel": "roble-1",
+              "contextWindow": 200000,
+              "inputTokens": 1700,
+              "outputTokens": 20,
+              "totalTokens": 1720
+            }
+          }
+        }
+      ]
+    },
+    { "do": "send", "text": "¿Y el superreducido?" },
+    {
+      "lines": [
+        { "jsonrpc": "2.0", "method": "turn/started", "params": { "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1", "messageId": "${message:3}" } },
+        {
+          "jsonrpc": "2.0",
+          "method": "turn/completed",
+          "params": {
+            "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+            "messageId": "${message:3}",
+            "status": "completed",
+            "error": null,
+            "usage": { "inputTokens": 1800, "outputTokens": 30 }
+          }
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "calls": [
+        ["message_queue_list", { "queueId": "chat-1" }],
+        [
+          "agent_spawn",
+          {
+            "id": "chat-1-c1",
+            "cwd": "/srv/tienda",
+            "command": "trex-agent",
+            "profileArgs": null,
+            "flags": ["app-server"],
+            "shell": "bash",
+            "env": null
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"client\":\"trex\",\"inbox\":true}}"
+          }
+        ],
+        ["agent_write", { "id": "chat-1-c1", "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-2\",\"method\":\"models/list\",\"params\":{}}" }],
+        ["integration_dependencies", { "cwd": "/srv/tienda" }],
+        [
+          "message_queue_mcp_config",
+          { "queueId": "chat-1", "tasksOnly": false, "peer": { "session": "chat-1", "project": "/srv/tienda", "requests": true }, "peersOnly": true }
+        ],
+        ["memory_session", { "project": "/srv/tienda" }],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ca-3\",\"method\":\"session/start\",\"params\":{\"cwd\":\"/srv/tienda\",\"mode\":\"ask\",\"model\":null,\"effort\":null,\"conversationId\":null,\"instructions\":\"For each file, attach it by Markdown link to its absolute local path on a line of its own. Use [CV.pdf](</home/me/My Files/CV.pdf>). Plans/flows/architecture: trex-map JSON fence {title,headline?,focus?,steps:[{label,detail,owner?,caption?,icon?,color?}],links?:[[from,to,label?]]}. 2-16 steps, 1-based, default sequential. Other diagrams: Mermaid. Local images: Markdown. Mockups: attach self-contained project HTML (<256 KiB). Verify it renders offline without JS (inline CSS/assets, radio tabs, details or noscript). Queued user messages arrive as your next turn; read them earlier only after a major step, never poll, and apply each receipt ID once. Skip task lists for simple questions or single actions and follow the user's tracking preferences; team workflows use their team-plan tools.\",\"settings\":{\"tools\":{\"github\":false,\"blender\":false,\"hyperframes\":false}},\"desktopEnabled\":false,\"coordination\":{\"command\":\"/opt/trex/trex-server\",\"args\":[\"--trex-inbox-mcp\",\"/var/lib/trex\",\"chat-1\",\"--peer\",\"chat-1\",\"/srv/tienda\",\"--peers-only\",\"--project-requests\"]}}}"
+          }
+        ],
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-terminals-1-1\",\"method\":\"process/list\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\"}}"
+          }
+        ]
+      ],
+      "events": ["running"],
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "sessionId": "019bc1a0-7c10-7000-8000-0000000000b1",
+        "model": "roble-1",
+        "models": [
+          {
+            "value": "roble-1",
+            "resolvedModel": "roble-1",
+            "displayName": "Roble 1",
+            "description": "Para trabajo largo en código",
+            "inputModalities": ["text", "image"],
+            "featured": true,
+            "efforts": ["low", "medium", "high"],
+            "contextWindow": 200000,
+            "contextWindowSource": "remote"
+          },
+          {
+            "value": "roble-1-mini",
+            "resolvedModel": "roble-1-mini",
+            "displayName": "Roble 1 mini",
+            "description": "Más rápido y barato",
+            "inputModalities": ["text"],
+            "featured": true,
+            "efforts": ["low"],
+            "contextWindow": 64000,
+            "contextWindowSource": "documented"
+          },
+          { "value": "sauce-2", "resolvedModel": "sauce-2", "displayName": "Sauce 2", "description": "", "featured": true, "efforts": [] }
+        ],
+        "effort": "medium",
+        "fast": false,
+        "permissionMode": "ask",
+        "modeChoice": "ask",
+        "commands": [],
+        "agents": [],
+        "skills": [],
+        "usage": { "used": 0, "window": 200000, "parts": [], "reserve": null, "total": null },
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "terminals": { "status": "ready", "error": null, "entries": [] },
+      "extras": { "usage": { "loading": false, "error": null }, "supportsCompact": true }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5ck-4\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Calcula el IVA\",\"display\":\"Calcula el IVA de la tienda\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": [
+          {
+            "kind": "user",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "text": "Calcula el IVA de la tienda",
+            "images": 0,
+            "previews": [],
+            "at": 1768467600020
+          }
+        ],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000001"],
+        "turnItemStart": 1,
+        "turnStartedAt": 1768467600020
+      }
+    },
+    { "state": { "activeMessageIds": ["00000000-0000-4000-8000-000000000001"], "turnId": "00000000-0000-4000-8000-000000000001" } },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "thinking",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:thinking",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:thinking",
+              "text": "Miro el módulo.",
+              "final": false
+            },
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "text": "Voy a leerlo.",
+              "final": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-1",
+              "name": "Read",
+              "input": { "path": "src/iva.ts", "file_path": "src/iva.ts" },
+              "status": "running",
+              "output": null,
+              "patch": null,
+              "at": 1768467600050
+            }
+          ]
+        },
+        "usage": { "used": 1200, "window": 200000, "parts": [], "reserve": null, "total": 1280 },
+        "costUsd": 0.004,
+        "apiUsage": {
+          "inputTokens": 1200,
+          "outputTokens": 80,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 1280,
+          "requests": 1,
+          "costUsd": 0.004,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 3,
+          "then": [
+            {
+              "kind": "tool",
+              "id": "h-1",
+              "name": "Read",
+              "input": { "path": "src/iva.ts", "file_path": "src/iva.ts" },
+              "status": "done",
+              "output": "export const iva = 0.21;",
+              "patch": null,
+              "at": 1768467600050,
+              "artifacts": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 1,
+          "then": [
+            {
+              "kind": "thinking",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:thinking",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:thinking",
+              "text": "Miro el módulo.",
+              "final": true
+            },
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:0:text",
+              "text": "Voy a leerlo.",
+              "final": true
+            },
+            {
+              "kind": "tool",
+              "id": "h-1",
+              "name": "Read",
+              "input": { "path": "src/iva.ts", "file_path": "src/iva.ts" },
+              "status": "done",
+              "output": "export const iva = 0.21;",
+              "patch": null,
+              "at": 1768467600050,
+              "artifacts": []
+            },
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:assistant:1:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:assistant:1:text",
+              "text": "Es el 21 %.",
+              "final": true
+            },
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000001:text",
+              "messageId": "00000000-0000-4000-8000-000000000001:text",
+              "text": "Sin id",
+              "final": true
+            },
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000001:duration",
+              "durationMs": 50,
+              "endedAt": 1768467600070,
+              "startedAt": 1768467600020,
+              "usage": {
+                "inputTokens": 2700,
+                "outputTokens": 200,
+                "reasoningTokens": 0,
+                "cachedReadTokens": 0,
+                "cachedWriteTokens": 0,
+                "totalTokens": 2900,
+                "requests": 2,
+                "costUsd": 0.009,
+                "partial": false,
+                "costPartial": false
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000001",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000001"],
+          "itemIds": [
+            "00000000-0000-4000-8000-000000000001:assistant:0:thinking",
+            "00000000-0000-4000-8000-000000000001:assistant:0:text",
+            "h-1",
+            "00000000-0000-4000-8000-000000000001:assistant:1:text",
+            "00000000-0000-4000-8000-000000000001:text"
+          ]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "turnId": null,
+        "usage": { "used": 1500, "window": 200000, "parts": [], "reserve": null, "total": 2900 },
+        "costUsd": 0.009,
+        "apiUsage": {
+          "inputTokens": 2700,
+          "outputTokens": 200,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 2900,
+          "requests": 2,
+          "costUsd": 0.009,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5e8-5\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000002\",\"text\":\"¿Y el reducido?\",\"display\":\"¿Y el reducido?\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 7,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000002",
+              "text": "¿Y el reducido?",
+              "images": 0,
+              "previews": [],
+              "at": 1768467600080
+            }
+          ]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000002"],
+        "turnItemStart": 8,
+        "turnStartedAt": 1768467600080,
+        "turnUsageBase": {
+          "inputTokens": 2700,
+          "outputTokens": 200,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 2900,
+          "requests": 2,
+          "costUsd": 0.009,
+          "partial": false,
+          "costPartial": false
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 8,
+          "then": [
+            {
+              "kind": "text",
+              "id": "00000000-0000-4000-8000-000000000002:assistant:0:text",
+              "messageId": "00000000-0000-4000-8000-000000000002:assistant:0:text",
+              "text": "El 10 %.",
+              "final": true
+            },
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000002:duration",
+              "durationMs": 10,
+              "endedAt": 1768467600090,
+              "startedAt": 1768467600080,
+              "usage": {
+                "inputTokens": 1700,
+                "outputTokens": 20,
+                "reasoningTokens": 0,
+                "cachedReadTokens": 0,
+                "cachedWriteTokens": 0,
+                "totalTokens": 1720,
+                "requests": null,
+                "costUsd": 0,
+                "partial": false,
+                "costPartial": true
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001", "trex:00000000-0000-4000-8000-000000000002"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000002",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000002"],
+          "itemIds": ["00000000-0000-4000-8000-000000000002:assistant:0:text"]
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": { "used": 1700, "window": 200000, "parts": [], "reserve": null, "total": 1720 },
+        "apiUsage": {
+          "inputTokens": 4400,
+          "outputTokens": 220,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 4620,
+          "requests": null,
+          "costUsd": 0.009,
+          "partial": false,
+          "costPartial": true
+        },
+        "turnUsageBase": null
+      }
+    },
+    {
+      "calls": [
+        [
+          "agent_write",
+          {
+            "id": "chat-1-c1",
+            "line": "{\"jsonrpc\":\"2.0\",\"id\":\"trex-mkf7y5es-6\",\"method\":\"turn/start\",\"params\":{\"sessionId\":\"019bc1a0-7c10-7000-8000-0000000000b1\",\"messageId\":\"00000000-0000-4000-8000-000000000003\",\"text\":\"¿Y el superreducido?\",\"display\":\"¿Y el superreducido?\",\"images\":[],\"model\":null,\"effort\":null}}"
+          }
+        ]
+      ],
+      "results": [["send", { "ok": true }]],
+      "state": {
+        "items": {
+          "keep": 10,
+          "then": [
+            {
+              "kind": "user",
+              "id": "00000000-0000-4000-8000-000000000003",
+              "text": "¿Y el superreducido?",
+              "images": 0,
+              "previews": [],
+              "at": 1768467600100
+            }
+          ]
+        },
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000003"],
+        "turnItemStart": 11,
+        "turnStartedAt": 1768467600100,
+        "turnUsageBase": {
+          "inputTokens": 4400,
+          "outputTokens": 220,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 4620,
+          "requests": null,
+          "costUsd": 0.009,
+          "partial": false,
+          "costPartial": true
+        }
+      }
+    },
+    {
+      "state": {
+        "items": {
+          "keep": 11,
+          "then": [
+            {
+              "kind": "turn",
+              "id": "trex:00000000-0000-4000-8000-000000000003:duration",
+              "durationMs": 10,
+              "endedAt": 1768467600110,
+              "startedAt": 1768467600100,
+              "usage": {
+                "inputTokens": 1800,
+                "outputTokens": 30,
+                "reasoningTokens": 0,
+                "cachedReadTokens": 0,
+                "cachedWriteTokens": 0,
+                "totalTokens": 1830,
+                "requests": null,
+                "costUsd": 0,
+                "partial": false,
+                "costPartial": true
+              }
+            }
+          ]
+        },
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "completedTurnIds": ["trex:00000000-0000-4000-8000-000000000001", "trex:00000000-0000-4000-8000-000000000002", "trex:00000000-0000-4000-8000-000000000003"],
+        "lastCompletion": {
+          "id": "trex:00000000-0000-4000-8000-000000000003",
+          "status": "completed",
+          "messageIds": ["00000000-0000-4000-8000-000000000003"],
+          "itemIds": []
+        },
+        "turnItemStart": null,
+        "turnStartedAt": null,
+        "usage": { "used": 1800, "window": 200000, "parts": [], "reserve": null, "total": 3550 },
+        "apiUsage": {
+          "inputTokens": 6200,
+          "outputTokens": 250,
+          "reasoningTokens": 0,
+          "cachedReadTokens": 0,
+          "cachedWriteTokens": 0,
+          "totalTokens": 6450,
+          "requests": null,
+          "costUsd": 0.009,
+          "partial": false,
+          "costPartial": true
+        },
+        "turnUsageBase": null
+      }
+    }
+  ]
+}

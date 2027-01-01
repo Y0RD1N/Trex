@@ -1,0 +1,268 @@
+{
+  "name": "enviar-ahora",
+  "description": "Enviar ahora un mensaje de la cola: al agente activo, y solo si los dos están listos. Sin confirmación, queda reservado.",
+  "queues": {
+    "t-room-1-executor": {
+      "messages": [{ "id": "x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }],
+      "receipt": null,
+      "outbox": []
+    }
+  },
+  "members": { "planner": { "answers": { "sendNow": [true, false] } } },
+  "steps": [
+    { "show": true },
+    { "do": "enqueue", "text": "También las diéresis" },
+    { "do": "sendQueued", "id": "executor::x1" },
+    { "do": "sendQueued", "id": "planner::00000000-0000-4000-8000-000000000001" },
+    { "member": "planner", "items": [{ "kind": "text", "id": "p1", "messageId": "p1", "text": "Anotado.", "final": true }], "end": "completed" },
+    { "do": "enqueue", "text": "Y las eñes no" },
+    { "do": "sendQueued", "id": "planner::00000000-0000-4000-8000-000000000003" },
+    { "do": "ackDirect", "id": "planner::direct-2" }
+  ],
+  "expected": [
+    {
+      "calls": [["message_queue_list", { "queueId": "t-room-1-planner" }], ["message_queue_list", { "queueId": "t-room-1-executor" }]],
+      "members": [
+        [
+          "planner",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Planificador · Claude 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-planner",
+            "queueId": "t-room-1-planner",
+            "cwd": "/srv/tienda",
+            "command": "claude",
+            "args": "",
+            "shell": "bash",
+            "env": null,
+            "conversationId": null,
+            "model": "opus",
+            "effort": "high",
+            "fast": null,
+            "mode": "plan",
+            "planningOnly": true
+          }
+        ],
+        [
+          "executor",
+          "open",
+          {
+            "worktreeRoot": "/srv/copias",
+            "chatLabel": "Ejecutor · Codex 1",
+            "integrations": { "github": true, "blender": false, "hyperframes": false },
+            "sessionId": "room-1-executor",
+            "queueId": "t-room-1-executor",
+            "cwd": "/srv/tienda",
+            "command": "codex",
+            "args": "",
+            "shell": "bash",
+            "env": { "CODEX_HOME": "/srv/codex" },
+            "conversationId": null,
+            "model": "gpt-5",
+            "fast": null,
+            "mode": "auto"
+          }
+        ],
+        ["planner", "show"],
+        ["executor", "show"]
+      ],
+      "events": ["running", "running"],
+      "saved": {
+        "id": "room-1",
+        "active": "planner",
+        "phase": "idle",
+        "cycle": 0,
+        "order": [],
+        "planner": {
+          "agent": {
+            "profileId": "claude-1",
+            "profileName": "Claude 1",
+            "provider": "claude",
+            "model": "opus",
+            "effort": "high",
+            "launch": { "profileId": "claude-1", "profileName": "Claude 1", "command": "claude", "args": "", "shell": "bash", "launchMode": "arg", "env": null }
+          },
+          "conversationId": null,
+          "mode": "plan"
+        },
+        "executor": {
+          "agent": {
+            "profileId": "codex-1",
+            "profileName": "Codex 1",
+            "provider": "codex",
+            "model": "gpt-5",
+            "launch": {
+              "profileId": "codex-1",
+              "profileName": "Codex 1",
+              "command": "codex",
+              "args": "",
+              "shell": "bash",
+              "launchMode": "arg",
+              "env": { "CODEX_HOME": "/srv/codex" }
+            }
+          },
+          "conversationId": null,
+          "mode": "auto"
+        }
+      },
+      "state": {
+        "items": [],
+        "pendingTurns": 0,
+        "pendingMessageIds": [],
+        "interruptedMessageIds": [],
+        "activeMessageIds": [],
+        "completedTurnIds": [],
+        "models": [],
+        "modelChoice": "opus",
+        "effort": "high",
+        "effortChoice": "high",
+        "fast": false,
+        "permissionMode": "plan",
+        "modeChoice": "plan",
+        "commands": [
+          { "name": "plan", "description": "Planear y ejecutar con los dos agentes", "hint": "[tarea]" },
+          { "name": "planificar", "description": "Inicia una nueva planificación compartida", "hint": "[tarea]" }
+        ],
+        "agents": [{ "name": "planner", "description": "Planificador · Claude 1" }, { "name": "executor", "description": "Ejecutor · Codex 1" }],
+        "skills": [],
+        "stream": { "messageId": null, "blocks": {} },
+        "historyCount": 0,
+        "process": "ready",
+        "stderr": []
+      },
+      "queue": {
+        "messages": [{ "id": "executor::x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }],
+        "outbox": [],
+        "ready": true
+      },
+      "view": {
+        "working": false,
+        "planIntent": false,
+        "locked": false,
+        "busy": false,
+        "queued": true,
+        "sendReasons": { "planner": null, "executor": "Este mensaje pertenece al otro agente. Resuelve su cola desde la revisión de la sala." },
+        "commandReason": "Revisa y resuelve los turnos y mensajes pendientes antes de ejecutar este comando en la sala."
+      }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_enqueue",
+          {
+            "queueId": "t-room-1-planner",
+            "message": { "id": "00000000-0000-4000-8000-000000000001", "text": "También las diéresis", "images": [], "previews": [], "createdAt": 1800000000020 }
+          }
+        ]
+      ],
+      "results": [["enqueue", { "ok": null }]],
+      "queue": {
+        "messages": [
+          {
+            "id": "planner::00000000-0000-4000-8000-000000000001",
+            "text": "También las diéresis",
+            "images": [],
+            "previews": [],
+            "createdAt": 1800000000020
+          },
+          { "id": "executor::x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }
+        ]
+      }
+    },
+    { "results": [["sendQueued", { "error": "Este mensaje pertenece al otro agente. Resuelve su cola desde la revisión de la sala." }]] },
+    {
+      "calls": [
+        [
+          "message_queue_claim_direct",
+          {
+            "queueId": "t-room-1-planner",
+            "messageId": "00000000-0000-4000-8000-000000000001",
+            "expected": { "id": "00000000-0000-4000-8000-000000000001", "text": "También las diéresis", "images": [], "previews": [], "createdAt": 1800000000020 }
+          }
+        ],
+        ["message_queue_ack_direct", { "queueId": "t-room-1-planner", "dispatchId": "direct-1" }]
+      ],
+      "members": [["planner", "sendNow", { "text": "También las diéresis", "images": [], "previews": [] }]],
+      "results": [["sendQueued", { "ok": null }]],
+      "saved": { "phase": "planning", "order": ["planner::00000000-0000-4000-8000-000000000002"] },
+      "state": {
+        "items": [{ "kind": "user", "id": "planner::00000000-0000-4000-8000-000000000002", "text": "También las diéresis", "images": 0, "previews": [] }],
+        "pendingTurns": 1,
+        "pendingMessageIds": ["00000000-0000-4000-8000-000000000002"]
+      },
+      "queue": { "messages": [{ "id": "executor::x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }] },
+      "view": { "busy": true }
+    },
+    {
+      "saved": { "order": ["planner::00000000-0000-4000-8000-000000000002", "planner::p1"] },
+      "state": {
+        "items": { "keep": 1, "then": [{ "kind": "text", "id": "planner::p1", "messageId": "planner::p1", "text": "Anotado.", "final": true }] },
+        "pendingTurns": 0,
+        "pendingMessageIds": []
+      },
+      "view": { "busy": false }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_enqueue",
+          {
+            "queueId": "t-room-1-planner",
+            "message": { "id": "00000000-0000-4000-8000-000000000003", "text": "Y las eñes no", "images": [], "previews": [], "createdAt": 1800000000060 }
+          }
+        ]
+      ],
+      "results": [["enqueue", { "ok": null }]],
+      "queue": {
+        "messages": [
+          { "id": "planner::00000000-0000-4000-8000-000000000003", "text": "Y las eñes no", "images": [], "previews": [], "createdAt": 1800000000060 },
+          { "id": "executor::x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }
+        ]
+      }
+    },
+    {
+      "calls": [
+        [
+          "message_queue_claim_direct",
+          {
+            "queueId": "t-room-1-planner",
+            "messageId": "00000000-0000-4000-8000-000000000003",
+            "expected": { "id": "00000000-0000-4000-8000-000000000003", "text": "Y las eñes no", "images": [], "previews": [], "createdAt": 1800000000060 }
+          }
+        ]
+      ],
+      "members": [["planner", "sendNow", { "text": "Y las eñes no", "images": [], "previews": [] }]],
+      "results": [["sendQueued", { "error": "No se confirmó el envío directo. Revisa el historial antes de devolver el mensaje a la cola." }]],
+      "saved": { "phase": "paused", "error": "La aclaración no se entregó. Revisa la conversación antes de reanudar." },
+      "queue": {
+        "messages": [{ "id": "executor::x1", "text": "Para el ejecutor", "images": [], "previews": [], "createdAt": 1700000000000 }],
+        "outbox": [
+          {
+            "id": "planner::direct-2",
+            "message": {
+              "id": "planner::00000000-0000-4000-8000-000000000003",
+              "text": "Y las eñes no",
+              "images": [],
+              "previews": [],
+              "createdAt": 1800000000060
+            },
+            "predecessors": []
+          }
+        ]
+      },
+      "view": {
+        "sendReasons": {
+          "planner": "Revisa y reanuda la sala antes de enviar un mensaje directamente.",
+          "executor": "Revisa y reanuda la sala antes de enviar un mensaje directamente."
+        }
+      }
+    },
+    {
+      "calls": [["message_queue_ack_direct", { "queueId": "t-room-1-planner", "dispatchId": "direct-2" }]],
+      "results": [["ackDirect", { "ok": null }]],
+      "queue": { "outbox": [] }
+    }
+  ]
+}

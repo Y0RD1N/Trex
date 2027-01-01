@@ -4,7 +4,7 @@
 //
 //   node scripts/third-party-licenses.mjs
 //
-// Sources: the two Cargo.lock files and the production closure of the npm
+// Sources: the Cargo.lock files and the production closure of the npm
 // lockfile (the lockfile already carries each npm package's license). Rust
 // licenses come from the public deps.dev API, so this needs network access.
 // Run it before every release and commit the result.
@@ -17,7 +17,7 @@ const output = join(root, 'docs', 'third-party-licenses.md');
 const read = file => readFileSync(join(root, file), 'utf8').replace(/\r\n/g, '\n');
 
 // ---- Rust -------------------------------------------------------------------
-const CARGO_LOCKS = ['src-tauri/Cargo.lock', 'trex-cli/Cargo.lock'];
+const CARGO_LOCKS = ['src-tauri/Cargo.lock', 'desktop/Cargo.lock', 'crates/Cargo.lock', 'trex-cli/Cargo.lock'];
 const crates = new Map();
 for (const file of CARGO_LOCKS) {
   for (const block of read(file).split('\n[[package]]\n').slice(1)) {

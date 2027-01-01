@@ -355,7 +355,7 @@ for (const [plannerProvider, executorProvider] of [["claude", "codex"], ["codex"
     const env = components.environment(), host = components.host(t);
     const { ChatPanel } = components.panelModule(env);
     const forbid = () => assert.fail("Runtime hooks must be mounted through the offline provider harness");
-    const module = components.evaluate("room", env, { "../api": components.api, "./ChatView": { ChatPanel },
+    const module = components.evaluate("room", env, { "../hooks/useAgentRoom": components.evaluate("roomHook", env, { "../api": components.api }), "./ChatView": { ChatPanel },
       "../hooks/useClaudeChat": { useClaudeChat: forbid }, "../hooks/useCodexChat": { useCodexChat: forbid },
       "../hooks/useAntigravityChat": { useAntigravityChat: forbid }, "../hooks/useTrexChat": { useTrexChat: forbid },
       "../hooks/useCoordination": { useCoordination: () => undefined } });
@@ -364,7 +364,11 @@ for (const [plannerProvider, executorProvider] of [["claude", "codex"], ["codex"
     const props = { ...components.baseProps(), settings: { desktopEnabled: true },
       room: { id: "room-tools-client", active: "planner", phase: "idle", cycle: 1, order: [],
         planner: participant(plannerProvider, "plan"), executor: participant(executorProvider, executorProvider === "claude" ? "bypassPermissions" : "full") }, onRoomChange() {} };
-    const render = input => host.render(() => module.default(input));
+    const render = input => host.render(() => {
+      let node = module.default(input);
+      while (typeof node.type === "function") node = node.type(node.props);
+      return node;
+    });
     const runtimes = tree => [...components.elements(tree)].filter(node => typeof node.type === "function" && node.props.options && node.props.role);
     const initial = runtimes(render(props));
     assert.equal(initial.length, 2);

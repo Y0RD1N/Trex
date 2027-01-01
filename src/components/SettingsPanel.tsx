@@ -6,6 +6,7 @@ import VoiceSettings from "./VoiceSettings";
 /** Ajustes por tema, con cambios en borrador y opciones técnicas desplegables. */
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { DEFAULT_FONT_FAMILY, clamp } from "../api";
+import { onServerStatus, serverStatus, type ServerStatus } from "../engine";
 import AccentPicker from "./AccentPicker";
 import { APPEARANCE_OPTIONS, applyTheme, normalizeAppearance, type Appearance } from "../theme";
 import { getInterfaceZoom, INTERFACE_ZOOM_LEVELS, onInterfaceZoomChange, setInterfaceZoom } from "../interfaceZoom";
@@ -67,6 +68,7 @@ const icons: Partial<Record<SectionId, ReactNode>> = {
 
 export default function SettingsPanel({ entering, leaving, surfaceRef, settings, cwd, appInfo, claudeInfo, codexInfo, initialSection = "appearance", onSave, onClose, onRedetect, cliUpdates, onUpdateCli }: Props) {
   const interfaceZoom = useSyncExternalStore(onInterfaceZoomChange, getInterfaceZoom);
+  const server = useSyncExternalStore(onServerStatus, serverStatus);
   const dialog = useDialog();
   const id = useId();
   const [draft, setDraft] = useState<Settings>(settings);
@@ -500,6 +502,9 @@ export default function SettingsPanel({ entering, leaving, surfaceRef, settings,
                 {IS_WINDOWS && <SettingToggle label="Al cerrar la ventana, seguir en la bandeja"
                   info="trex sigue de fondo con la ventana cerrada: los chats y agentes abiertos, el control remoto y los avisos. Vuelves con su icono junto al reloj; «Salir» en ese menú, o en «Más opciones», lo cierra del todo."
                   checked={draft.closeToTray} onChange={closeToTray => patch({ closeToTray })} />}
+                  <SettingToggle label="Los chats siguen al cerrar trex" hint={serverHint(draft.localServer, server)}
+                    info="Los chats de Claude y Codex pasan a un servidor de este equipo. Si cierras trex, o falla, siguen trabajando y los puedes llevar desde el móvil; al volver, los encuentras donde estén. Los que ya tienes abiertos pasan a él la próxima vez que abras trex."
+                    checked={draft.localServer} onChange={localServer => patch({ localServer })} />
                 </div>
               </>}
 
@@ -598,6 +603,10 @@ function SettingField({ target, label, hint, info, controlId, labelId, children,
     <div className="setting-field-control">{control}</div>
   </div>;
 }
+
+/** Solo se dice lo que la persona tiene que saber: que falta poco o que no pudo ser. */
+const serverHint = (wanted: boolean, server: ServerStatus): string | undefined =>
+  wanted && server.state === "starting" ? "Arrancando el servidor de este equipo…" : wanted && server.state === "failed" ? server.error ?? "No está en marcha." : undefined;
 
 function SettingToggle({ label, hint, info, checked, onChange }: { label: string; hint?: string; info?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
