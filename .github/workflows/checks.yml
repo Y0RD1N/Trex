@@ -109,7 +109,7 @@ jobs:
     steps:
       - name: Fedora prerequisites
         run: |
-          dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils
+          dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils util-linux
           # For the phone's page, which goes inside the server.
           dnf install -y rust-std-static-wasm32-unknown-unknown lld
           # Motor de accesibilidad de Linux contra apps GTK reales, en un escritorio virtual.
@@ -138,7 +138,10 @@ jobs:
         working-directory: /tmp/trex-fedora-ci
         run: |
           npm run build:components -- --debug
-          cargo test --locked --manifest-path crates/Cargo.toml --workspace -- --test-threads=4
+          # The container runs everything as root, and trex-server refuses to: its tests need an ordinary user.
+          useradd --create-home tester
+          chown -R tester .
+          runuser -u tester -- env HOME=/home/tester cargo test --locked --manifest-path crates/Cargo.toml --workspace -- --test-threads=4
           cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - name: Build Fedora RPM
         working-directory: /tmp/trex-fedora-ci

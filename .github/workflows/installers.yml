@@ -146,7 +146,7 @@ jobs:
     steps:
       - name: Fedora prerequisites
         run: |
-          dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils
+          dnf install -y git rust cargo gcc gcc-c++ make pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel rpm-build patchelf file tar xz unzip findutils util-linux
           # For the phone's page, which goes inside the server.
           dnf install -y rust-std-static-wasm32-unknown-unknown lld
       - uses: actions/checkout@v4
@@ -169,7 +169,10 @@ jobs:
           # Required dependencies only.
           dnf install -y --setopt=install_weak_deps=False src-tauri/target/release/bundle/rpm/*.rpm
           /usr/bin/trex-agent --version
-          scripts/server/check.sh /usr/bin/trex-server
+          # The container runs as root, and trex-server refuses to: an ordinary user starts it, from outside the private tree.
+          useradd --create-home tester
+          install -m 755 scripts/server/check.sh /tmp/check-server.sh
+          (cd / && runuser -u tester -- env HOME=/home/tester /tmp/check-server.sh /usr/bin/trex-server)
           test ! -e /usr/bin/trex-browser
           for binary in /usr/bin/trex /usr/bin/trex-agent /usr/bin/trex-server; do
             if ldd "$binary" | grep -q 'not found'; then ldd "$binary"; exit 1; fi
